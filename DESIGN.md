@@ -105,11 +105,44 @@ than instant-runoff.
 - Until the backend exists, lists are kept in the browser's localStorage,
   behind `packages/web/src/lib/lists.ts`.
 
+## Images
+
+An item has a label and optionally an image: an uploaded one (`imageKey`) or a
+link to one on another site (`image`). The compare screen and list rows show
+the uploaded image first, then the link, then the label's first letter.
+
+**Final design**
+
+- Resize in the browser to two WebP files: about 1200px for the compare
+  screen, about 200px for list rows.
+- Upload straight to S3 with a presigned POST: images only, under 2 MB, under
+  the list's folder.
+- Serve through the site's CloudFront at `/img/*`, cached for a year, with
+  immutable keys.
+- DynamoDB stores only the image key plus an optional ~30-byte thumbhash
+  placeholder.
+- Uploads start under `tmp/`; an S3 lifecycle rule deletes unattached ones
+  after a day. Deleting a list deletes its folder.
+- Image links from spreadsheets stay as links: no server-side fetching, to
+  avoid SSRF.
+- Locally the backend will use MinIO in Docker.
+- Not base64 in DynamoDB: 400 KB item limit, reads billed per 4 KB, and no CDN
+  caching.
+
+**Until the backend exists**, images are resized the same way and kept in the
+browser's IndexedDB (`packages/web/src/lib/images.ts`), keyed `<key>/full` and
+`<key>/thumb`. Images no list uses (such as from an abandoned new list) are
+deleted at startup. Deleting an item or list deletes its images; replacing an
+item's image deletes the old one.
+
+**In the app:** the new-list and add-items boxes take several images at once
+(each becomes an item named after the file) or a spreadsheet; on the results
+page, tap an item's thumbnail to add or replace its image.
+
 ## Still to discuss
 
 1. Voting mode
-2. Images: upload and storage (only image links for now)
-3. Mobile: top/bottom, left/right or swipe
+2. Mobile: top/bottom, left/right or swipe
 
 ## Tests
 
