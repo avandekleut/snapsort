@@ -1,10 +1,14 @@
 import { useSyncExternalStore } from 'react';
+import { deleteImages, deleteUnusedImages } from './images';
 import { addItems, removeItem, start, type SortState } from './insertion';
 
 export interface Item {
   id: string;
   label: string;
+  /** A link to an image on another site. */
   image?: string;
+  /** An uploaded image, by its key in the image store. */
+  imageKey?: string;
 }
 
 export interface List {
@@ -18,10 +22,7 @@ export interface List {
   updatedAt: string;
 }
 
-export interface NewItem {
-  label: string;
-  image?: string;
-}
+export type NewItem = Omit<Item, 'id'>;
 
 /**
  * Lists live in localStorage for now. The backend will replace this module,
@@ -140,7 +141,29 @@ export function addToList(id: string, newItems: NewItem[]) {
   }));
 }
 
+function imageKeys(items: Item[]): string[] {
+  return items.flatMap((item) => (item.imageKey ? [item.imageKey] : []));
+}
+
+/** Set an item's uploaded image, replacing any earlier one. */
+export function setItemImage(id: string, itemId: string, imageKey: string) {
+  const old = read()
+    .find((list) => list.id === id)
+    ?.items.find((item) => item.id === itemId)?.imageKey;
+  update(id, (list) => ({
+    ...list,
+    items: list.items.map((item) =>
+      item.id === itemId ? { ...item, imageKey } : item,
+    ),
+  }));
+  if (old) void deleteImages([old]);
+}
+
 export function removeFromList(id: string, itemId: string) {
+  const item = read()
+    .find((list) => list.id === id)
+    ?.items.find((i) => i.id === itemId);
+  if (item) void deleteImages(imageKeys([item]));
   update(id, (list) => ({
     ...list,
     items: list.items.filter((item) => item.id !== itemId),
@@ -154,5 +177,12 @@ export function renameList(id: string, name: string) {
 }
 
 export function deleteList(id: string) {
-  write(read().filter((list) => list.id !== id));
+  const list = read().find((l) => l.id === id);
+  if (list) void deleteImages(imageKeys(list.items));
+  write(read().filter((l) => l.id !== id));
+}
+
+/** Remove stored images no list uses, such as ones from an abandoned new list. */
+export function cleanUpImages() {
+  return deleteUnusedImages(new Set(read().flatMap((l) => imageKeys(l.items))));
 }

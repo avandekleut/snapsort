@@ -2,7 +2,7 @@ import { Link, Navigate } from '@tanstack/react-router';
 import { Equal, Undo2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useState } from 'react';
-import { Thumb } from '@/components/thumb';
+import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import {
@@ -151,10 +151,11 @@ function Choice({
         'group relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border bg-card text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       )}
     >
-      {item.image ? (
+      {hasImage(item) ? (
         <>
           <Thumb
             item={item}
+            size="full"
             className="size-auto min-h-0 flex-1 rounded-none"
           />
           <div className="p-3 font-medium">{item.label}</div>

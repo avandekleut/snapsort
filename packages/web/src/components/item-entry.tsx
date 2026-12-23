@@ -1,38 +1,79 @@
-import { FileSpreadsheet } from 'lucide-react';
+import { ImagePlus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Textarea } from '@/components/ui/input';
+import { isImageFile, nameFromFile, saveImage } from '@/lib/images';
 import { parseFile, parseLines } from '@/lib/import';
 import type { NewItem } from '@/lib/lists';
 import { cn } from '@/lib/utils';
 
-/** Paste items one per line, or drop a spreadsheet or text file. */
+/**
+ * Paste items one per line, or drop files: a spreadsheet or text file adds
+ * its rows, and each image adds an item named after the file.
+ */
 export function ItemEntry({
   onChange,
 }: {
   onChange: (items: NewItem[]) => void;
 }) {
   const [text, setText] = useState('');
-  const [fileItems, setFileItems] = useState<NewItem[]>([]);
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<{ name: string; items: NewItem[] } | null>(
+    null,
+  );
+  const [images, setImages] = useState<NewItem[]>([]);
+  const [saving, setSaving] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const emit = (nextText: string, nextFileItems: NewItem[]) =>
-    onChange([...nextFileItems, ...parseLines(nextText)]);
+  const emit = (next: {
+    text?: string;
+    sheet?: NewItem[];
+    images?: NewItem[];
+  }) =>
+    onChange([
+      ...(next.sheet ?? sheet?.items ?? []),
+      ...(next.images ?? images),
+      ...parseLines(next.text ?? text),
+    ]);
 
-  async function load(file: File) {
+  async function load(files: File[]) {
     setError(null);
+    const imageFiles = files.filter(isImageFile);
+    const sheetFile = files.find((file) => !isImageFile(file));
     try {
-      const items = await parseFile(file);
-      if (items.length === 0) throw new Error('No items found in that file.');
-      setFileItems(items);
-      setFileName(file.name);
-      emit(text, items);
+      let nextSheet = sheet?.items;
+      if (sheetFile) {
+        nextSheet = await parseFile(sheetFile);
+        if (nextSheet.length === 0) {
+          throw new Error(`No items found in ${sheetFile.name}.`);
+        }
+        setSheet({ name: sheetFile.name, items: nextSheet });
+      }
+      let nextImages = images;
+      if (imageFiles.length > 0) {
+        setSaving(imageFiles.length);
+        const added: NewItem[] = [];
+        for (const file of imageFiles) {
+          added.push({
+            label: nameFromFile(file),
+            imageKey: await saveImage(file),
+          });
+          setSaving((n) => n - 1);
+        }
+        nextImages = [...images, ...added];
+        setImages(nextImages);
+      }
+      emit({ sheet: nextSheet, images: nextImages });
     } catch (e) {
+      setSaving(0);
       setError(e instanceof Error ? e.message : 'Could not read that file.');
     }
   }
+
+  const summary = [
+    sheet && `${sheet.name}: ${sheet.items.length} items`,
+    images.length > 0 && `${images.length} images`,
+  ].filter(Boolean);
 
   return (
     <div className="flex flex-col gap-3">
@@ -43,11 +84,12 @@ export function ItemEntry({
         }
         onChange={(e) => {
           setText(e.target.value);
-          emit(e.target.value, fileItems);
+          emit({ text: e.target.value });
         }}
       />
       <button
         type="button"
+        disabled={saving > 0}
         onClick={() => input.current?.click()}
         onDragOver={(e) => {
           e.preventDefault();
@@ -57,31 +99,30 @@ export function ItemEntry({
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          const file = e.dataTransfer.files[0];
-          if (file) void load(file);
+          void load([...e.dataTransfer.files]);
         }}
         className={cn(
-          'flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground transition-colors hover:bg-muted',
+          'flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground transition-colors hover:bg-muted disabled:cursor-wait',
           dragging && 'border-primary bg-accent',
         )}
       >
-        <FileSpreadsheet className="size-4" />
-        {fileName ? (
-          <span>
-            {fileName}: {fileItems.length} items · choose another
-          </span>
-        ) : (
-          <span>Upload Excel, CSV or text</span>
-        )}
+        <ImagePlus className="size-4 shrink-0" />
+        <span>
+          {saving > 0
+            ? `Saving ${saving} image${saving === 1 ? '' : 's'}…`
+            : summary.length > 0
+              ? `${summary.join(' · ')} · add more`
+              : 'Upload images, or an Excel, CSV or text file'}
+        </span>
       </button>
       <input
         ref={input}
         type="file"
-        accept=".xlsx,.xls,.csv,.tsv,.ods,.txt"
+        multiple
+        accept="image/*,.xlsx,.xls,.csv,.tsv,.ods,.txt"
         className="hidden"
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void load(file);
+          void load([...(e.target.files ?? [])]);
           e.target.value = '';
         }}
       />

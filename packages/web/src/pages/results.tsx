@@ -17,17 +17,19 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
 import { GripVertical, Plus, RotateCcw, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ItemEntry } from '@/components/item-entry';
-import { Thumb } from '@/components/thumb';
+import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { isImageFile, saveImage } from '@/lib/images';
 import { isDone, move, progress } from '@/lib/insertion';
 import {
   addToList,
   deleteList,
   removeFromList,
   resort,
+  setItemImage,
   setSort,
   useList,
   type Item,
@@ -174,6 +176,9 @@ export function ResultsPage() {
                 editable={done}
                 onMove={(to) => moveTo(item.id, to)}
                 onRemove={() => removeFromList(list.id, item.id)}
+                onImage={async (file) =>
+                  setItemImage(list.id, item.id, await saveImage(file))
+                }
               />
             ))}
           </ol>
@@ -190,6 +195,7 @@ function Row({
   editable,
   onMove,
   onRemove,
+  onImage,
 }: {
   item: Item;
   index: number;
@@ -197,6 +203,7 @@ function Row({
   editable: boolean;
   onMove: (index: number) => void;
   onRemove: () => void;
+  onImage: (file: File) => Promise<void>;
 }) {
   const {
     attributes,
@@ -210,6 +217,22 @@ function Row({
     disabled: !editable,
   });
   const [editing, setEditing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+
+  async function pick(file: File | undefined) {
+    if (!file || !isImageFile(file)) return;
+    setUploading(true);
+    setFailed(false);
+    try {
+      await onImage(file);
+    } catch {
+      setFailed(true);
+    } finally {
+      setUploading(false);
+    }
+  }
 
   return (
     <li
@@ -249,7 +272,29 @@ function Row({
           {index + 1}
         </button>
       )}
-      <Thumb item={item} className="size-10" />
+      <button
+        type="button"
+        disabled={uploading}
+        onClick={() => picker.current?.click()}
+        className={cn(
+          'shrink-0 cursor-pointer rounded-md hover:opacity-80 disabled:cursor-wait disabled:opacity-50',
+          failed && 'ring-2 ring-destructive',
+        )}
+        aria-label={`${hasImage(item) ? 'Replace' : 'Add'} image for ${item.label}`}
+        title={failed ? 'Could not read that image' : 'Add or replace image'}
+      >
+        <Thumb item={item} className="size-10" />
+      </button>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          void pick(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       <Button
         variant="ghost"

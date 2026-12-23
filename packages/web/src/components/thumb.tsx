@@ -1,24 +1,36 @@
 import { useState } from 'react';
+import { useStoredImage, type ImageSize } from '@/lib/images';
 import type { NewItem } from '@/lib/lists';
 import { cn } from '@/lib/utils';
 
-/** A small square image, or the item's first letter when there is none. */
+export const hasImage = (item: NewItem) => Boolean(item.imageKey || item.image);
+
+/**
+ * An item's image: an uploaded one, else a linked one, else the item's first
+ * letter.
+ */
 export function Thumb({
   item,
+  size = 'thumb',
   className,
 }: {
   item: NewItem;
+  size?: ImageSize;
   className?: string;
 }) {
-  const [broken, setBroken] = useState(false);
+  const stored = useStoredImage(item.imageKey, size);
+  const [broken, setBroken] = useState<string | null>(null);
+  const src = item.imageKey ? stored : item.image;
   const base = 'size-8 shrink-0 rounded-md bg-muted';
-  if (item.image && !broken) {
+
+  if (src && broken !== src) {
     return (
       <img
-        src={item.image}
+        src={src}
         alt=""
         loading="lazy"
-        onError={() => setBroken(true)}
+        draggable={false}
+        onError={() => setBroken(src)}
         className={cn(base, 'object-cover', className)}
       />
     );
@@ -31,7 +43,7 @@ export function Thumb({
         className,
       )}
     >
-      {item.label.slice(0, 1).toUpperCase()}
+      {item.imageKey && !stored ? null : item.label.slice(0, 1).toUpperCase()}
     </div>
   );
 }
