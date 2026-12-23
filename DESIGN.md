@@ -1,0 +1,153 @@
+# snapsort design
+
+What snapsort is, and the decisions agreed so far. Update this file when a
+decision changes, in the same change as the code.
+
+## What it is
+
+People make lists of items, optionally with images, and rank them by picking
+between two at a time. A **round** takes several people's rankings of one list
+and turns them into a result: an allocation (who gets what) or a vote.
+
+## Ranking
+
+1. **Binary insertion.** Items are placed one at a time into a ranked list,
+   best first. Each question halves the range of places the item can go, so
+   placing an item into k ranked items takes about log2(k + 1) questions:
+   about 530 in total for 100 items. Code: `packages/web/src/lib/insertion.ts`.
+2. **Random order.** Items are placed in a random order, so the order of an
+   uploaded list doesn't bias the questions.
+3. **Can't decide** places the item right above the one it was compared with.
+4. **Progress** is a bar to done, based on the worst-case number of questions
+   left. Undo goes back one answer.
+5. **After ranking**, drag to reorder or "move to #…" edits the list directly.
+   It doesn't record new comparisons.
+6. **Re-sort** starts the comparisons again from scratch.
+7. **Adding items later** places only the new ones, about 7 questions each for
+   100 items. In a round, someone who already finished gets a short task for
+   the new items, and their ranking counts as incomplete until they do it.
+8. Not doing: a score model (Elo, Bradley–Terry) or "keep refining" mode.
+
+### "Not interested" pass
+
+For big lists, each person first swipes through the items and throws out the
+ones they don't want, then ranks only the rest.
+
+- The organiser of a round turns it on or off. It is on by default for lists
+  over about 20 items.
+- Unwanted items form **one shared bottom tier**, below every wanted item of
+  every person. So throwing items out never changes the ranks of the items you
+  kept, and nobody gets an unwanted item while someone else could get a wanted
+  one instead.
+
+## Accounts
+
+- Anonymous by default: people can make and rank their own lists without an
+  account.
+- Joining someone else's round asks for an email address and sends a link to
+  confirm it.
+
+## Round mode: allocation
+
+Hands out items to people, like a draft. The algorithm is rank-maximal
+matching (Irving, Kavitha, Mehlhorn, Michail, Paluch 2006). It maximises the
+number of people who get their first choice, then the number who get their
+second, and so on. Research notes, pseudocode and worked examples:
+`docs/rank-maximal-allocation.md`.
+
+It replaces the old notebook (github `avandekleut/rank-maximal-allocation`),
+which used the Hungarian algorithm with weights n^(m−i) as Python bigints.
+
+### Settings
+
+1. **Items per person:** one each, up to N, or until items run out.
+2. **Copies per item:** a count on each item. A person ranks the item once,
+   however many copies there are. Internally each copy is a separate vertex,
+   which is exactly correct for rank-maximal matching.
+3. **Same item twice for one person:** off by default. When off, an item is
+   removed from a person's list once they have received a copy.
+4. **Unwanted items:** "never given" (default), or "last resort", given only
+   when no wanted option is left (useful with "until items run out").
+5. **Not interested pass:** see Ranking.
+
+### How several items per person are handed out
+
+- **In rounds.** Each round gives every person at most one item by
+  rank-maximal matching, then removes what was given and runs again. Everyone
+  ends within one item of each other. One global run with quotas was rejected:
+  it can be very lopsided (two people with the same list: "A gets #1 and #2,
+  B gets #3 and #4" scores the same as a fair split).
+- **Ties between equally good results** go to whoever has done worst so far,
+  then to a seeded random draw. The seed is stored with the result so it can be
+  reproduced and explained.
+- Getting nothing in a round because every item left was unwanted (with
+  "never given") counts as neutral, not as doing badly, so being picky doesn't
+  win later tie-breaks.
+- With more people than items left, the matching decides who misses out, by
+  ranks and then the tie-break rule above.
+
+## Round mode: voting
+
+To discuss. Pairwise data suits Condorcet methods (Schulze, ranked pairs) more
+than instant-runoff.
+
+## Stack
+
+- **Frontend:** Vite, React, TypeScript single-page app; Tailwind and
+  shadcn-style components; Motion; dnd-kit; TanStack Router and Query; SheetJS
+  for Excel and CSV import in the browser.
+- **Backend (not built yet):** Hono on one Lambda (Function URL) behind the
+  same CloudFront as the site (`/api/*` to Lambda, the rest to S3), DynamoDB,
+  AWS CDK. Locally: the Hono app on Node and DynamoDB Local in Docker. End to
+  end types through Hono's RPC client and zod schemas in a shared package.
+- Not used: NestJS, Kysely and Postgres (cost of an always-on database), and
+  ts-rest (archived in October 2026).
+- Until the backend exists, lists are kept in the browser's localStorage,
+  behind `packages/web/src/lib/lists.ts`.
+
+## Still to discuss
+
+1. Voting mode
+2. Images: upload and storage (only image links for now)
+3. Mobile: top/bottom, left/right or swipe
+
+## Tests
+
+### Ranking (done: `insertion.test.ts`)
+
+Recovers a hidden true order for 0–60 items within the worst-case bound;
+ties; adding items to a finished ranking; removing an item mid-search; moves.
+
+### Allocation (to write, before the code)
+
+Examples (from `docs/rank-maximal-allocation.md` section 8, with expected
+signatures):
+
+1. The seven worked examples, including ties, the greedy trap, and a matching
+   that is rank-maximal but not maximum in size.
+2. Copies: three copies of one item and five people who all want it first.
+3. Same item twice: off gives each person at most one copy across rounds; on
+   allows several.
+4. Unwanted tier: person A throws out 3 items and B throws out 60; B never gets
+   an unwanted item while A could get a wanted one, and vice versa.
+5. "Never given": a person whose remaining items are all unwanted gets nothing
+   that round, and that round doesn't count against them in tie-breaks.
+6. "Last resort": every item goes out when items per person is "until items
+   run out".
+7. More people than items, fewer people than items, and items not dividing
+   evenly across rounds.
+8. Tie-break: the person who has done worst so far wins; the same seed gives
+   the same result.
+9. Regression: the notebook's Lego data (`ranks.json`), with per-round
+   signatures compared to the table in the notes (signatures, not exact
+   matchings, since rank-maximal matchings are not unique).
+
+Properties, over thousands of random small instances (seeded):
+
+1. The signature equals the brute-force best signature.
+2. The signature equals the weighted Hungarian method's result (weights with
+   base min(people, items) + 1, using BigInt).
+3. The signature is never worse than the round-robin draft's.
+4. The result is a valid matching: no person over their quota, no item over
+   its copies, no unwanted item when "never given".
+5. Reordering people or items doesn't change the signature.

@@ -1,0 +1,21 @@
+{
+  "name": "snapsort",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "packageManager": "yarn@4.18.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "yarn workspace web dev",
+    "build": "yarn workspaces foreach -At run build",
+    "type-check": "yarn workspaces foreach -Ap run type-check",
+    "test:unit": "yarn workspaces foreach -Ap run test:unit",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3"
+  }
+}
