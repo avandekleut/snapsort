@@ -57,6 +57,10 @@ second, and so on. Research notes, pseudocode and worked examples:
 
 It replaces the old notebook (github `avandekleut/rank-maximal-allocation`),
 which used the Hungarian algorithm with weights n^(m−i) as Python bigints.
+Built in `packages/allocation` (API, tie-break and limits in its `README.md`).
+The notebook's later rounds turned out not to be exactly rank-maximal: it
+weighted with floats and the number of items left, so the small terms were
+lost. Rounds 3 to 6 of the Lego data come out strictly better here.
 
 ### Settings
 
@@ -79,7 +83,13 @@ which used the Hungarian algorithm with weights n^(m−i) as Python bigints.
   B gets #3 and #4" scores the same as a fair split).
 - **Ties between equally good results** go to whoever has done worst so far,
   then to a seeded random draw. The seed is stored with the result so it can be
-  reproduced and explained.
+  reproduced and explained. Exactly: among all rank-maximal matchings, the one
+  that matches the worst-off people, then gives them the best ranks. "Done
+  worst" is the average rank of what they got in earlier rounds, and getting
+  nothing while a wanted item was there counts as the worst rank. The draw is
+  not uniform over rank-maximal matchings.
+- An item a person left out of both their ranking and their unwanted set is
+  not acceptable to them (never given, not even as a last resort).
 - Getting nothing in a round because every item left was unwanted (with
   "never given") counts as neutral, not as doing badly, so being picky doesn't
   win later tie-breaks.
