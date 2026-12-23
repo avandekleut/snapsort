@@ -779,6 +779,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"allocation@workspace:packages/allocation":
+  version: 0.0.0-use.local
+  resolution: "allocation@workspace:packages/allocation"
+  dependencies:
+    "@types/node": "npm:^22"
+    typescript: "npm:^7.1.2"
+    vitest: "npm:^5.1.2"
+  languageName: unknown
+  linkType: soft
+
 "assertion-error@npm:^2.0.1":
   version: 2.0.1
   resolution: "assertion-error@npm:2.0.1"
