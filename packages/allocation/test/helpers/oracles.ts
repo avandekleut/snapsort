@@ -105,7 +105,9 @@ export function hungarianSignature(inst: Instance): {
   const r = maxRank(inst.edges);
   const base = BigInt(Math.min(inst.nLeft, inst.nRight) + 1);
   const n = Math.max(inst.nLeft, inst.nRight);
-  const w: bigint[][] = Array.from({ length: n }, () => new Array<bigint>(n).fill(0n));
+  const w: bigint[][] = Array.from({ length: n }, () =>
+    new Array<bigint>(n).fill(0n),
+  );
   for (const e of inst.edges) {
     const row = w[e.left] as bigint[];
     row[e.right] = base ** BigInt(r - e.rank);
@@ -161,7 +163,8 @@ export function hungarianSignature(inst: Instance): {
     if (i === 0) continue;
     const l = i - 1;
     const rr = j - 1;
-    if (l < inst.nLeft && rr < inst.nRight && (w[l] as bigint[])[rr] !== 0n) matching.push([l, rr]);
+    if (l < inst.nLeft && rr < inst.nRight && (w[l] as bigint[])[rr] !== 0n)
+      matching.push([l, rr]);
   }
   return { signature: signatureOf(matching, inst.edges, r), matching };
 }
@@ -170,7 +173,10 @@ export function hungarianSignature(inst: Instance): {
  * Round-robin draft: people in a random order each take their best remaining
  * item (random among a tie). Returns the signature of the draft.
  */
-export function roundRobinSignature(inst: Instance, rand: () => number): number[] {
+export function roundRobinSignature(
+  inst: Instance,
+  rand: () => number,
+): number[] {
   const r = maxRank(inst.edges);
   const sig = new Array<number>(r).fill(0);
   const taken = new Set<number>();
@@ -178,7 +184,9 @@ export function roundRobinSignature(inst: Instance, rand: () => number): number[
     rand,
     Array.from({ length: inst.nLeft }, (_, i) => i),
   )) {
-    const options = inst.edges.filter((e) => e.left === a && !taken.has(e.right));
+    const options = inst.edges.filter(
+      (e) => e.left === a && !taken.has(e.right),
+    );
     if (options.length === 0) continue;
     const best = Math.min(...options.map((e) => e.rank));
     const pick = shuffled(
@@ -228,7 +236,11 @@ export function permuteInstance(inst: Instance, rand: () => number): Instance {
     nRight: inst.nRight,
     edges: shuffled(
       rand,
-      inst.edges.map((e) => ({ left: pl[e.left] as number, right: pr[e.right] as number, rank: e.rank })),
+      inst.edges.map((e) => ({
+        left: pl[e.left] as number,
+        right: pr[e.right] as number,
+        rank: e.rank,
+      })),
     ),
   };
 }
