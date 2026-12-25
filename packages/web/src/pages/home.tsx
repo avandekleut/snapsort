@@ -2,8 +2,8 @@ import { Link } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { isDone, progress } from '@/lib/insertion';
-import { useLists } from '@/lib/lists';
+import { progress } from '@/lib/insertion';
+import { needsWork, useLists } from '@/lib/lists';
 
 export function HomePage() {
   const lists = useLists();
@@ -31,7 +31,7 @@ export function HomePage() {
       ) : (
         <ul className="flex flex-col gap-2">
           {lists.map((list) => {
-            const done = isDone(list.sort);
+            const done = !needsWork(list);
             return (
               <li key={list.id}>
                 <Link
@@ -42,11 +42,11 @@ export function HomePage() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{list.name}</div>
                     <div className="text-xs text-muted-foreground">
-                      {list.items.length} items ·{' '}
+                      {list.items.length - list.notInterested.length} items ·{' '}
                       {done ? 'ranked' : 'in progress'}
                     </div>
                   </div>
-                  {!done && (
+                  {!done && !list.triage && (
                     <Progress value={progress(list.sort)} className="w-24" />
                   )}
                 </Link>

@@ -16,7 +16,15 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
-import { GripVertical, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import {
+  ChevronRight,
+  GripVertical,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ItemEntry } from '@/components/item-entry';
 import { hasImage, Thumb } from '@/components/thumb';
@@ -29,6 +37,7 @@ import {
   deleteList,
   removeFromList,
   resort,
+  restoreItem,
   setItemImage,
   setSort,
   updateSettings,
@@ -44,6 +53,7 @@ export function ResultsPage() {
   const list = useList(listId);
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
+  const [showOut, setShowOut] = useState(false);
   const [newItems, setNewItems] = useState<NewItem[]>([]);
   const [confirming, setConfirming] = useState<'resort' | 'delete' | null>(
     null,
@@ -64,6 +74,10 @@ export function ResultsPage() {
   const done = isDone(list.sort);
   const byId = new Map(list.items.map((item) => [item.id, item]));
   const ranked = list.sort.sorted.map((id) => byId.get(id)!).filter(Boolean);
+  const thrownOut = list.notInterested
+    .map((id) => byId.get(id)!)
+    .filter(Boolean);
+  const total = list.sort.sorted.length + list.sort.pending.length;
 
   const moveTo = (id: string, index: number) =>
     setSort(list.id, move(list.sort, id, index));
@@ -142,11 +156,36 @@ export function ResultsPage() {
         Show the ranked list beside the questions while ranking
       </label>
 
-      {!done && (
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={list.settings.notInterestedPass}
+          onChange={(e) =>
+            updateSettings(list.id, { notInterestedPass: e.target.checked })
+          }
+        />
+        Swipe through new items first and throw out the ones I don’t want
+      </label>
+
+      {list.triage && (
+        <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">
+          <span className="flex-1 text-sm">
+            {list.triage.queue.length > 0
+              ? `${list.triage.queue.length} items still to swipe through`
+              : 'Swiping done, ready to rank'}
+          </span>
+          <Link to="/lists/$listId/rank" params={{ listId }}>
+            <Button>Continue</Button>
+          </Link>
+        </div>
+      )}
+
+      {!done && !list.triage && (
         <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">
           <div className="flex flex-1 flex-col gap-2">
             <span className="text-sm">
-              {list.sort.sorted.length} of {list.items.length} placed
+              {list.sort.sorted.length} of {total} placed
             </span>
             <Progress value={progress(list.sort)} />
           </div>
@@ -197,6 +236,52 @@ export function ResultsPage() {
           </ol>
         </SortableContext>
       </DndContext>
+
+      {thrownOut.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => setShowOut((o) => !o)}
+            aria-expanded={showOut}
+            className="flex cursor-pointer items-center gap-1 self-start text-sm font-medium text-muted-foreground hover:text-foreground"
+          >
+            <ChevronRight
+              className={cn(
+                'size-4 transition-transform',
+                showOut && 'rotate-90',
+              )}
+            />
+            Not interested ({thrownOut.length})
+          </button>
+          {showOut && (
+            <ul className="flex flex-col gap-1.5">
+              {thrownOut.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center gap-3 rounded-lg border bg-card p-2 pr-1 text-muted-foreground"
+                >
+                  <Thumb item={item} className="size-10" />
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      restoreItem(list.id, item.id);
+                      if (!list.triage)
+                        void navigate({
+                          to: '/lists/$listId/rank',
+                          params: { listId },
+                        });
+                    }}
+                  >
+                    <Undo2 /> Move back
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </main>
   );
 }

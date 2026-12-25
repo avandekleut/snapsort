@@ -4,15 +4,19 @@ import { ItemEntry } from '@/components/item-entry';
 import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { createList, type NewItem } from '@/lib/lists';
+import { createList, PASS_THRESHOLD, type NewItem } from '@/lib/lists';
 
 export function NewListPage() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [items, setItems] = useState<NewItem[]>([]);
+  const [pass, setPass] = useState<boolean | null>(null);
+  const passOn = pass ?? items.length > PASS_THRESHOLD;
 
   function create() {
-    const list = createList(name.trim() || 'Untitled list', items);
+    const list = createList(name.trim() || 'Untitled list', items, {
+      notInterestedPass: passOn,
+    });
     void navigate({ to: '/lists/$listId/rank', params: { listId: list.id } });
   }
 
@@ -44,6 +48,25 @@ export function NewListPage() {
             ))}
           </ul>
         </section>
+      )}
+
+      {items.length > 2 && (
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-primary"
+            checked={passOn}
+            onChange={(e) => setPass(e.target.checked)}
+          />
+          <span>
+            Swipe through the items first and throw out the ones I’m not
+            interested in
+            <span className="block text-muted-foreground">
+              Recommended for lists over {PASS_THRESHOLD} items. They stay on
+              the list but aren’t ranked.
+            </span>
+          </span>
+        </label>
       )}
 
       <div className="flex justify-end">

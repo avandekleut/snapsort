@@ -26,6 +26,8 @@ import {
   type SortState,
 } from '@/lib/insertion';
 import { setSort, undo, useList, type Item } from '@/lib/lists';
+import { PassScreen } from '@/components/pass-screen';
+import { preload } from '@/lib/preload';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
 import { rankRoute } from '@/router';
@@ -50,13 +52,14 @@ function nextItems(sort: SortState): string[] {
   });
 }
 
-/** Load an item's linked image ahead of time so the next question shows it at once. */
-function preload(item: Item | undefined) {
-  if (item?.image && !item.imageKey) new Image().src = item.image;
-}
-
 export function RankPage() {
   const { listId } = rankRoute.useParams();
+  const list = useList(listId);
+  if (list?.triage) return <PassScreen list={list} />;
+  return <ComparePage listId={listId} />;
+}
+
+function ComparePage({ listId }: { listId: string }) {
   const list = useList(listId);
   const [picked, setPicked] = useState<number | null>(null);
   const stacked = useMediaQuery(STACKED);

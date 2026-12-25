@@ -61,6 +61,11 @@ abstract than the bar.
    moved item was inside or at the edge of the current item's search range,
    that search restarts (at most about log2(n) more questions); otherwise the
    range just shifts. A move is one step for Undo.
+   Built slightly differently: the search only knows two direct answers (worse
+   than the item at lo − 1, better than the item at hi), so only moving one of
+   those two items restarts it. Moving any other item keeps both answers true,
+   so the range follows them (it grows or shrinks if the item was dragged into
+   or out of it). Same result, fewer questions. See `moveMidSort`.
 4. A setting: people can turn it on or off for their own lists, and a round's
    organiser can turn it off for everyone in the round, for blind answers.
 
@@ -71,7 +76,13 @@ ones they don't want, then ranks only the rest. It shows one item at a time:
 swipe right to keep, left for not interested, with buttons for both.
 
 - The organiser of a round turns it on or off. It is on by default for lists
-  over about 20 items.
+  over about 20 items. Until rounds exist it is a per-list setting, stored in
+  `lists.ts` (`settings.notInterestedPass`; the pass in progress is `triage`,
+  thrown-out items are `notInterested`). Items added later go through the pass
+  first when it is on.
+- Thrown-out items stay on the list, are left out of ranking, and appear in a
+  collapsed "Not interested (N)" section on the results page, where "Move
+  back" adds one to the ranking like any added item.
 - Unwanted items form **one shared bottom tier**, below every wanted item of
   every person. So throwing items out never changes the ranks of the items you
   kept, and nobody gets an unwanted item while someone else could get a wanted

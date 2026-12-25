@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { deleteImages, deleteUnusedImages } from './images';
 import {
   addItems,
+  isDone,
   moveMidSort,
   removeItem,
   start,
@@ -21,15 +22,39 @@ export interface Item {
 export interface ListSettings {
   /** Show the progress sidebar while ranking. */
   sidebar: boolean;
+  /** Swipe through new items first, throwing out the ones you don't want. */
+  notInterestedPass: boolean;
 }
 
-export const defaultSettings: ListSettings = { sidebar: true };
+export const defaultSettings: ListSettings = {
+  sidebar: true,
+  notInterestedPass: false,
+};
+
+/** Lists with more items than this get the "not interested" pass by default. */
+export const PASS_THRESHOLD = 20;
+
+/**
+ * A "not interested" pass in progress. Kept items wait in `kept` until the
+ * pass ends, so they are then ranked in random order, not swipe order.
+ */
+export interface Triage {
+  /** Still to swipe, first one showing. */
+  queue: string[];
+  kept: string[];
+  /** Swipes so far, newest last, for undo. */
+  log: { id: string; keep: boolean }[];
+}
 
 export interface List {
   id: string;
   name: string;
   items: Item[];
   settings: ListSettings;
+  /** Items thrown out in a pass. Kept with the list, left out of ranking. */
+  notInterested: string[];
+  /** Set while a pass is running, else null. */
+  triage: Triage | null;
   sort: SortState;
   /** Earlier sort states, newest last, for undo. */
   history: SortState[];
@@ -47,7 +72,12 @@ const KEY = 'snapsort.lists.v1';
 
 /** Fill in fields that lists saved by older versions don't have. */
 function migrate(list: List): List {
-  return { ...list, settings: { ...defaultSettings, ...list.settings } };
+  return {
+    ...list,
+    settings: { ...defaultSettings, ...list.settings },
+    notInterested: list.notInterested ?? [],
+    triage: list.triage ?? null,
+  };
 }
 const HISTORY_LIMIT = 50;
 
@@ -108,15 +138,23 @@ function update(id: string, change: (list: List) => List) {
 const toItems = (items: NewItem[]): Item[] =>
   items.map((item) => ({ ...item, id: crypto.randomUUID() }));
 
-export function createList(name: string, newItems: NewItem[]): List {
+export function createList(
+  name: string,
+  newItems: NewItem[],
+  settings: Partial<ListSettings> = {},
+): List {
   const items = toItems(newItems);
+  const ids = items.map((item) => item.id);
+  const pass = settings.notInterestedPass ?? items.length > PASS_THRESHOLD;
   const now = new Date().toISOString();
   const list: List = {
     id: crypto.randomUUID(),
     name,
     items,
-    settings: { ...defaultSettings },
-    sort: start(items.map((item) => item.id)),
+    settings: { ...defaultSettings, ...settings, notInterestedPass: pass },
+    notInterested: [],
+    triage: pass ? { queue: ids, kept: [], log: [] } : null,
+    sort: start(pass ? [] : ids),
     history: [],
     createdAt: now,
     updatedAt: now,
@@ -137,7 +175,9 @@ export function setSort(id: string, sort: SortState) {
 /** Drag a ranked item to a new place, during ranking. One undo step. */
 export function moveRanked(id: string, itemId: string, toIndex: number) {
   const list = read().find((l) => l.id === id);
-  if (list) setSort(id, moveMidSort(list.sort, itemId, toIndex));
+  if (!list) return;
+  const sort = moveMidSort(list.sort, itemId, toIndex);
+  if (sort !== list.sort) setSort(id, sort);
 }
 
 export function updateSettings(id: string, change: Partial<ListSettings>) {
@@ -159,22 +199,113 @@ export function undo(id: string) {
 export function resort(id: string) {
   update(id, (list) => ({
     ...list,
-    sort: start(list.items.map((item) => item.id)),
+    sort: start(rankable(list)),
     history: [],
   }));
 }
 
+/** Items that take part in ranking: not thrown out and not waiting in a pass. */
+function rankable(list: List): string[] {
+  const out = new Set([
+    ...list.notInterested,
+    ...(list.triage?.queue ?? []),
+    ...(list.triage?.kept ?? []),
+  ]);
+  return list.items.map((i) => i.id).filter((i) => !out.has(i));
+}
+
+/** Whether the list still needs the person: a pass or ranking is unfinished. */
+export function needsWork(list: List): boolean {
+  return list.triage !== null || !isDone(list.sort);
+}
+
+/** Swipe the first item in the pass: keep it or throw it out. */
+export function swipe(id: string, keep: boolean) {
+  update(id, (list) => {
+    const t = list.triage;
+    const item = t?.queue[0];
+    if (!t || item === undefined) return list;
+    return {
+      ...list,
+      notInterested: keep ? list.notInterested : [...list.notInterested, item],
+      triage: {
+        queue: t.queue.slice(1),
+        kept: keep ? [...t.kept, item] : t.kept,
+        log: [...t.log, { id: item, keep }],
+      },
+    };
+  });
+}
+
+/** Undo the last swipe. */
+export function undoSwipe(id: string) {
+  update(id, (list) => {
+    const t = list.triage;
+    const last = t?.log.at(-1);
+    if (!t || !last) return list;
+    return {
+      ...list,
+      notInterested: list.notInterested.filter((i) => i !== last.id),
+      triage: {
+        queue: [last.id, ...t.queue],
+        kept: t.kept.filter((i) => i !== last.id),
+        log: t.log.slice(0, -1),
+      },
+    };
+  });
+}
+
+/** End the pass: the kept items go into ranking. Anything unswiped is kept. */
+export function finishTriage(id: string) {
+  update(id, (list) => {
+    const t = list.triage;
+    if (!t) return list;
+    return {
+      ...list,
+      triage: null,
+      sort: addItems(list.sort, [...t.kept, ...t.queue]),
+      history: [],
+    };
+  });
+}
+
+/** Bring a thrown-out item back: it is placed with the existing ranking. */
+export function restoreItem(id: string, itemId: string) {
+  update(id, (list) => {
+    if (!list.notInterested.includes(itemId)) return list;
+    const t = list.triage;
+    return {
+      ...list,
+      notInterested: list.notInterested.filter((i) => i !== itemId),
+      triage: t ? { ...t, kept: [...t.kept, itemId] } : null,
+      sort: t ? list.sort : addItems(list.sort, [itemId]),
+      history: [],
+    };
+  });
+}
+
 export function addToList(id: string, newItems: NewItem[]) {
   const items = toItems(newItems);
-  update(id, (list) => ({
-    ...list,
-    items: [...list.items, ...items],
-    sort: addItems(
-      list.sort,
-      items.map((item) => item.id),
-    ),
-    history: [],
-  }));
+  const ids = items.map((item) => item.id);
+  update(id, (list) => {
+    const t = list.triage;
+    return {
+      ...list,
+      items: [...list.items, ...items],
+      // With the pass on, new items are swiped through before being ranked.
+      triage: list.settings.notInterestedPass
+        ? {
+            queue: [...(t?.queue ?? []), ...ids],
+            kept: t?.kept ?? [],
+            log: t?.log ?? [],
+          }
+        : t,
+      sort: list.settings.notInterestedPass
+        ? list.sort
+        : addItems(list.sort, ids),
+      history: [],
+    };
+  });
 }
 
 function imageKeys(items: Item[]): string[] {
@@ -203,6 +334,12 @@ export function removeFromList(id: string, itemId: string) {
   update(id, (list) => ({
     ...list,
     items: list.items.filter((item) => item.id !== itemId),
+    notInterested: list.notInterested.filter((i) => i !== itemId),
+    triage: list.triage && {
+      queue: list.triage.queue.filter((i) => i !== itemId),
+      kept: list.triage.kept.filter((i) => i !== itemId),
+      log: list.triage.log.filter((l) => l.id !== itemId),
+    },
     sort: removeItem(list.sort, itemId),
     history: [],
   }));
