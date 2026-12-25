@@ -8,5 +8,12 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
-  server: { port: 5183 },
+  server: {
+    port: 5183,
+    // One origin, like CloudFront: /api and /img go to the backend (yarn dev).
+    proxy: {
+      '/api': 'http://127.0.0.1:3183',
+      '/img': 'http://127.0.0.1:3183',
+    },
+  },
 });
