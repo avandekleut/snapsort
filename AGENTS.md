@@ -2,6 +2,8 @@
 
 - `DESIGN.md` holds every decision agreed so far. Read it before changing
   behaviour, and update it in the same change when a decision changes.
+- `TODO.md` is the backlog of agreed or found work; remove an item in the
+  commit that does it.
 - `docs/rank-maximal-allocation.md` holds the research behind the allocation
   algorithm and its test cases.
 - Node 22 (`.nvmrc`), Yarn 4. Run `yarn test:unit` and `yarn type-check`
