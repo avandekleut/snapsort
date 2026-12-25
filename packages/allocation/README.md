@@ -41,24 +41,46 @@ Run `yarn test:unit` and `yarn type-check` in this folder.
   - `sameItemTwice`: default `false`. When off, an item a person already has is removed from their list.
   - `unwanted`: `'never'` (default) or `'lastResort'`.
   - `seed`: string or number. If omitted one is drawn and returned.
+- `locks?`: `{ personId, itemId }[]`, see "Locks" below.
 
 Duplicate person or item ids, bad `copies` and bad `itemsPerPerson` throw.
 
 ### Output
 
+- `locked[]`: the locked assignments (`locked: true`), made before round 1. Empty without locks.
 - `seed`: the seed used (as a string). The same input and seed always give the same result, whatever the order of `people` and `items` in the input.
-- `rounds[]`: `{ round, assignments, signature, unmatched, standing }`
+- `rounds[]`: `{ round, assignments, signature, unmatched, standing, leftovers? }` (`leftovers: true` on rounds added by `giveLeftovers`)
   - `assignments[]`: `{ personId, itemId, rank, unwanted }`. `rank` is the 1-based tier; the unwanted tier is `longest list + 1`.
   - `signature`: `signature[k - 1]` = people who got a rank-k item this round. Length is the longest list (+1 for unwanted).
   - `unmatched[]`: people in the running who got nothing, with `reason`: `'nothingAvailable'` (no item they could be given: neutral) or `'missedOut'` (items existed but others got them).
   - `standing`: each person's average rank before this round (`null` when nothing counts yet). Higher is worse. This is what the tie-break used.
-- `byPerson`: item ids per person in round order. `leftover`: copies not handed out. `finalStanding`.
+- `byPerson`: item ids per person, locked ones first, then in round order. `leftover`: copies not handed out. `finalStanding`.
 
 ### Rounds
 
 Each round runs rank-maximal matching with at most one item per person, removes what was given (one copy per item handed out) and repeats, until everyone has their quota, items run out, or nobody can be matched. Everyone ends within one item of each other, and an item that nobody can take (for example every remaining item is unwanted by everyone with "never given") stays in `leftover`.
 
 Unwanted items, with `'lastResort'`, are edges of one shared rank below every wanted rank of every person, so they are used only if that raises the number of people who get something and no wanted item could have gone to them. How many items a person threw out doesn't matter.
+
+## Leftovers: `giveLeftovers(input, result, options?): AllocationResult`
+
+With "up to N" or "until items run out" and `'never'`, rounds stop when nobody can be matched and the rest is in `result.leftover`. `giveLeftovers` hands those out as a last resort and returns an updated result.
+
+- It **continues** the result: the earlier rounds are kept exactly, and new rounds (numbered on from the last, `leftovers: true`) run with the same seed and standing, with unwanted items as the shared bottom tier. It is not "rerun everything with `lastResort`": that would change the earlier rounds (someone who got nothing in round 1 under `'never'` would instead get an unwanted item in round 1, and others' tie-breaks would shift).
+- It **respects `itemsPerPerson`**: a person at their quota gets nothing more, so with the default of one item each only people who got nothing are served. Pass `options.itemsPerPerson` (a number or `'all'`) to override the quota and give out everything.
+- Same input and result always give the same output. After a `'lastResort'` allocation it changes nothing. Locks in the result stay.
+- Rerunning `allocate` (for example after a change to locks) discards the leftover rounds: call `giveLeftovers` again on the new result.
+
+## Locks
+
+`input.locks` is a list of `{ personId, itemId }`: "this person gets this item". A lock is **not tied to a round**. The round someone would get an item in is an output (it depends on the tie-break and on everything else), and with locks everything else is re-allocated, so an admin choosing a round would be fixing something that has no stable meaning. Locks are made before round 1.
+
+- A lock uses one copy and counts toward the person's items (it can use their whole quota) and their standing (its rank is in their average from round 1, so a person locked to a poor item wins later tie-breaks). Locked items are removed from that person's list when `sameItemTwice` is off.
+- Everything else is allocated by the same rounds, rank-maximal matching and tie-break over the remaining people, copies and quotas, with the same seed. Locks are not part of the seed, so no locks gives exactly the original result: unlocking is rerunning without the lock.
+- The result lists them in `locked` (every assignment there has `locked: true`) and first in `byPerson`. They are not in `rounds`.
+- An admin override may lock an item the person didn't want or didn't list: it is allowed and flagged `unwanted: true` with the unwanted rank, even with `'never'`.
+- Rejected with an error: unknown person or item; more locks on an item than it has copies; more locks on a person than `itemsPerPerson`; the same person and item locked twice when `sameItemTwice` is off.
+- The order of `locks` does not matter.
 
 ## Rank-maximal matching: `rankMaximalMatching(graph, options?)`
 
@@ -93,7 +115,7 @@ Then, with the matched people fixed:
 
 ## Tests
 
-`test/helpers/oracles.ts` holds the test-only oracles: brute force over all matchings, an exact max-weight Hungarian solver on BigInt weights `B^(r - rank)` with `B = min(people, items) + 1`, and a round-robin draft. `test/rankMaximal.test.ts` has the seven worked examples, edge cases and property tests; `test/allocate.test.ts` the allocation rules; `test/lego.test.ts` the notebook regression.
+`test/helpers/oracles.ts` holds the test-only oracles: brute force over all matchings, an exact max-weight Hungarian solver on BigInt weights `B^(r - rank)` with `B = min(people, items) + 1`, and a round-robin draft. `test/rankMaximal.test.ts` has the seven worked examples, edge cases and property tests; `test/allocate.test.ts` the allocation rules; `test/locks.test.ts` and `test/leftovers.test.ts` the two overrides (locked rounds are checked against the brute-force oracle); `test/lego.test.ts` the notebook regression.
 
 ### Notebook regression: where it differs, and why
 

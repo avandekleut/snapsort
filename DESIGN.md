@@ -159,11 +159,19 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
 4. **Unlisted items** (for example items added after someone finished ranking
    and not yet placed by them) count as unwanted: the shared bottom tier.
 5. **Leftovers:** with "up to N" and "never given", rounds stop when nobody can
-   be matched, and what is left is shown. A "give out leftovers" action reruns
-   just those items with "last resort".
-6. **Overrides: lock and rerun.** The admin locks assignments, and everything
-   else is re-allocated around the locks by the same algorithm. Unlocking
-   reverts. Locked or manual assignments are marked as such in the results.
+   be matched, and what is left is shown. A "give out leftovers" action
+   continues the same rounds (same seed and standing) with "last resort", so
+   earlier rounds don't change. It respects items per person unless the admin
+   overrides it.
+6. **Overrides: lock and rerun.** The admin locks assignments ("this person
+   gets this item", not tied to a round, since the round is an output of the
+   tie-break), and everything else is re-allocated around the locks by the same
+   algorithm and seed. A lock uses a copy and counts toward the person's items
+   and standing. Invalid locks (too many on an item or a person, the same item
+   twice when that is off) are rejected. Unlocking is rerunning without the
+   lock and gives back the original result. Locked assignments are marked as
+   such in the results. A lock may give someone an item they didn't want; it is
+   flagged unwanted.
 
 ## Round mode: voting
 

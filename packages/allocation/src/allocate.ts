@@ -36,10 +36,22 @@ export interface Settings {
   seed?: string | number;
 }
 
+/**
+ * "This person gets this item", set by an admin. Not tied to a round: the round
+ * a person would get an item in is an output of the allocation, not something
+ * an admin chooses, and everything else is re-allocated around the locks.
+ */
+export interface Lock {
+  personId: string;
+  itemId: string;
+}
+
 export interface AllocationInput {
   people: Person[];
   items: Item[];
   settings?: Settings;
+  /** Locked assignments. Each uses one copy and counts toward the person's items and standing. */
+  locks?: Lock[];
 }
 
 export interface Assignment {
@@ -48,6 +60,8 @@ export interface Assignment {
   /** 1-based tier of the item in the person's list; the unwanted tier is one below the longest list. */
   rank: number;
   unwanted: boolean;
+  /** True on assignments that came from a lock (see `AllocationResult.locked`). */
+  locked?: boolean;
 }
 
 export interface Unmatched {
@@ -70,12 +84,16 @@ export interface Round {
   unmatched: Unmatched[];
   /** Each person's average rank so far, as used for this round's tie-break; null if nothing counts yet. Higher is worse. */
   standing: Record<string, number | null>;
+  /** True on rounds added by `giveLeftovers`. */
+  leftovers?: boolean;
 }
 
 export interface AllocationResult {
   seed: string;
+  /** Locked assignments (all marked `locked: true`), made before round 1. */
+  locked: Assignment[];
   rounds: Round[];
-  /** Items each person got, in round order. */
+  /** Items each person got: locked ones first, then in round order. */
   byPerson: Record<string, string[]>;
   /** Copies not handed out. */
   leftover: Array<{ itemId: string; copies: number }>;
@@ -96,15 +114,42 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
-export function allocate(input: AllocationInput): AllocationResult {
+interface History {
+  sum: number;
+  count: number;
+}
+
+interface State {
+  copies: Map<string, number>;
+  itemOrder: string[];
+  unwantedRank: number;
+  wantedRank: Map<string, Map<string, number>>;
+  owned: Map<string, Map<string, number>>;
+  received: Map<string, number>;
+  history: Map<string, History>;
+  byPerson: Record<string, string[]>;
+}
+
+interface Config {
+  seed: string;
+  quota: number | 'all';
+  sameItemTwice: boolean;
+}
+
+function configOf(input: AllocationInput, seed?: string): Config {
   const settings = input.settings ?? {};
-  const seed = String(settings.seed ?? Math.random().toString(16).slice(2, 10));
-  const sameItemTwice = settings.sameItemTwice ?? false;
-  const lastResort = settings.unwanted === 'lastResort';
   const quota = settings.itemsPerPerson ?? 1;
   if (quota !== 'all' && (!Number.isInteger(quota) || quota < 1))
     throw new Error('itemsPerPerson must be a whole number >= 1, or "all"');
+  return {
+    seed:
+      seed ?? String(settings.seed ?? Math.random().toString(16).slice(2, 10)),
+    quota,
+    sameItemTwice: settings.sameItemTwice ?? false,
+  };
+}
 
+function setup(input: AllocationInput): State {
   const personIds = new Set<string>();
   for (const p of input.people) {
     if (personIds.has(p.id)) throw new Error(`duplicate person id ${p.id}`);
@@ -118,15 +163,12 @@ export function allocate(input: AllocationInput): AllocationResult {
       throw new Error(`item ${it.id}: copies must be a whole number >= 0`);
     copies.set(it.id, c);
   }
-  const itemOrder = input.items.map((i) => i.id);
-
   const maxTiers = input.people.reduce(
     (m, p) => Math.max(m, p.tiers.length),
     0,
   );
-  const unwantedRank = maxTiers + 1;
-
-  // tier rank (1-based) of each item for each person; unwanted ones are removed
+  // tier rank (1-based) of each wanted item for each person. Anything else is
+  // unwanted: thrown out or unlisted.
   const wantedRank = new Map<string, Map<string, number>>();
   for (const p of input.people) {
     const un = new Set(p.unwanted ?? []);
@@ -136,27 +178,131 @@ export function allocate(input: AllocationInput): AllocationResult {
     });
     wantedRank.set(p.id, m);
   }
+  return {
+    copies,
+    itemOrder: input.items.map((i) => i.id),
+    unwantedRank: maxTiers + 1,
+    wantedRank,
+    owned: new Map(input.people.map((p) => [p.id, new Map()])),
+    received: new Map(input.people.map((p) => [p.id, 0])),
+    history: new Map(input.people.map((p) => [p.id, { sum: 0, count: 0 }])),
+    byPerson: Object.fromEntries(input.people.map((p) => [p.id, []])),
+  };
+}
 
-  const owned = new Map<string, Map<string, number>>(
-    input.people.map((p) => [p.id, new Map()]),
+function give(state: State, a: Assignment): void {
+  const left = state.copies.get(a.itemId);
+  if (left === undefined || left < 1)
+    throw new Error(`item ${a.itemId} has no copy left for ${a.personId}`);
+  state.copies.set(a.itemId, left - 1);
+  const mine = state.owned.get(a.personId) as Map<string, number>;
+  mine.set(a.itemId, (mine.get(a.itemId) ?? 0) + 1);
+  state.received.set(
+    a.personId,
+    (state.received.get(a.personId) as number) + 1,
   );
-  const received = new Map<string, number>(input.people.map((p) => [p.id, 0]));
-  const history = new Map<string, { sum: number; count: number }>(
-    input.people.map((p) => [p.id, { sum: 0, count: 0 }]),
-  );
-  const byPerson: Record<string, string[]> = Object.fromEntries(
-    input.people.map((p) => [p.id, []]),
-  );
+  (state.byPerson[a.personId] as string[]).push(a.itemId);
+  const h = state.history.get(a.personId) as History;
+  h.sum += a.rank;
+  h.count += 1;
+}
 
+function missOut(state: State, personId: string): void {
+  const h = state.history.get(personId) as History;
+  h.sum += state.unwantedRank;
+  h.count += 1;
+}
+
+/** Checks the locks and turns them into assignments, in a canonical order. */
+function lockAssignments(
+  input: AllocationInput,
+  state: State,
+  cfg: Config,
+): Assignment[] {
+  const locks = input.locks ?? [];
+  const personIdx = new Map(input.people.map((p, i) => [p.id, i]));
+  const perItem = new Map<string, number>();
+  const perPerson = new Map<string, number>();
+  const pairs = new Set<string>();
+  for (const l of locks) {
+    if (!personIdx.has(l.personId))
+      throw new Error(`lock: unknown person ${l.personId}`);
+    if (!state.copies.has(l.itemId))
+      throw new Error(`lock: unknown item ${l.itemId}`);
+    const pair = `${l.personId}\u0000${l.itemId}`;
+    if (!cfg.sameItemTwice && pairs.has(pair))
+      throw new Error(
+        `lock: person ${l.personId} is locked to item ${l.itemId} twice but sameItemTwice is off`,
+      );
+    pairs.add(pair);
+    perItem.set(l.itemId, (perItem.get(l.itemId) ?? 0) + 1);
+    perPerson.set(l.personId, (perPerson.get(l.personId) ?? 0) + 1);
+  }
+  for (const [id, n] of perItem) {
+    const c = state.copies.get(id) as number;
+    if (n > c)
+      throw new Error(
+        `lock: item ${id} has ${c} ${c === 1 ? 'copy' : 'copies'} but ${n} locks`,
+      );
+  }
+  if (cfg.quota !== 'all')
+    for (const [id, n] of perPerson)
+      if (n > cfg.quota)
+        throw new Error(
+          `lock: person ${id} has ${n} locks but itemsPerPerson is ${cfg.quota}`,
+        );
+  const out = [...locks]
+    .sort(
+      (a, b) =>
+        (personIdx.get(a.personId) as number) -
+          (personIdx.get(b.personId) as number) ||
+        (a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0),
+    )
+    .map((l): Assignment => {
+      const rank = (
+        state.wantedRank.get(l.personId) as Map<string, number>
+      ).get(l.itemId);
+      return {
+        personId: l.personId,
+        itemId: l.itemId,
+        rank: rank ?? state.unwantedRank,
+        unwanted: rank === undefined,
+        locked: true,
+      };
+    });
+  for (const a of out) give(state, a);
+  return out;
+}
+
+interface RunOptions {
+  lastResort: boolean;
+  quota: number | 'all';
+  startRound: number;
+  /** Stop after `quota` rounds (the first run). Leftover runs go on while anyone has room. */
+  boundByQuota: boolean;
+  leftovers: boolean;
+}
+
+function runRounds(
+  input: AllocationInput,
+  state: State,
+  cfg: Config,
+  opts: RunOptions,
+): Round[] {
+  const { seed, sameItemTwice } = cfg;
+  const { quota, lastResort } = opts;
+  const { copies, itemOrder, wantedRank, owned, received, history } = state;
+  const unwantedRank = state.unwantedRank;
   const standing = (id: string): number | null => {
-    const h = history.get(id) as { sum: number; count: number };
+    const h = history.get(id) as History;
     return h.count === 0 ? null : h.sum / h.count;
   };
   const standings = (): Record<string, number | null> =>
     Object.fromEntries(input.people.map((p) => [p.id, standing(p.id)]));
 
   const rounds: Round[] = [];
-  for (let round = 1; quota === 'all' || round <= quota; round++) {
+  for (let round = opts.startRound; ; round++) {
+    if (opts.boundByQuota && quota !== 'all' && round > quota) break;
     const eligible = input.people.filter(
       (p) => quota === 'all' || (received.get(p.id) as number) < quota,
     );
@@ -191,7 +337,7 @@ export function allocate(input: AllocationInput): AllocationResult {
       count += h.count;
     }
     const frac = (id: string): [number, number] => {
-      const h = history.get(id) as { sum: number; count: number };
+      const h = history.get(id) as History;
       return h.count === 0
         ? count === 0
           ? [0, 1]
@@ -233,13 +379,13 @@ export function allocate(input: AllocationInput): AllocationResult {
     for (const [l, r] of matching) {
       const p = eligible[l] as Person;
       const itemId = vertices[r] as string;
-      const isUnwanted = !(wantedRank.get(p.id) as Map<string, number>).has(
+      const w = (wantedRank.get(p.id) as Map<string, number>).get(itemId);
+      assignments.push({
+        personId: p.id,
         itemId,
-      );
-      const rank = isUnwanted
-        ? unwantedRank
-        : ((wantedRank.get(p.id) as Map<string, number>).get(itemId) as number);
-      assignments.push({ personId: p.id, itemId, rank, unwanted: isUnwanted });
+        rank: w ?? unwantedRank,
+        unwanted: w === undefined,
+      });
     }
     assignments.sort(
       (a, b) =>
@@ -255,38 +401,104 @@ export function allocate(input: AllocationInput): AllocationResult {
       });
     });
 
-    for (const a of assignments) {
-      copies.set(a.itemId, (copies.get(a.itemId) as number) - 1);
-      const mine = owned.get(a.personId) as Map<string, number>;
-      mine.set(a.itemId, (mine.get(a.itemId) ?? 0) + 1);
-      received.set(a.personId, (received.get(a.personId) as number) + 1);
-      (byPerson[a.personId] as string[]).push(a.itemId);
-      const h = history.get(a.personId) as { sum: number; count: number };
-      h.sum += a.rank;
-      h.count += 1;
-    }
-    for (const u of unmatched) {
-      if (u.reason !== 'missedOut') continue;
-      const h = history.get(u.personId) as { sum: number; count: number };
-      h.sum += unwantedRank;
-      h.count += 1;
-    }
-    rounds.push({
+    for (const a of assignments) give(state, a);
+    for (const u of unmatched)
+      if (u.reason === 'missedOut') missOut(state, u.personId);
+    const r: Round = {
       round,
       assignments,
       signature,
       unmatched,
       standing: standingNow,
-    });
+    };
+    if (opts.leftovers) r.leftovers = true;
+    rounds.push(r);
   }
+  return rounds;
+}
 
+function finish(
+  input: AllocationInput,
+  state: State,
+  seed: string,
+  locked: Assignment[],
+  rounds: Round[],
+): AllocationResult {
   return {
     seed,
+    locked,
     rounds,
-    byPerson,
-    leftover: itemOrder
-      .filter((id) => (copies.get(id) as number) > 0)
-      .map((id) => ({ itemId: id, copies: copies.get(id) as number })),
-    finalStanding: standings(),
+    byPerson: state.byPerson,
+    leftover: state.itemOrder
+      .filter((id) => (state.copies.get(id) as number) > 0)
+      .map((id) => ({ itemId: id, copies: state.copies.get(id) as number })),
+    finalStanding: Object.fromEntries(
+      input.people.map((p) => {
+        const h = state.history.get(p.id) as History;
+        return [p.id, h.count === 0 ? null : h.sum / h.count];
+      }),
+    ),
   };
+}
+
+/**
+ * Allocates. With `input.locks`, the locked assignments are made first (they
+ * use a copy, count toward the person's items and standing) and everything else
+ * is allocated around them by the same rounds and tie-break. The same input,
+ * seed and locks always give the same result; no locks gives the same result
+ * as an input without the field.
+ */
+export function allocate(input: AllocationInput): AllocationResult {
+  const cfg = configOf(input);
+  const state = setup(input);
+  const locked = lockAssignments(input, state, cfg);
+  const rounds = runRounds(input, state, cfg, {
+    lastResort: input.settings?.unwanted === 'lastResort',
+    quota: cfg.quota,
+    startRound: 1,
+    boundByQuota: true,
+    leftovers: false,
+  });
+  return finish(input, state, cfg.seed, locked, rounds);
+}
+
+/**
+ * Gives out the leftovers of `result` (made by `allocate(input)`) as a last
+ * resort: continues the same rounds with the same seed and standing, with
+ * unwanted items allowed, until nobody can take anything more. Earlier rounds
+ * are kept as they are; new rounds are marked `leftovers: true`.
+ *
+ * It is not "rerun everything with lastResort" (that would change the earlier
+ * rounds), and it respects `itemsPerPerson`: people who are full get nothing.
+ * `options.itemsPerPerson` overrides the quota to hand out the rest anyway.
+ * Locks in `result` stay as they were.
+ */
+export function giveLeftovers(
+  input: AllocationInput,
+  result: AllocationResult,
+  options: { itemsPerPerson?: number | 'all' } = {},
+): AllocationResult {
+  const cfg = configOf(input, result.seed);
+  const quota = options.itemsPerPerson ?? cfg.quota;
+  if (quota !== 'all' && (!Number.isInteger(quota) || quota < 1))
+    throw new Error('itemsPerPerson must be a whole number >= 1, or "all"');
+  const state = setup(input);
+  for (const a of result.locked) give(state, a);
+  for (const round of result.rounds) {
+    for (const a of round.assignments) give(state, a);
+    for (const u of round.unmatched)
+      if (u.reason === 'missedOut') missOut(state, u.personId);
+  }
+  const last = result.rounds[result.rounds.length - 1];
+  const added = runRounds(input, state, cfg, {
+    lastResort: true,
+    quota,
+    startRound: (last?.round ?? 0) + 1,
+    boundByQuota: false,
+    leftovers: true,
+  });
+  return finish(input, state, cfg.seed, result.locked, [
+    ...result.rounds,
+    ...added,
+  ]);
 }
