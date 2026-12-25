@@ -126,6 +126,13 @@ export function tokenFromMail(text: string): string {
   return match[1]!;
 }
 
+/** The 8-digit code in a sign-in mail, without its space. */
+export function codeFromMail(text: string): string {
+  const match = text.match(/Code: (\d{4}) (\d{4})/);
+  if (!match) throw new Error('No code in mail');
+  return match[1]! + match[2]!;
+}
+
 export const sampleItems = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ label: `Item ${i + 1}` }));
 
