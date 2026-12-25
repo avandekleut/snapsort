@@ -1,0 +1,95 @@
+import { timingSafeEqual } from 'node:crypto';
+import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import type { Deps } from './deps';
+import { ApiError } from './errors';
+import { ensureUser } from './db/users';
+import { emailRoutes, linkRoutes } from './routes/auth';
+import { imageRoutes } from './routes/images';
+import { listRoutes } from './routes/lists';
+import { rankingRoutes } from './routes/ranking';
+import { sessionMiddleware, type SessionEnv } from './session';
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+export function createApp(deps: Deps) {
+  const { config } = deps;
+  const session = sessionMiddleware(config, deps.db);
+
+  // Everything below the session middleware gets an anonymous user on the first request.
+  const authed = new Hono<SessionEnv>()
+    .use('*', session)
+    .get('/me', async (c) => {
+      return c.json({ user: await ensureUser(deps.db, c.get('userId')) });
+    })
+    .route('/auth', emailRoutes(deps))
+    .route('/lists', listRoutes(deps))
+    .route('/lists', rankingRoutes(deps))
+    .route('/lists', imageRoutes(deps));
+
+  const app = new Hono()
+    .use('*', async (c, next) => {
+      // Only CloudFront should reach the Lambda URL: it adds this secret header.
+      if (config.ORIGIN_SECRET) {
+        const given = Buffer.from(c.req.header('x-origin-verify') ?? '');
+        const want = Buffer.from(config.ORIGIN_SECRET);
+        if (given.length !== want.length || !timingSafeEqual(given, want)) {
+          throw new ApiError(403, 'forbidden', 'Forbidden');
+        }
+      }
+      await next();
+    })
+    .use('/api/*', async (c, next) => {
+      // Changes only from our own pages (the cookie is SameSite=Lax as well).
+      const origin = c.req.header('origin');
+      if (
+        !SAFE_METHODS.has(c.req.method) &&
+        origin &&
+        !config.allowedOrigins.has(origin)
+      ) {
+        throw new ApiError(403, 'forbidden', 'Cross-site request refused');
+      }
+      await next();
+      c.header('Cache-Control', 'no-store');
+      c.header('X-Content-Type-Options', 'nosniff');
+    })
+    .get('/api/health', (c) => c.json({ ok: true }))
+    .route('/api/auth', linkRoutes(deps))
+    .route('/api', authed);
+
+  if (deps.serveImages) {
+    app.get('/img/*', async (c) => {
+      const key = c.req.path.slice(1);
+      if (!key.startsWith('img/lists/') || key.includes('..'))
+        return c.notFound();
+      const object = await deps.storage.read(key);
+      if (!object) return c.notFound();
+      return c.body(object.body, 200, {
+        'Content-Type': object.contentType ?? 'application/octet-stream',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+        ...(object.length !== undefined
+          ? { 'Content-Length': String(object.length) }
+          : {}),
+      });
+    });
+  }
+
+  app.onError((error, c) => {
+    if (error instanceof ApiError) {
+      return c.json(
+        { error: { code: error.code, message: error.message } },
+        error.status,
+      );
+    }
+    if (error instanceof HTTPException) return error.getResponse();
+    console.error(error);
+    return c.json(
+      { error: { code: 'bad_request', message: 'Something went wrong' } },
+      500,
+    );
+  });
+  return app;
+}
+
+export type App = ReturnType<typeof createApp>;

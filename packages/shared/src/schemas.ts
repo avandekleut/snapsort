@@ -204,6 +204,7 @@ export const errorCodes = [
   'invalid_state',
   'upload_missing',
   'upload_invalid',
+  'invalid_link',
 ] as const;
 export type ErrorCode = (typeof errorCodes)[number];
 

@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import { LIMITS, imagePath } from 'shared';
+import { app, Browser, deps, sampleItems } from './helpers';
+
+/** The smallest thing that passes for a WebP: the RIFF/WEBP header and some filler. */
+function webp(bytes = 64): Uint8Array {
+  const data = new Uint8Array(bytes);
+  data.set(new TextEncoder().encode('RIFF'), 0);
+  data.set(new TextEncoder().encode('WEBP'), 8);
+  return data;
+}
+
+type Post = { url: string; fields: Record<string, string> };
+
+async function upload(
+  post: Post,
+  data: Uint8Array,
+  options: { contentType?: string; fields?: Record<string, string> } = {},
+) {
+  const form = new FormData();
+  const fields = { ...post.fields, ...options.fields };
+  if (options.contentType) fields['Content-Type'] = options.contentType;
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  form.append('file', new Blob([data as any]), 'x.webp');
+  return fetch(post.url, { method: 'POST', body: form });
+}
+
+async function setup() {
+  const alice = new Browser();
+  const { body } = await alice.json('/api/lists', {
+    json: { name: 'L', items: sampleItems(2) },
+  });
+  const listId = body.list.id as string;
+  const itemId = body.items[0].id as string;
+  const ticket = (
+    await alice.json(`/api/lists/${listId}/images`, {
+      method: 'POST',
+      json: {},
+    })
+  ).body;
+  return { alice, listId, itemId, ticket };
+}
+
+const exists = async (key: string) => (await deps.storage.read(key)) !== null;
+
+describe('image upload', () => {
+  it('gives a ticket with the DESIGN.md limits', async () => {
+    const { ticket, listId } = await setup();
+    expect(ticket.maxBytes).toBe(2 * 1024 * 1024);
+    expect(ticket.full.fields.key).toBe(
+      `tmp/${listId}/${ticket.uploadId}/full`,
+    );
+    expect(ticket.thumb.fields.key).toBe(
+      `tmp/${listId}/${ticket.uploadId}/thumb`,
+    );
+    expect(ticket.full.fields.Policy).toBeTruthy();
+    const policy = JSON.parse(
+      Buffer.from(ticket.full.fields.Policy, 'base64').toString(),
+    );
+    expect(JSON.stringify(policy.conditions)).toContain(
+      `"content-length-range",1,${LIMITS.imageBytes}`,
+    );
+  });
+
+  it('uploads two files, attaches them to an item, and serves them', async () => {
+    const { alice, listId, itemId, ticket } = await setup();
+    expect((await upload(ticket.full, webp(200))).status).toBeLessThan(300);
+    expect((await upload(ticket.thumb, webp(100))).status).toBeLessThan(300);
+
+    const attached = await alice.json(
+      `/api/lists/${listId}/items/${itemId}/image`,
+      {
+        method: 'PUT',
+        json: { uploadId: ticket.uploadId, thumbhash: 'abc123' },
+      },
+    );
+    expect(attached.status).toBe(200);
+    const key = attached.body.item.imageKey as string;
+    expect(key).toBeTruthy();
+    expect(attached.body.item.thumbhash).toBe('abc123');
+
+    // Moved out of tmp/ into the list's folder.
+    expect(await exists(`tmp/${listId}/${ticket.uploadId}/full`)).toBe(false);
+    expect(await exists(`img/lists/${listId}/${key}/full`)).toBe(true);
+
+    const full = await app.request(imagePath(listId, key, 'full'));
+    expect(full.status).toBe(200);
+    expect(full.headers.get('content-type')).toBe('image/webp');
+    expect(full.headers.get('cache-control')).toContain('immutable');
+    expect((await full.arrayBuffer()).byteLength).toBe(200);
+    expect((await app.request(imagePath(listId, key, 'thumb'))).status).toBe(
+      200,
+    );
+    expect((await app.request('/img/lists/nope/nope/full')).status).toBe(404);
+    expect((await app.request('/img/tmp/whatever')).status).toBe(404);
+
+    const read = await alice.json(`/api/lists/${listId}`);
+    expect(read.body.items.find((i: any) => i.id === itemId).imageKey).toBe(
+      key,
+    );
+  });
+
+  it('replaces an image, deleting the old files, and removes it with the item', async () => {
+    const { alice, listId, itemId, ticket } = await setup();
+    const attach = async (t: typeof ticket) => {
+      await upload(t.full, webp());
+      await upload(t.thumb, webp());
+      return (
+        await alice.json(`/api/lists/${listId}/items/${itemId}/image`, {
+          method: 'PUT',
+          json: { uploadId: t.uploadId },
+        })
+      ).body.item.imageKey as string;
+    };
+    const first = await attach(ticket);
+    const second = await attach(
+      (
+        await alice.json(`/api/lists/${listId}/images`, {
+          method: 'POST',
+          json: {},
+        })
+      ).body,
+    );
+    expect(second).not.toBe(first);
+    expect(await exists(`img/lists/${listId}/${first}/full`)).toBe(false);
+    expect(await exists(`img/lists/${listId}/${second}/full`)).toBe(true);
+
+    await alice.json(`/api/lists/${listId}/items/${itemId}`, {
+      method: 'DELETE',
+    });
+    expect(await exists(`img/lists/${listId}/${second}/full`)).toBe(false);
+  });
+
+  it('deletes the list’s images with the list', async () => {
+    const { alice, listId, itemId, ticket } = await setup();
+    await upload(ticket.full, webp());
+    await upload(ticket.thumb, webp());
+    const key = (
+      await alice.json(`/api/lists/${listId}/items/${itemId}/image`, {
+        method: 'PUT',
+        json: { uploadId: ticket.uploadId },
+      })
+    ).body.item.imageKey;
+    await alice.json(`/api/lists/${listId}`, { method: 'DELETE' });
+    expect(await exists(`img/lists/${listId}/${key}/thumb`)).toBe(false);
+  });
+
+  it('removes an image from an item on request', async () => {
+    const { alice, listId, itemId, ticket } = await setup();
+    await upload(ticket.full, webp());
+    await upload(ticket.thumb, webp());
+    await alice.json(`/api/lists/${listId}/items/${itemId}/image`, {
+      method: 'PUT',
+      json: { uploadId: ticket.uploadId },
+    });
+    const removed = await alice.json(
+      `/api/lists/${listId}/items/${itemId}/image`,
+      { method: 'DELETE' },
+    );
+    expect(removed.status).toBe(200);
+    expect(removed.body.item.imageKey).toBeUndefined();
+  });
+
+  it('refuses a file over 2 MB at the storage layer', async () => {
+    const { ticket } = await setup();
+    const res = await upload(ticket.full, webp(LIMITS.imageBytes + 1));
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(await exists(ticket.full.fields.key!)).toBe(false);
+    // Exactly at the limit is fine.
+    expect(
+      (await upload(ticket.full, webp(LIMITS.imageBytes))).status,
+    ).toBeLessThan(300);
+  });
+
+  it('refuses other content types, other keys and empty files', async () => {
+    const { ticket, listId } = await setup();
+    const png = await upload(ticket.full, webp(), { contentType: 'image/png' });
+    expect(png.status).toBeGreaterThanOrEqual(400);
+    const html = await upload(ticket.full, webp(), {
+      contentType: 'text/html',
+    });
+    expect(html.status).toBeGreaterThanOrEqual(400);
+    const otherKey = await upload(ticket.full, webp(), {
+      fields: { key: `img/lists/${listId}/forged/full` },
+    });
+    expect(otherKey.status).toBeGreaterThanOrEqual(400);
+    const empty = await upload(ticket.full, new Uint8Array(0));
+    expect(empty.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('refuses to attach missing, oversized-by-lie or non-WebP uploads', async () => {
+    const { alice, listId, itemId, ticket } = await setup();
+    const attach = (uploadId: string) =>
+      alice.json(`/api/lists/${listId}/items/${itemId}/image`, {
+        method: 'PUT',
+        json: { uploadId },
+      });
+
+    const missing = await attach(ticket.uploadId);
+    expect(missing.status).toBe(422);
+    expect(missing.body.error.code).toBe('upload_missing');
+
+    // Right content type, but the bytes are HTML.
+    await upload(
+      ticket.full,
+      new TextEncoder().encode('<script>alert(1)</script>'),
+    );
+    await upload(ticket.thumb, webp());
+    const fake = await attach(ticket.uploadId);
+    expect(fake.status).toBe(422);
+    expect(fake.body.error.code).toBe('upload_invalid');
+
+    // Only one of the two files.
+    const half = (
+      await alice.json(`/api/lists/${listId}/images`, {
+        method: 'POST',
+        json: {},
+      })
+    ).body;
+    await upload(half.full, webp());
+    expect((await attach(half.uploadId)).status).toBe(422);
+
+    const item = (await alice.json(`/api/lists/${listId}`)).body.items.find(
+      (i: any) => i.id === itemId,
+    );
+    expect(item.imageKey).toBeUndefined();
+  });
+
+  it('does not let one list use another list’s upload', async () => {
+    const { alice, ticket } = await setup();
+    const other = (
+      await alice.json('/api/lists', {
+        json: { name: 'Other', items: sampleItems(1) },
+      })
+    ).body;
+    await upload(ticket.full, webp());
+    await upload(ticket.thumb, webp());
+    const res = await alice.json(
+      `/api/lists/${other.list.id}/items/${other.items[0].id}/image`,
+      {
+        method: 'PUT',
+        json: { uploadId: ticket.uploadId },
+      },
+    );
+    expect(res.status).toBe(422);
+  });
+});
