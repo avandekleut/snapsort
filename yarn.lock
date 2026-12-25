@@ -2780,6 +2780,7 @@ __metadata:
   resolution: "snapsort@workspace:."
   dependencies:
     concurrently: "npm:^9.1.0"
+    esbuild: "npm:^0.25.0"
     prettier: "npm:^3.5.3"
     typescript: "npm:^5.8.3"
   languageName: unknown
