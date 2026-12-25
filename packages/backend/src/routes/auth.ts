@@ -1,11 +1,20 @@
 import { Hono } from 'hono';
-import { LIMITS, requestLinkSchema, verifyLinkSchema } from 'shared';
+import {
+  LIMITS,
+  requestLinkSchema,
+  verifyCodeSchema,
+  verifyLinkSchema,
+} from 'shared';
+import type { Config } from '../config';
 import type { Deps } from '../deps';
 import {
   countHit,
   ensureUser,
   getEmailOwner,
+  countCodeAttempt,
   getLink,
+  getLinkOfBinder,
+  type LinkRow,
   getUser,
   putLink,
   useLinkToAttachEmail,
@@ -13,8 +22,15 @@ import {
 } from '../db/users';
 import { ApiError } from '../errors';
 import { validate as http } from '../http';
-import { newToken, sha256 } from '../ids';
-import { endSession, startSession, type SessionEnv } from '../session';
+import { hmac, newCode, newToken, safeEqual, sha256 } from '../ids';
+import {
+  clearBinder,
+  endSession,
+  readBinder,
+  setBinder,
+  startSession,
+  type SessionEnv,
+} from '../session';
 
 const invalidLink = () =>
   new ApiError(
@@ -23,17 +39,39 @@ const invalidLink = () =>
     'This link is invalid, expired or already used',
   );
 
+const wrongBrowser = () =>
+  new ApiError(
+    403,
+    'wrong_browser',
+    'This link only works in the browser where you asked for it. Enter the code from the email there instead',
+  );
+
+const invalidCode = () =>
+  new ApiError(
+    400,
+    'invalid_link',
+    'That code is wrong, or the link is expired, used or locked. Check the code, or ask for a new link',
+  );
+
+/** Too many wrong codes: the link (and its code) are dead. */
+const isLocked = (link: LinkRow) =>
+  (link.attempts ?? 0) >= LIMITS.linkCodeAttempts;
+
+/** Is this the browser that asked for the link? */
+const isRequester = (link: LinkRow, binder: string | undefined) =>
+  !!binder && !!link.binderHash && safeEqual(sha256(binder), link.binderHash);
+
+const codeHash = (config: Config, linkHash: string, code: string) =>
+  hmac(config.SESSION_SECRET, `${linkHash}:${code}`);
+
 /** Uses a magic link. Signs in the owner of the email, or attaches the email to the requester. */
-async function consumeLink(
+async function finishLink(
   deps: Deps,
-  token: string,
+  hash: string,
+  link: LinkRow,
   attempt = 0,
 ): Promise<{ userId: string; email: string }> {
   const { db } = deps;
-  const hash = sha256(token);
-  const link = await getLink(db, hash);
-  if (!link) throw invalidLink();
-
   const owner = await getEmailOwner(db, link.email);
   if (owner) {
     if (!(await useLinkToSignIn(db, hash))) throw invalidLink();
@@ -46,8 +84,42 @@ async function consumeLink(
   if (result === 'attached') return { userId: requester.id, email: link.email };
   // Someone took the address between our read and the write: sign in as them instead.
   if (result === 'email_taken' && attempt < 1)
-    return consumeLink(deps, token, attempt + 1);
+    return finishLink(deps, hash, link, attempt + 1);
   throw invalidLink();
+}
+
+/** The link path: only the browser that asked for the link can use it. */
+async function consumeLink(
+  deps: Deps,
+  token: string,
+  binder: string | undefined,
+) {
+  const hash = sha256(token);
+  const link = await getLink(deps.db, hash);
+  if (!link || isLocked(link)) throw invalidLink();
+  if (!isRequester(link, binder)) throw wrongBrowser();
+  return finishLink(deps, hash, link);
+}
+
+/** The code path: the requesting browser types the code from the email. */
+async function consumeCode(
+  deps: Deps,
+  code: string,
+  binder: string | undefined,
+) {
+  if (!binder) throw invalidCode();
+  const latest = await getLinkOfBinder(deps.db, sha256(binder));
+  if (!latest) throw invalidCode();
+  // Count the guess first, so parallel guesses can't beat the limit.
+  const link = await countCodeAttempt(
+    deps.db,
+    latest.hash,
+    LIMITS.linkCodeAttempts,
+  );
+  if (!link || !isRequester(link, binder)) throw invalidCode();
+  if (!safeEqual(codeHash(deps.config, latest.hash, code), link.codeHash))
+    throw invalidCode();
+  return finishLink(deps, latest.hash, link);
 }
 
 const escape = (s: string) =>
@@ -77,8 +149,22 @@ export function linkRoutes(deps: Deps) {
       // link can't use it up; a person's click on the button does.
       .get('/verify', async (c) => {
         const token = c.req.query('token') ?? '';
-        const link =
+        const found =
           token.length >= 20 ? await getLink(deps.db, sha256(token)) : null;
+        const link = found && !isLocked(found) ? found : null;
+        // Another browser or device: nothing to click, and nothing is used up.
+        // The address isn't shown here, and the code is never on this page.
+        if (link && !isRequester(link, readBinder(c, config)))
+          return c.body(
+            page(
+              'Open this in the browser you asked from',
+              `<h1>Wrong browser</h1>
+<p>This link only works in the browser where you asked for it, and this isn’t it.</p>
+<p>Go back to that browser and type the 8-digit code from the email there. If you didn’t ask for a link, ignore the email: nothing has been changed.</p>`,
+            ),
+            403,
+            pageHeaders,
+          );
         const html = link
           ? page(
               'Confirm your email',
@@ -95,8 +181,25 @@ export function linkRoutes(deps: Deps) {
       })
       // The same step for the web app to call: signs in and returns the user.
       .post('/verify', http('json', verifyLinkSchema), async (c) => {
-        const { userId } = await consumeLink(deps, c.req.valid('json').token);
+        const { userId } = await consumeLink(
+          deps,
+          c.req.valid('json').token,
+          readBinder(c, config),
+        );
         await startSession(c, config, userId);
+        clearBinder(c, config);
+        const user = (await getUser(deps.db, userId))!;
+        return c.json({ user }, 200);
+      })
+      // The other-device path: the browser that asked types the code from the email.
+      .post('/code', http('json', verifyCodeSchema), async (c) => {
+        const { userId } = await consumeCode(
+          deps,
+          c.req.valid('json').code,
+          readBinder(c, config),
+        );
+        await startSession(c, config, userId);
+        clearBinder(c, config);
         const user = (await getUser(deps.db, userId))!;
         return c.json({ user }, 200);
       })
@@ -105,11 +208,25 @@ export function linkRoutes(deps: Deps) {
         const form = await c.req.parseBody();
         const token = typeof form.token === 'string' ? form.token : '';
         try {
-          const { userId } = await consumeLink(deps, token);
+          const { userId } = await consumeLink(
+            deps,
+            token,
+            readBinder(c, config),
+          );
           await startSession(c, config, userId);
+          clearBinder(c, config);
           return c.redirect(`${config.APP_URL}/?signed_in=1`, 303);
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
+          if (error.code === 'wrong_browser')
+            return c.body(
+              page(
+                'Open this in the browser you asked from',
+                '<h1>Wrong browser</h1><p>This link only works in the browser where you asked for it. Go back there and type the 8-digit code from the email.</p>',
+              ),
+              403,
+              pageHeaders,
+            );
           return c.body(
             page(
               'Link expired',
@@ -154,21 +271,31 @@ export function emailRoutes(deps: Deps) {
         throw tooMany;
 
       const token = newToken();
-      await putLink(db, sha256(token), {
+      const hash = sha256(token);
+      const code = newCode();
+      // Bind the link to this browser: the cookie stays here, only its hash is stored.
+      const binder = setBinder(c, config);
+      await putLink(db, hash, {
         userId: user.id,
         email,
         ttl: Math.floor(Date.now() / 1000) + LIMITS.linkMinutes * 60,
+        binderHash: sha256(binder),
+        codeHash: codeHash(config, hash, code),
       });
       const url = `${config.APP_URL}/api/auth/verify?token=${token}`;
       await mailer.send({
         to: email,
         subject: 'Your snapsort link',
         text: [
-          'Open this link to confirm your email address and sign in:',
+          'Open this link in the same browser where you asked for it, to confirm your email address and sign in:',
           '',
           url,
           '',
-          `It works once, for ${LIMITS.linkMinutes} minutes. If you didn’t ask for it, ignore this email.`,
+          'If you are reading this on another device, or the link says it is the wrong browser, go back to the browser where you asked and type this code there instead:',
+          '',
+          `Code: ${code.slice(0, 4)} ${code.slice(4)}`,
+          '',
+          `The link and the code work once, for ${LIMITS.linkMinutes} minutes. Never give the code to anyone or type it anywhere else: we will never ask for it. If you didn’t ask for this email, ignore it.`,
         ].join('\n'),
       });
       // The same answer whether or not the address already has an account.

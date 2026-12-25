@@ -34,6 +34,16 @@ export const verifyLinkSchema = z.object({
   token: z.string().min(20).max(200),
 });
 
+/** The one-time code from the sign-in email: 8 digits, typed with or without a space. */
+export const verifyCodeSchema = z.object({
+  code: z
+    .string()
+    .max(20)
+    .transform((v) => v.replace(/[\s-]/g, ''))
+    .pipe(z.string().regex(/^\d{8}$/, 'The code is 8 digits')),
+});
+export type VerifyCode = z.infer<typeof verifyCodeSchema>;
+
 // ---- Lists and items ----
 
 export const listSettingsSchema = z.object({
@@ -205,6 +215,7 @@ export const errorCodes = [
   'upload_missing',
   'upload_invalid',
   'invalid_link',
+  'wrong_browser',
 ] as const;
 export type ErrorCode = (typeof errorCodes)[number];
 

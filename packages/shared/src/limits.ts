@@ -17,6 +17,8 @@ export const LIMITS = {
   linkRequestsPerHour: 5,
   /** Minutes a magic link works for. */
   linkMinutes: 15,
+  /** Wrong codes allowed on one magic link before it is locked. */
+  linkCodeAttempts: 5,
 } as const;
 
 export const IMAGE_CONTENT_TYPE = 'image/webp';

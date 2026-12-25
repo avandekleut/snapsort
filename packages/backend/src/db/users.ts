@@ -67,6 +67,12 @@ export interface LinkRow {
   userId: string;
   email: string;
   ttl: number;
+  /** SHA-256 of the binding cookie of the browser that asked for the link. */
+  binderHash: string;
+  /** HMAC of the emailed code (keyed by the link's hash, so equal codes differ). */
+  codeHash: string;
+  /** Wrong codes so far. */
+  attempts?: number;
 }
 
 export async function putLink(
@@ -75,16 +81,85 @@ export async function putLink(
   link: LinkRow,
 ): Promise<void> {
   await db.doc.send(
-    new PutCommand({
-      TableName: db.table,
-      Item: {
-        ...keys.link(hash),
-        ...link,
-        createdAt: new Date().toISOString(),
-      },
-      ConditionExpression: 'attribute_not_exists(PK)',
+    new TransactWriteCommand({
+      TransactItems: [
+        {
+          Put: {
+            TableName: db.table,
+            Item: {
+              ...keys.link(hash),
+              ...link,
+              createdAt: new Date().toISOString(),
+            },
+            ConditionExpression: 'attribute_not_exists(PK)',
+          },
+        },
+        {
+          // The browser's latest link is the one its code entry applies to.
+          Put: {
+            TableName: db.table,
+            Item: {
+              ...keys.linkBinding(link.binderHash),
+              linkHash: hash,
+              ttl: link.ttl,
+            },
+          },
+        },
+      ],
     }),
   );
+}
+
+/** The latest link asked for by the browser with this binding hash, with its hash. */
+export async function getLinkOfBinder(
+  db: Db,
+  binderHash: string,
+): Promise<{ hash: string; link: LinkRow } | null> {
+  const { Item } = await db.doc.send(
+    new GetCommand({
+      TableName: db.table,
+      Key: keys.linkBinding(binderHash),
+      ConsistentRead: true,
+    }),
+  );
+  if (!Item || (Item.ttl as number) * 1000 < Date.now()) return null;
+  const hash = Item.linkHash as string;
+  const link = await getLink(db, hash);
+  return link ? { hash, link } : null;
+}
+
+/**
+ * Counts one code guess against the link, before the guess is compared, so
+ * parallel guesses can't beat the limit. Returns the link as it was after the
+ * count, or null if the link is gone, expired or locked.
+ */
+export async function countCodeAttempt(
+  db: Db,
+  hash: string,
+  maxAttempts: number,
+): Promise<LinkRow | null> {
+  try {
+    const { Attributes } = await db.doc.send(
+      new UpdateCommand({
+        TableName: db.table,
+        Key: keys.link(hash),
+        UpdateExpression: 'ADD attempts :one',
+        ConditionExpression:
+          'attribute_exists(PK) AND #ttl > :now AND (attribute_not_exists(attempts) OR attempts < :max)',
+        ExpressionAttributeNames: { '#ttl': 'ttl' },
+        ExpressionAttributeValues: {
+          ':one': 1,
+          ':max': maxAttempts,
+          ':now': Math.floor(Date.now() / 1000),
+        },
+        ReturnValues: 'ALL_NEW',
+      }),
+    );
+    return Attributes as unknown as LinkRow;
+  } catch (error) {
+    if (isConditionFailure(error)) return null;
+    throw error;
+  }
 }
 
 export async function getLink(db: Db, hash: string): Promise<LinkRow | null> {

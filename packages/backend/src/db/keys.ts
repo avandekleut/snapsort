@@ -3,6 +3,11 @@ export const keys = {
   user: (id: string) => ({ PK: `USER#${id}`, SK: 'PROFILE' }),
   email: (email: string) => ({ PK: `EMAIL#${email}`, SK: 'EMAIL' }),
   link: (hash: string) => ({ PK: `LINK#${hash}`, SK: 'LINK' }),
+  /** Points from a requesting browser (hash of its binding cookie) to its latest link. */
+  linkBinding: (binderHash: string) => ({
+    PK: `LINKBIND#${binderHash}`,
+    SK: 'LINKBIND',
+  }),
   rate: (scope: string) => ({ PK: `RATE#${scope}`, SK: 'RATE' }),
   list: (id: string) => ({ PK: `LIST#${id}`, SK: 'META' }),
   listPartition: (id: string) => `LIST#${id}`,
