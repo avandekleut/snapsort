@@ -23,22 +23,24 @@ this is the backlog. Remove an item in the same commit that does it.
 7. Add ESLint and knip.
 8. Simplify `packages/infrastructure/lib/bundle.ts` if the stray `~/.pnp.cjs`
    goes away.
+9. Seed lists (`packages/web/src/dev`, the "Load sample lists" button) write to
+   localStorage; they need a backend version when the web moves to the API.
 
 ## Going live
-9. Per-IP limit on creating anonymous users (CloudFront WAF rule).
-10. Site deploy step (the stack only outputs bucket names), set `AppUrl` after
+10. Per-IP limit on creating anonymous users (CloudFront WAF rule).
+11. Site deploy step (the stack only outputs bucket names), set `AppUrl` after
     the first deploy, SES production access; run the SES and Lambda code paths
     for real.
-11. Privacy page (see `DESIGN.md` "Privacy").
+12. Privacy page (see `DESIGN.md` "Privacy").
 
 ## Ranking screen
-12. "Restart the pass" action; turning the pass setting off mid-pass should end it.
-13. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
+13. "Restart the pass" action; turning the pass setting off mid-pass should end it.
+14. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
 
 ## Images
-14. Remove a single image from the new-list box before creating the list.
-15. Two tabs: startup cleanup in one tab can delete images the other is still adding.
+15. Remove a single image from the new-list box before creating the list.
+16. Two tabs: startup cleanup in one tab can delete images the other is still adding.
 
 ## Allocation
-16. Confirm: someone locked to an unwanted item counts it at the unwanted rank
+17. Confirm: someone locked to an unwanted item counts it at the unwanted rank
     in their "done worst so far" average (helps them in later tie-breaks).

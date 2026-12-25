@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router';
-import { Plus } from 'lucide-react';
+import { FlaskConical, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { loadSampleLists } from '@/dev/samples';
 import { progress } from '@/lib/insertion';
 import { needsWork, useLists } from '@/lib/lists';
 
@@ -54,6 +55,16 @@ export function HomePage() {
             );
           })}
         </ul>
+      )}
+
+      {import.meta.env.DEV && (
+        <Button
+          variant="outline"
+          className="self-start"
+          onClick={() => loadSampleLists(lists)}
+        >
+          <FlaskConical /> Load sample lists
+        </Button>
       )}
     </main>
   );

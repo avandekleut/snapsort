@@ -16,6 +16,10 @@ export interface Item {
   image?: string;
   /** An uploaded image, by its key in the image store. */
   imageKey?: string;
+  /** How many copies exist (rounds hand them out); 1 when missing. */
+  copies?: number;
+  /** Other facts about the item, such as a set number or category. */
+  details?: Record<string, string>;
 }
 
 /** Per-list settings. A round's organiser will later be able to override them. */
