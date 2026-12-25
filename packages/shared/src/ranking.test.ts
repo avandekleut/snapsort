@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { answer, question, start } from './insertion';
+import { LIMITS } from './limits';
+import { reconcileRankingState, validateRankingState } from './ranking';
+import {
+  rankingStateSchema,
+  saveRankingSchema,
+  type RankingState,
+} from './schemas';
+
+function stateOf(ids: string[], answers = 0): RankingState {
+  let sort = start(ids, () => 0.5);
+  for (let i = 0; i < answers && question(sort); i++)
+    sort = answer(sort, 'current');
+  return { sort, notInterested: [], triage: null, sidebar: null };
+}
+
+describe('validateRankingState', () => {
+  const ids = new Set(['a', 'b', 'c', 'd']);
+
+  it('accepts a state made by the insertion logic', () => {
+    expect(validateRankingState(stateOf(['a', 'b', 'c'], 2), ids)).toBeNull();
+  });
+
+  it('rejects unknown, duplicated and out-of-range data', () => {
+    const ok = stateOf(['a', 'b', 'c']);
+    expect(validateRankingState(stateOf(['a', 'zzz']), ids)).toMatch(
+      /not in this list/,
+    );
+    const dup = { ...ok, notInterested: [ok.sort.sorted[0]!] };
+    expect(validateRankingState(dup, ids)).toMatch(/more than once/);
+    const range = stateOf(['a', 'b', 'c'], 1);
+    range.sort = { ...range.sort, hi: 99 };
+    expect(validateRankingState(range, ids)).toMatch(/range/);
+  });
+
+  it('rejects a pass item that is also ranked', () => {
+    const s = stateOf(['a', 'b']);
+    s.triage = { queue: [s.sort.sorted[0]!], kept: [], log: [] };
+    expect(validateRankingState(s, ids)).toMatch(/also ranked/);
+  });
+});
+
+describe('reconcileRankingState', () => {
+  it('drops deleted items and reports unplaced ones', () => {
+    const s = stateOf(['a', 'b', 'c']);
+    const { state, unplacedItemIds } = reconcileRankingState(
+      s,
+      new Set(['a', 'c', 'd']),
+    );
+    expect([...state.sort.sorted, ...state.sort.pending].sort()).toEqual([
+      'a',
+      'c',
+    ]);
+    expect(unplacedItemIds).toEqual(['d']);
+    expect(validateRankingState(state, new Set(['a', 'c', 'd']))).toBeNull();
+  });
+});
+
+describe('size', () => {
+  it('a worst-case state for a full list stays far below the 400 KB item limit', () => {
+    const ids = Array.from(
+      { length: LIMITS.itemsPerList },
+      (_, i) => `Zx${String(i).padStart(10, '0')}`,
+    );
+    const state: RankingState = {
+      sort: {
+        sorted: ids,
+        pending: [],
+        lo: 0,
+        hi: ids.length,
+        answered: 99999,
+      },
+      notInterested: [],
+      // The same ids again in a pass log: more than a real state holds.
+      triage: {
+        queue: [],
+        kept: ids,
+        log: ids.map((id) => ({ id, keep: true })),
+      },
+      sidebar: true,
+    };
+    expect(rankingStateSchema.safeParse(state).success).toBe(true);
+    expect(
+      saveRankingSchema.safeParse({ expectedVersion: 1, state }).success,
+    ).toBe(true);
+    const bytes = new TextEncoder().encode(JSON.stringify(state)).length;
+    expect(bytes).toBeLessThan(200 * 1024);
+  });
+});

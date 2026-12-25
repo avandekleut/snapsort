@@ -1,0 +1,213 @@
+import { z } from 'zod';
+import { LIMITS } from './limits';
+
+/** Ids are opaque strings made by the server (12 url-safe characters). */
+export const idSchema = z
+  .string()
+  .min(1)
+  .max(40)
+  .regex(/^[A-Za-z0-9_-]+$/);
+
+const timestamp = z.string(); // ISO 8601
+
+// ---- Identity ----
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(LIMITS.emailLength)
+  .pipe(z.email());
+
+export const userSchema = z.object({
+  id: idSchema,
+  /** The confirmed email address, if the person has confirmed one. */
+  email: z.string().nullable(),
+  createdAt: timestamp,
+});
+export type User = z.infer<typeof userSchema>;
+
+export const requestLinkSchema = z.object({ email: emailSchema });
+export type RequestLink = z.infer<typeof requestLinkSchema>;
+
+export const verifyLinkSchema = z.object({
+  token: z.string().min(20).max(200),
+});
+
+// ---- Lists and items ----
+
+export const listSettingsSchema = z.object({
+  /** Show the progress sidebar while ranking. */
+  sidebar: z.boolean(),
+  /** Swipe through items first, throwing out the ones you don't want. */
+  notInterestedPass: z.boolean(),
+});
+export type ListSettings = z.infer<typeof listSettingsSchema>;
+
+export const defaultListSettings: ListSettings = {
+  sidebar: true,
+  notInterestedPass: false,
+};
+
+const label = z.string().trim().min(1).max(LIMITS.itemLabel);
+const details = z.string().max(LIMITS.itemDetails);
+const imageUrl = z
+  .string()
+  .max(LIMITS.imageUrl)
+  .refine((u) => /^https?:\/\//i.test(u), 'must be an http(s) link');
+
+export const itemInputSchema = z.object({
+  label,
+  /** Copies available, for allocation. A person ranks the item once. */
+  copies: z.number().int().min(1).max(LIMITS.copiesPerItem).default(1),
+  details: details.optional(),
+  /** A link to an image on another site. Never fetched by the server. */
+  image: imageUrl.optional(),
+});
+export type ItemInput = z.input<typeof itemInputSchema>;
+
+export const itemPatchSchema = z.object({
+  label: label.optional(),
+  copies: z.number().int().min(1).max(LIMITS.copiesPerItem).optional(),
+  /** null clears it. */
+  details: details.nullable().optional(),
+  image: imageUrl.nullable().optional(),
+});
+
+export const itemSchema = z.object({
+  id: idSchema,
+  label: z.string(),
+  copies: z.number().int(),
+  details: z.string().optional(),
+  image: z.string().optional(),
+  /** An uploaded image: files at /img/lists/<listId>/<imageKey>/{full,thumb}. */
+  imageKey: z.string().optional(),
+  thumbhash: z.string().optional(),
+  /** Display order: ascending. */
+  position: z.number(),
+});
+export type Item = z.infer<typeof itemSchema>;
+
+export const listSchema = z.object({
+  id: idSchema,
+  ownerId: idSchema,
+  name: z.string(),
+  settings: listSettingsSchema,
+  itemCount: z.number().int(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type List = z.infer<typeof listSchema>;
+
+export const createListSchema = z.object({
+  name: z.string().trim().min(1).max(LIMITS.listName),
+  items: z.array(itemInputSchema).max(LIMITS.itemsPerRequest).default([]),
+  settings: listSettingsSchema.partial().optional(),
+});
+export type CreateList = z.input<typeof createListSchema>;
+
+export const updateListSchema = z.object({
+  name: z.string().trim().min(1).max(LIMITS.listName).optional(),
+  settings: listSettingsSchema.partial().optional(),
+});
+
+export const addItemsSchema = z.object({
+  items: z.array(itemInputSchema).min(1).max(LIMITS.itemsPerRequest),
+});
+
+export const listWithItemsSchema = z.object({
+  list: listSchema,
+  items: z.array(itemSchema),
+});
+export type ListWithItems = z.infer<typeof listWithItemsSchema>;
+
+// ---- A person's ranking state for one list ----
+
+const ids = z.array(idSchema).max(LIMITS.itemsPerList);
+
+export const sortStateSchema = z.object({
+  sorted: ids,
+  pending: ids,
+  lo: z.number().int().min(0),
+  hi: z.number().int().min(0),
+  answered: z.number().int().min(0),
+});
+
+/** A "not interested" pass in progress. */
+export const triageSchema = z.object({
+  queue: ids,
+  kept: ids,
+  log: z
+    .array(z.object({ id: idSchema, keep: z.boolean() }))
+    .max(LIMITS.itemsPerList),
+});
+
+export const rankingStateSchema = z.object({
+  sort: sortStateSchema,
+  /** Items thrown out in the pass: the shared bottom tier. */
+  notInterested: ids,
+  triage: triageSchema.nullable(),
+  /** This person's choice; null follows the list's setting. */
+  sidebar: z.boolean().nullable(),
+});
+export type RankingState = z.infer<typeof rankingStateSchema>;
+
+export const rankingSchema = z.object({
+  /** Starts at 0 (nothing saved yet) and goes up by one on each save. */
+  version: z.number().int().min(0),
+  state: rankingStateSchema.nullable(),
+  /** Items of the list the saved state doesn't mention (added since). */
+  unplacedItemIds: z.array(idSchema),
+  updatedAt: timestamp.nullable(),
+});
+export type Ranking = z.infer<typeof rankingSchema>;
+
+export const saveRankingSchema = z.object({
+  /** The version this edit was made from. 0 when nothing was saved yet. */
+  expectedVersion: z.number().int().min(0),
+  state: rankingStateSchema,
+});
+export type SaveRanking = z.infer<typeof saveRankingSchema>;
+
+// ---- Images ----
+
+export const presignedPostSchema = z.object({
+  url: z.string(),
+  fields: z.record(z.string(), z.string()),
+});
+
+export const uploadTicketSchema = z.object({
+  uploadId: idSchema,
+  full: presignedPostSchema,
+  thumb: presignedPostSchema,
+  maxBytes: z.number().int(),
+  expiresInSeconds: z.number().int(),
+});
+export type UploadTicket = z.infer<typeof uploadTicketSchema>;
+
+export const attachImageSchema = z.object({
+  uploadId: idSchema,
+  thumbhash: z.string().max(LIMITS.thumbhash).optional(),
+});
+
+// ---- Errors ----
+
+export const errorCodes = [
+  'bad_request',
+  'unauthorized',
+  'forbidden',
+  'not_found',
+  'conflict',
+  'version_conflict',
+  'limit_reached',
+  'rate_limited',
+  'invalid_state',
+  'upload_missing',
+  'upload_invalid',
+] as const;
+export type ErrorCode = (typeof errorCodes)[number];
+
+export const errorSchema = z.object({
+  error: z.object({ code: z.enum(errorCodes), message: z.string() }),
+});
+export type ApiError = z.infer<typeof errorSchema>;

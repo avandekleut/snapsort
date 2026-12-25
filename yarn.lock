@@ -1353,6 +1353,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"shared@workspace:packages/shared":
+  version: 0.0.0-use.local
+  resolution: "shared@workspace:packages/shared"
+  dependencies:
+    "@types/node": "npm:^22"
+    typescript: "npm:^7.1.2"
+    vitest: "npm:^5.1.2"
+    zod: "npm:^4.0.0"
+  languageName: unknown
+  linkType: soft
+
 "snapsort@workspace:.":
   version: 0.0.0-use.local
   resolution: "snapsort@workspace:."
@@ -1802,5 +1813,12 @@ __metadata:
   bin:
     xlsx: ./bin/xlsx.njs
   checksum: 10c0/eb20749e56ffa23ffc4a5a6fd983524e0406308e53992e24112424de9f30ec64d7dd80e8e56363e39c3853687f7b4151f97a6f5373050b23c0c2758796803b6b
+  languageName: node
+  linkType: hard
+
+"zod@npm:^4.0.0":
+  version: 4.6.7
+  resolution: "zod@npm:4.6.7"
+  checksum: 10c0/4ce2eb14034317b7254e347ca37b5ad591cf8333147030cf05b9b5d31692d45073f7f2747aa50cf8c6b29012194d2b22978cecc89969cf34a0d18e89d0ee7d7b
   languageName: node
   linkType: hard
