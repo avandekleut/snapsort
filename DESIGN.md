@@ -207,6 +207,21 @@ item's image deletes the old one.
 (each becomes an item named after the file) or a spreadsheet; on the results
 page, tap an item's thumbnail to add or replace its image.
 
+## Privacy
+
+1. **No cookie banner.** The only cookie is a first-party, httpOnly session
+   cookie that keeps a person's lists and rankings theirs, which is strictly
+   necessary for the service they asked for (exempt from consent under the
+   EU and UK ePrivacy rules; implied consent under PIPEDA). The same goes for
+   the browser storage the app uses (localStorage, IndexedDB).
+2. **No third-party trackers,** advertising or tracking embeds. Analytics, if
+   any, are cookieless (Plausible or CloudFront logs). Adding anything that
+   tracks would need a consent banner, so it is a design change, not a tweak.
+3. **Before going live:** a short privacy page (what is stored and why: the
+   session cookie, lists and rankings, an email address once confirmed; how
+   long; how to delete it; that linked images load from other sites, which see
+   the viewer's IP address) and a way to delete an account and its lists.
+
 ## Still to discuss
 
 1. Going live: AWS account, domain, SES production access, deploy pipeline.
