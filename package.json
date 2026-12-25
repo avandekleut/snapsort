@@ -8,13 +8,19 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "yarn workspace web dev",
+    "dev": "concurrently -n backend,web -c blue,green \"yarn workspace backend dev\" \"yarn workspace web dev\"",
+    "db:up": "bash scripts/db-up.sh",
+    "db:down": "docker compose down",
+    "setup": "yarn install && yarn db:up",
     "build": "yarn workspaces foreach -At run build",
     "type-check": "yarn workspaces foreach -Ap run type-check",
     "test:unit": "yarn workspaces foreach -Ap run test:unit",
+    "test:integration": "yarn workspace backend test:integration",
+    "synth": "yarn workspace infrastructure synth",
     "format": "prettier --write ."
   },
   "devDependencies": {
+    "concurrently": "^9.1.0",
     "prettier": "^3.5.3",
     "typescript": "^5.8.3"
   }
