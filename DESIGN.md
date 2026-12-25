@@ -111,21 +111,52 @@ swipe right to keep, left for not interested, with buttons for both.
   `Secure` except on plain-http localhost, `SameSite=Lax`, about 400 days. The
   cookie is the user id plus an HMAC-SHA256 signature from `SESSION_SECRET`;
   nothing is stored per session.
-- **Confirm email:** `POST /api/auth/email` sends a magic link (Mailpit locally,
-  SES in production). The link works once, for 15 minutes, and only its SHA-256
-  is stored. Opening it shows a page with a button (so mail scanners that fetch
-  links can't use it up); the button signs in. If nobody owns the address, it is
-  attached to the user who asked for the link, and the browser is signed in as
-  that user. If someone already owns it, the browser is signed in as them. This
-  one flow is also "sign in on another device".
+- **Confirm email:** `POST /api/auth/email` sends a magic link and an 8-digit
+  code (Mailpit locally, SES in production). The link and code are one
+  credential: single use, 15 minutes, and only hashes are stored (SHA-256 of
+  the link token; HMAC-SHA256 keyed by `SESSION_SECRET` and the link's hash for
+  the code, since 8 digits would fall to brute force from a leaked table).
+- **The link is bound to the browser that asked for it.** The request sets a
+  random binding cookie (`lb`, or `__Secure-lb` over https): httpOnly,
+  `SameSite=Lax` (so it still arrives when the link is opened from an email),
+  15 minutes, path `/api/auth`. Only its SHA-256 is stored with the link. It is
+  separate from `sid`, which changes at sign-in. A browser keeps its value
+  across requests, so earlier links from the same browser still work.
+  - **Same browser:** opening the link shows a page with a button (so mail
+    scanners that fetch links can't use it up); the button signs in. If nobody
+    owns the address, it is attached to the user who asked and the browser is
+    signed in as them; if someone owns it, the browser is signed in as them.
+  - **Any other browser or device** (including mail apps' built-in browsers):
+    the link does nothing there. It shows a "wrong browser" page (403) saying to
+    go back to the browser where the link was asked for and type the code. The
+    page doesn't show the address or the code, and nothing is used up. The link
+    is not usable anywhere else on purpose: any way to sign in from the opening
+    browser would again let a stranger's request sign a victim's browser in as
+    the requester. Only the requester can finish the flow.
+  - **Code:** `POST /api/auth/code` from the requesting browser (it needs the
+    binding cookie, which points to its latest link) completes the same flow as
+    the button. 5 wrong codes lock the link and the code (the link then fails
+    too); each guess is counted before it is compared, so parallel guesses
+    can't beat the limit; compared in constant time; single use; same expiry. A
+    newer request from the same browser replaces the code's target.
+  - "Sign in on another device" is the same flow: the new device asks, so the
+    new device is the bound browser. If the mail is opened on the old device,
+    the new one types the code.
+  - 8 digits, not 6: someone who requests a link for a victim's address (owned
+    or not) types codes in their own browser, so the code alone protects the
+    account. At 5 guesses per link and 5 links per hour per address, 8 digits
+    gives about 25 guesses an hour against 10^8 (a year of nonstop attempts is
+    about a 0.2% chance); 6 digits would be about 22%. The mail says never to
+    give the code to anyone.
 - Limits: 5 link requests per hour per user and per address; one confirmed
   address per account.
 - Trade-offs: a stolen cookie can't be revoked one by one (rotating
   `SESSION_SECRET` signs everyone out); there is no per-IP limit on creating
-  anonymous users (add CloudFront WAF rate rules when live); a link opened by
-  someone who didn't ask for it attaches the address to the _requester's_
-  account and signs the clicker in as that account, which is why the page shows
-  the address and asks for a click; signing in on a second device does not merge
+  anonymous users (add CloudFront WAF rate rules when live); anyone can still
+  make us email a link and code to any address (limited to 5 an hour per
+  address), and someone could talk a victim into reading the code out (the mail
+  warns against it); a user who opens the link in a different browser than they
+  asked from must type the code; signing in on a second device does not merge
   the lists of the anonymous user it replaces (not built); state-changing
   requests with a foreign `Origin` are refused.
 
@@ -322,25 +353,26 @@ under `/api` except `health` and the link routes needs the session (made on firs
 use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list gets
 404, not 403.
 
-| Route                                                         | What                                                                                                                    |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                                                 | liveness, no session                                                                                                    |
-| `GET /me`                                                     | the current user (`email` null until confirmed)                                                                         |
-| `POST /auth/email` `{email}`                                  | send a magic link (202; 429 over the limit; 409 if account has another email)                                           |
-| `GET /auth/verify?token=`                                     | page with a Continue button (does not use the link)                                                                     |
-| `POST /auth/verify` `{token}`                                 | use the link, set the cookie, return the user                                                                           |
-| `POST /auth/verify-form`                                      | the page's form: use the link, 303 to the app                                                                           |
-| `POST /auth/signout`                                          | drop the cookie                                                                                                         |
-| `GET /lists`, `POST /lists`                                   | my lists; create (name, items, settings)                                                                                |
-| `GET/PATCH/DELETE /lists/:id`                                 | list with items; rename or change settings; delete with images                                                          |
-| `POST /lists/:id/items`                                       | add up to 500 items (list holds at most 2000: 409 `limit_reached`)                                                      |
-| `PATCH/DELETE /lists/:id/items/:itemId`                       | edit (label, copies, details, image link); delete                                                                       |
-| `GET /lists/:id/ranking`                                      | my state, `version`, and `unplacedItemIds` (items added since)                                                          |
-| `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list |
-| `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                        |
-| `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image       |
-| `DELETE /lists/:id/items/:itemId/image`                       | remove the image                                                                                                        |
-| `GET /img/*` (local only)                                     | proxies MinIO; CloudFront serves it in production                                                                       |
+| Route                                                         | What                                                                                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                 | liveness, no session                                                                                                            |
+| `GET /me`                                                     | the current user (`email` null until confirmed)                                                                                 |
+| `POST /auth/email` `{email}`                                  | send a magic link (202; 429 over the limit; 409 if account has another email)                                                   |
+| `GET /auth/verify?token=`                                     | requesting browser: page with a Continue button (does not use the link); other browsers: "wrong browser" page (403)             |
+| `POST /auth/verify` `{token}`                                 | use the link, set the cookie, return the user (403 `wrong_browser` from another browser)                                        |
+| `POST /auth/code` `{code}`                                    | the requesting browser's alternative to the link: 8-digit code, spaces ok; 400 `invalid_link` if wrong, used, expired or locked |
+| `POST /auth/verify-form`                                      | the page's form: use the link, 303 to the app                                                                                   |
+| `POST /auth/signout`                                          | drop the cookie                                                                                                                 |
+| `GET /lists`, `POST /lists`                                   | my lists; create (name, items, settings)                                                                                        |
+| `GET/PATCH/DELETE /lists/:id`                                 | list with items; rename or change settings; delete with images                                                                  |
+| `POST /lists/:id/items`                                       | add up to 500 items (list holds at most 2000: 409 `limit_reached`)                                                              |
+| `PATCH/DELETE /lists/:id/items/:itemId`                       | edit (label, copies, details, image link); delete                                                                               |
+| `GET /lists/:id/ranking`                                      | my state, `version`, and `unplacedItemIds` (items added since)                                                                  |
+| `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list         |
+| `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                                |
+| `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image               |
+| `DELETE /lists/:id/items/:itemId/image`                       | remove the image                                                                                                                |
+| `GET /img/*` (local only)                                     | proxies MinIO; CloudFront serves it in production                                                                               |
 
 Ranking saves are whole-state with an optimistic version, so a second tab or
 device can't silently overwrite the first: the loser gets the winner's state and
