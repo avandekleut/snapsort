@@ -4,10 +4,12 @@ import {
   animate,
   motion,
   useMotionValue,
+  useMotionValueEvent,
   useTransform,
+  type MotionValue,
   type PanInfo,
 } from 'motion/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SettingsSheet } from '@/components/settings-sheet';
 import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
@@ -21,11 +23,13 @@ import {
   type List,
   type Triage,
 } from '@/lib/lists';
-import { cn } from '@/lib/utils';
 
 /** Drag further than this many pixels, or flick faster than this, to commit. */
 const DISTANCE = 100;
 const VELOCITY = 500;
+
+/** A card that has been decided and is flying off while the next one is live. */
+type Exiting = { key: number; item: Item; keep: boolean; from: number };
 
 /**
  * The "not interested" pass: one item at a time. Swipe right (or →) to keep,
@@ -37,14 +41,23 @@ export function PassScreen({ list }: { list: List }) {
   const itemId = triage.queue[0];
   const item = itemId ? byId.get(itemId) : undefined;
   const total = triage.log.length + triage.queue.length;
-  const [leaving, setLeaving] = useState<'keep' | 'out' | null>(null);
+  // Decisions are recorded at once; the card flies off on its own afterwards.
+  const [exiting, setExiting] = useState<Exiting[]>([]);
+  const nextKey = useRef(0);
+  const dragX = useMotionValue(0);
+  const keepTint = useTransform(dragX, [0, DISTANCE], [0, 0.22]);
+  const outTint = useTransform(dragX, [-DISTANCE, 0], [0.22, 0]);
 
   const decide = useCallback(
-    (keep: boolean) => {
-      if (leaving || !itemId) return;
-      setLeaving(keep ? 'keep' : 'out');
+    (keep: boolean, from = 0) => {
+      if (!item) return;
+      setExiting((all) => [
+        ...all,
+        { key: nextKey.current++, item, keep, from },
+      ]);
+      swipe(list.id, keep);
     },
-    [leaving, itemId],
+    [item, list.id],
   );
 
   useEffect(() => {
@@ -59,20 +72,29 @@ export function PassScreen({ list }: { list: List }) {
       if (target?.closest('input, textarea')) return;
       if (e.key === 'ArrowRight' || e.key === 'k') decide(true);
       else if (e.key === 'ArrowLeft' || e.key === 'n') decide(false);
-      else if (e.key === 'Backspace' || e.key === 'z') {
-        if (!leaving) undoSwipe(list.id);
-      } else return;
+      else if (e.key === 'Backspace' || e.key === 'z') undoSwipe(list.id);
+      else return;
       e.preventDefault();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [decide, leaving, list.id]);
+  }, [decide, list.id]);
 
   const kept = triage.kept.length;
   const out = triage.log.length - kept;
 
   return (
     <div className="fixed inset-0 z-30 flex h-dvh flex-col overflow-hidden overscroll-none bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] select-none">
+      <motion.div
+        aria-hidden
+        style={{ opacity: outTint }}
+        className="pointer-events-none absolute inset-0 -z-10 bg-destructive"
+      />
+      <motion.div
+        aria-hidden
+        style={{ opacity: keepTint }}
+        className="pointer-events-none absolute inset-0 -z-10 bg-keep"
+      />
       <header className="flex shrink-0 flex-col gap-1.5 px-3 pt-2 pb-1.5">
         <div className="flex items-center justify-between gap-3 text-sm">
           <Link
@@ -103,14 +125,20 @@ export function PassScreen({ list }: { list: List }) {
               <SwipeCard
                 key={item.id}
                 item={item}
-                leaving={leaving}
+                dragX={dragX}
                 onDecide={decide}
-                onGone={() => {
-                  const keep = leaving === 'keep';
-                  swipe(list.id, keep);
-                  setLeaving(null);
-                }}
               />
+              {exiting.map((e) => (
+                <ExitingCard
+                  key={e.key}
+                  item={e.item}
+                  keep={e.keep}
+                  from={e.from}
+                  onGone={() =>
+                    setExiting((all) => all.filter((a) => a.key !== e.key))
+                  }
+                />
+              ))}
             </div>
           </main>
         </>
@@ -134,15 +162,14 @@ export function PassScreen({ list }: { list: List }) {
           size="icon"
           className="shrink-0"
           onClick={() => undoSwipe(list.id)}
-          disabled={triage.log.length === 0 || leaving !== null}
+          disabled={triage.log.length === 0}
           aria-label="Undo"
         >
           <Undo2 />
         </Button>
         <Button
-          variant="outline"
           size="lg"
-          className="flex-1 text-destructive"
+          className="flex-1 bg-destructive text-destructive-foreground hover:bg-destructive/90"
           disabled={!item}
           onClick={() => decide(false)}
           aria-label="Not interested"
@@ -151,7 +178,7 @@ export function PassScreen({ list }: { list: List }) {
         </Button>
         <Button
           size="lg"
-          className="flex-1"
+          className="flex-1 bg-keep text-keep-foreground hover:bg-keep/90"
           disabled={!item}
           onClick={() => decide(true)}
           aria-label="Keep"
@@ -166,44 +193,35 @@ export function PassScreen({ list }: { list: List }) {
 
 function SwipeCard({
   item,
-  leaving,
+  dragX,
   onDecide,
-  onGone,
 }: {
   item: Item;
-  leaving: 'keep' | 'out' | null;
-  onDecide: (keep: boolean) => void;
-  onGone: () => void;
+  dragX: MotionValue<number>;
+  onDecide: (keep: boolean, from: number) => void;
 }) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-300, 300], [-12, 12]);
   const keepOpacity = useTransform(x, [20, DISTANCE], [0, 1]);
   const outOpacity = useTransform(x, [-DISTANCE, -20], [1, 0]);
 
-  // Fly off in the chosen direction, then tell the page it's gone.
-  useEffect(() => {
-    if (!leaving) return;
-    const controls = animate(x, leaving === 'keep' ? 700 : -700, {
-      duration: 0.22,
-      ease: 'easeIn',
-      onComplete: onGone,
-    });
-    return () => controls.stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leaving]);
+  // Share the drag position with the page, for the background tint.
+  useMotionValueEvent(x, 'change', (v) => dragX.set(v));
+  useEffect(() => () => dragX.set(0), [dragX]);
 
   function onDragEnd(_: PointerEvent, info: PanInfo) {
     const { x: dx } = info.offset;
     const { x: v } = info.velocity;
-    if (dx > DISTANCE || (dx > 40 && v > VELOCITY)) onDecide(true);
-    else if (dx < -DISTANCE || (dx < -40 && v < -VELOCITY)) onDecide(false);
+    if (dx > DISTANCE || (dx > 40 && v > VELOCITY)) onDecide(true, x.get());
+    else if (dx < -DISTANCE || (dx < -40 && v < -VELOCITY))
+      onDecide(false, x.get());
   }
 
   return (
     <motion.div
       className="absolute inset-0 touch-none"
       style={{ x, rotate }}
-      drag={leaving ? false : 'x'}
+      drag="x"
       dragSnapToOrigin
       dragElastic={0.9}
       dragConstraints={{ left: 0, right: 0 }}
@@ -211,30 +229,10 @@ function SwipeCard({
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
     >
-      <div
-        className={cn(
-          'relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-card shadow-md',
-        )}
-      >
-        {hasImage(item) ? (
-          <>
-            <Thumb
-              item={item}
-              size="full"
-              className="size-auto min-h-0 flex-1 rounded-none"
-            />
-            <div className="shrink-0 truncate p-3 text-lg font-medium">
-              {item.label}
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-1 items-center justify-center p-6 text-center text-3xl font-semibold text-balance">
-            {item.label}
-          </div>
-        )}
+      <CardFace item={item}>
         <motion.span
           style={{ opacity: keepOpacity }}
-          className="pointer-events-none absolute top-4 left-4 -rotate-12 rounded-lg border-2 border-primary bg-card/80 px-3 py-1 text-lg font-bold tracking-wide text-primary uppercase"
+          className="pointer-events-none absolute top-4 left-4 -rotate-12 rounded-lg border-2 border-keep bg-card/80 px-3 py-1 text-lg font-bold tracking-wide text-keep uppercase"
         >
           Keep
         </motion.span>
@@ -244,7 +242,65 @@ function SwipeCard({
         >
           Not interested
         </motion.span>
-      </div>
+      </CardFace>
+    </motion.div>
+  );
+}
+
+function CardFace({
+  item,
+  children,
+}: {
+  item: Item;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-card shadow-md">
+      {hasImage(item) ? (
+        <>
+          <Thumb
+            item={item}
+            size="full"
+            className="size-auto min-h-0 flex-1 rounded-none"
+          />
+          <div className="shrink-0 truncate p-3 text-lg font-medium">
+            {item.label}
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-1 items-center justify-center p-6 text-center text-3xl font-semibold text-balance">
+          {item.label}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** The card that was just decided, flying off while the next one is live. */
+function ExitingCard({
+  item,
+  keep,
+  from,
+  onGone,
+}: Omit<Exiting, 'key'> & { onGone: () => void }) {
+  const x = useMotionValue(from);
+  const rotate = useTransform(x, [-300, 300], [-12, 12]);
+  useEffect(() => {
+    const controls = animate(x, keep ? 700 : -700, {
+      duration: 0.22,
+      ease: 'easeIn',
+      onComplete: onGone,
+    });
+    return () => controls.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <motion.div
+      className="pointer-events-none absolute inset-0 z-10"
+      style={{ x, rotate }}
+    >
+      <CardFace item={item} />
     </motion.div>
   );
 }

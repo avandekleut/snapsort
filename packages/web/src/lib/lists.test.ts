@@ -65,6 +65,22 @@ describe('lists', () => {
     ).not.toBeNull();
   });
 
+  it('records back-to-back swipes in order and undoes only the last', async () => {
+    const { createList, swipe, undoSwipe, get } = await load();
+    const list = createList('l', items(25));
+    const [a, b, c, d] = list.triage!.queue;
+    swipe(list.id, true);
+    swipe(list.id, false);
+    swipe(list.id, true);
+    expect(get(list.id).triage!.log).toHaveLength(3);
+    expect(get(list.id).triage!.kept).toEqual([a, c]);
+    expect(get(list.id).notInterested).toEqual([b]);
+    expect(get(list.id).triage!.queue[0]).toBe(d);
+    undoSwipe(list.id);
+    expect(get(list.id).triage!.kept).toEqual([a]);
+    expect(get(list.id).triage!.queue[0]).toBe(c);
+  });
+
   it('swipes, undoes, and ranks only the kept items', async () => {
     const { createList, swipe, undoSwipe, finishTriage, get } = await load();
     const list = createList('l', items(25));
