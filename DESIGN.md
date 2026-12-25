@@ -28,6 +28,21 @@ and turns them into a result: an allocation (who gets what) or a vote.
    the new items, and their ranking counts as incomplete until they do it.
 8. Not doing: a score model (Elo, Bradley–Terry) or "keep refining" mode.
 
+### Compare screen on phones
+
+1. **Layout:** held upright, the screen splits into a top half and a bottom
+   half, each filled by one item. Landscape, tablets and desktop show the two
+   side by side.
+2. **Pick by tapping** anywhere in a half, including its empty space. Because
+   each half reaches the middle of the screen, the top item can be tapped just
+   above the centre, within reach of a thumb. No flick or swipe gesture to pick.
+3. A slim bar at the bottom holds Undo and "Can't decide".
+4. Full-height layout with `dvh` units and safe-area padding, no page scroll,
+   and no pull-to-refresh on this screen.
+5. The next question is always against one of two possible items, so both of
+   their images load while you decide.
+6. Not now: installing as an app (PWA) and offline use.
+
 ### Progress sidebar
 
 While ranking, a sidebar shows the ranked list so far, to make progress less
@@ -52,7 +67,8 @@ abstract than the bar.
 ### "Not interested" pass
 
 For big lists, each person first swipes through the items and throws out the
-ones they don't want, then ranks only the rest.
+ones they don't want, then ranks only the rest. It shows one item at a time:
+swipe right to keep, left for not interested, with buttons for both.
 
 - The organiser of a round turns it on or off. It is on by default for lists
   over about 20 items.
@@ -172,8 +188,13 @@ page, tap an item's thumbnail to add or replace its image.
 
 ## Still to discuss
 
-1. Voting mode
-2. Mobile: top/bottom, left/right or swipe
+1. Allocation details: how "done worst so far" is measured (now the average
+   rank received); whether unlisted items can be given as a last resort (now
+   never); "up to N" with "never given" ends rounds early when nobody can be
+   matched; ranks are not normalised across lists of different lengths.
+2. Backend build-out: API, DynamoDB layout, CDK and deploy.
+3. Voting mode (back burner).
+4. Installing as an app (PWA) and offline use (later).
 
 ## Tests
 
