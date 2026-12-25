@@ -94,6 +94,28 @@ swipe right to keep, left for not interested, with buttons for both.
   account.
 - Joining someone else's round asks for an email address and sends a link to
   confirm it.
+- No passwords. The first request to `/api/*` creates an anonymous user and
+  sets a signed session cookie (`sid`, or `__Host-sid` over https): httpOnly,
+  `Secure` except on plain-http localhost, `SameSite=Lax`, about 400 days. The
+  cookie is the user id plus an HMAC-SHA256 signature from `SESSION_SECRET`;
+  nothing is stored per session.
+- **Confirm email:** `POST /api/auth/email` sends a magic link (Mailpit locally,
+  SES in production). The link works once, for 15 minutes, and only its SHA-256
+  is stored. Opening it shows a page with a button (so mail scanners that fetch
+  links can't use it up); the button signs in. If nobody owns the address, it is
+  attached to the user who asked for the link, and the browser is signed in as
+  that user. If someone already owns it, the browser is signed in as them. This
+  one flow is also "sign in on another device".
+- Limits: 5 link requests per hour per user and per address; one confirmed
+  address per account.
+- Trade-offs: a stolen cookie can't be revoked one by one (rotating
+  `SESSION_SECRET` signs everyone out); there is no per-IP limit on creating
+  anonymous users (add CloudFront WAF rate rules when live); a link opened by
+  someone who didn't ask for it attaches the address to the _requester's_
+  account and signs the clicker in as that account, which is why the page shows
+  the address and asks for a click; signing in on a second device does not merge
+  the lists of the anonymous user it replaces (not built); state-changing
+  requests with a foreign `Origin` are refused.
 
 ## Round mode: allocation
 
@@ -183,14 +205,19 @@ than instant-runoff.
 - **Frontend:** Vite, React, TypeScript single-page app; Tailwind and
   shadcn-style components; Motion; dnd-kit; TanStack Router and Query; SheetJS
   for Excel and CSV import in the browser.
-- **Backend (not built yet):** Hono on one Lambda (Function URL) behind the
-  same CloudFront as the site (`/api/*` to Lambda, the rest to S3), DynamoDB,
-  AWS CDK. Locally: the Hono app on Node and DynamoDB Local in Docker. End to
-  end types through Hono's RPC client and zod schemas in a shared package.
+- **Backend:** Hono on one Lambda (Function URL, Node 22, arm64) behind the
+  same CloudFront as the site (`/api/*` to the Lambda, `/img/*` to the image
+  bucket, the rest to the S3 site with an index.html fallback for routes),
+  DynamoDB, SES for mail, AWS CDK (`packages/infrastructure`). Zod schemas and
+  the ranking logic live in `packages/shared`; the Hono app's type
+  (`import type { App } from 'backend'`) feeds `hc<App>()` for typed calls. The
+  Lambda only accepts requests that carry CloudFront's secret header.
+  Locally: the same app on Node (`packages/backend/src/node.ts`), DynamoDB
+  Local, MinIO and Mailpit in Docker. See Data model and API below.
 - Not used: NestJS, Kysely and Postgres (cost of an always-on database), and
   ts-rest (archived in October 2026).
-- Until the backend exists, lists are kept in the browser's localStorage,
-  behind `packages/web/src/lib/lists.ts`.
+- The web app still keeps lists in localStorage (`packages/web/src/lib/lists.ts`)
+  and its own copy of `insertion.ts`; switching it to the API is a later task.
 
 ## Data model
 
@@ -239,8 +266,7 @@ How each pattern is served:
    Expiry is also checked in code, because TTL deletion lags by up to days.
 4. `UpdateItem ADD count` on a counter item with a one-hour bucket in its key.
 5. `Query GSI1 USER#u, begins_with LIST#`.
-6. `Query PK=LIST#l, begins_with ITEM#` plus `GetItem META` (a query on the
-   partition returns META, items and rankings together; the code splits them).
+6. `Query PK=LIST#l, begins_with ITEM#` plus `GetItem META` (two reads).
 7. `TransactWrite`: the item and the list's META (`ADD itemCount`, with
    `itemCount + n <= 2000` as the condition). Batches go in chunks of 50.
 8. `GetItem LIST#l / RANK#u`; save is `PutItem` with the condition
@@ -277,6 +303,38 @@ backend has one function per question, `canView`, `canEdit` and `canRank`
 (`packages/backend/src/authz.ts`), which today say "owner only" and will check
 membership.
 
+## API
+
+All under `/api`, JSON, errors as `{ "error": { "code", "message" } }`. Anything
+under `/api` except `health` and the link routes needs the session (made on first
+use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list gets
+404, not 403.
+
+| Route                                                         | What                                                                                                                    |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                 | liveness, no session                                                                                                    |
+| `GET /me`                                                     | the current user (`email` null until confirmed)                                                                         |
+| `POST /auth/email` `{email}`                                  | send a magic link (202; 429 over the limit; 409 if account has another email)                                           |
+| `GET /auth/verify?token=`                                     | page with a Continue button (does not use the link)                                                                     |
+| `POST /auth/verify` `{token}`                                 | use the link, set the cookie, return the user                                                                           |
+| `POST /auth/verify-form`                                      | the page's form: use the link, 303 to the app                                                                           |
+| `POST /auth/signout`                                          | drop the cookie                                                                                                         |
+| `GET /lists`, `POST /lists`                                   | my lists; create (name, items, settings)                                                                                |
+| `GET/PATCH/DELETE /lists/:id`                                 | list with items; rename or change settings; delete with images                                                          |
+| `POST /lists/:id/items`                                       | add up to 500 items (list holds at most 2000: 409 `limit_reached`)                                                      |
+| `PATCH/DELETE /lists/:id/items/:itemId`                       | edit (label, copies, details, image link); delete                                                                       |
+| `GET /lists/:id/ranking`                                      | my state, `version`, and `unplacedItemIds` (items added since)                                                          |
+| `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list |
+| `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                        |
+| `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image       |
+| `DELETE /lists/:id/items/:itemId/image`                       | remove the image                                                                                                        |
+| `GET /img/*` (local only)                                     | proxies MinIO; CloudFront serves it in production                                                                       |
+
+Ranking saves are whole-state with an optimistic version, so a second tab or
+device can't silently overwrite the first: the loser gets the winner's state and
+reloads. Reads reconcile the saved state with the list's items (deleted items
+drop out; new ones come back as `unplacedItemIds` for the client to place).
+
 ## Images
 
 An item has a label and optionally an image: an uploaded one (`imageKey`) or a
@@ -297,7 +355,7 @@ the uploaded image first, then the link, then the label's first letter.
   after a day. Deleting a list deletes its folder.
 - Image links from spreadsheets stay as links: no server-side fetching, to
   avoid SSRF.
-- Locally the backend will use MinIO in Docker.
+- Locally the backend uses MinIO in Docker and serves `/img/*` itself.
 - Not base64 in DynamoDB: 400 KB item limit, reads billed per 4 KB, and no CDN
   caching.
 
