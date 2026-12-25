@@ -208,13 +208,9 @@ page, tap an item's thumbnail to add or replace its image.
 
 ## Still to discuss
 
-1. Allocation details: how "done worst so far" is measured (now the average
-   rank received); whether unlisted items can be given as a last resort (now
-   never); "up to N" with "never given" ends rounds early when nobody can be
-   matched; ranks are not normalised across lists of different lengths.
-2. Backend build-out: API, DynamoDB layout, CDK and deploy.
-3. Voting mode (back burner).
-4. Installing as an app (PWA) and offline use (later).
+1. Going live: AWS account, domain, SES production access, deploy pipeline.
+2. Voting mode (back burner).
+3. Installing as an app (PWA) and offline use (later).
 
 ## Tests
 
