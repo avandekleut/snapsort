@@ -28,6 +28,27 @@ and turns them into a result: an allocation (who gets what) or a vote.
    the new items, and their ranking counts as incomplete until they do it.
 8. Not doing: a score model (Elo, Bradley–Terry) or "keep refining" mode.
 
+### Progress sidebar
+
+While ranking, a sidebar shows the ranked list so far, to make progress less
+abstract than the bar.
+
+1. It shows a bracket over the range where the current item can still go,
+   narrowing with each answer; the item it is being compared with, marked
+   inside the bracket; a brief highlight where each item lands ("Mango → #4");
+   and the count of items still to place. The progress bar stays.
+2. Collapsible. On desktop and tablets it is open by default and scrolls to
+   keep the bracket in view. On phones it is a slim rail down one edge (a dot
+   per ranked item, the bracket as a coloured band) that opens into a bottom
+   sheet with the full list.
+3. Placed items can be dragged in it at any time during ranking. This changes
+   the list directly, like the drag at the end; nothing is re-sorted. If the
+   moved item was inside or at the edge of the current item's search range,
+   that search restarts (at most about log2(n) more questions); otherwise the
+   range just shifts. A move is one step for Undo.
+4. A setting: people can turn it on or off for their own lists, and a round's
+   organiser can turn it off for everyone in the round, for blind answers.
+
 ### "Not interested" pass
 
 For big lists, each person first swipes through the items and throws out the
