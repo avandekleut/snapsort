@@ -133,6 +133,26 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
 - With more people than items left, the matching decides who misses out, by
   ranks and then the tie-break rule above.
 
+### Setting up a round, results and overrides
+
+1. **Setup:** an admin makes the round from a list, or from a spreadsheet of
+   items: name, quantity (copies), optional image link, and any other columns
+   kept as details (for example category or set number). The 2023 Lego draft
+   workbook's Inventory sheet is the model. Spreadsheets never hold rankings:
+   every ranking comes from people sorting on snapsort.
+2. **People** join by link or email invite. The spreadsheet does not list them.
+3. **Done worst so far** is the average rank of what a person has received;
+   a round they missed out on counts as their worst rank. Ranks are a person's
+   own (not normalised by list length), matching the matching algorithm.
+4. **Unlisted items** (for example items added after someone finished ranking
+   and not yet placed by them) count as unwanted: the shared bottom tier.
+5. **Leftovers:** with "up to N" and "never given", rounds stop when nobody can
+   be matched, and what is left is shown. A "give out leftovers" action reruns
+   just those items with "last resort".
+6. **Overrides: lock and rerun.** The admin locks assignments, and everything
+   else is re-allocated around the locks by the same algorithm. Unlocking
+   reverts. Locked or manual assignments are marked as such in the results.
+
 ## Round mode: voting
 
 To discuss. Pairwise data suits Condorcet methods (Schulze, ranked pairs) more
