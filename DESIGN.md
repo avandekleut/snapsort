@@ -184,6 +184,91 @@ than instant-runoff.
 - Until the backend exists, lists are kept in the browser's localStorage,
   behind `packages/web/src/lib/lists.ts`.
 
+## Data model
+
+One DynamoDB table, `snapsort` (on demand), with `PK` and `SK` (strings), one
+global secondary index `GSI1` (`GSI1PK`, `GSI1SK`, all attributes projected),
+and TTL on the attribute `ttl` (epoch seconds). Plain `DocumentClient`, with a
+small hand-written repository layer (`packages/backend/src/db`) and zod at the
+edges, not ElectroDB: there are only seven kinds of item, the interesting writes
+are explicit transactions and conditions that are clearer written out, and it
+keeps the Lambda bundle small. The key helpers in one file are the single place
+that knows the layout.
+
+### Access patterns
+
+1. Get a user by id.
+2. Find the user who owns an email address (sign-in by magic link), and make
+   sure two users can't own the same address.
+3. Consume a magic-link token exactly once, until it expires.
+4. Count magic-link requests per user and per email in the last hour.
+5. List a user's lists (home page).
+6. Get one list with all its items (list page, ranking, allocation input).
+7. Add, change and delete single items; keep the list's item count right.
+8. Get and save one person's ranking state for one list, rejecting stale writes.
+9. List the lists a person has ranked (later: lists shared with them).
+10. Get every person's ranking state for one list (later: a round's input).
+11. Delete a list with everything under it.
+
+### Items
+
+| Item         | PK            | SK         | GSI1PK         | GSI1SK     | Holds                                                             |
+| ------------ | ------------- | ---------- | -------------- | ---------- | ----------------------------------------------------------------- |
+| User         | `USER#<u>`    | `PROFILE`  |                |            | email (once confirmed), createdAt                                 |
+| Email        | `EMAIL#<e>`   | `EMAIL`    |                |            | userId (uniqueness and lookup by address)                         |
+| Magic link   | `LINK#<hash>` | `LINK`     |                |            | userId of the requester, email, `ttl` (SHA-256 of the token)      |
+| Rate counter | `RATE#<s>`    | `RATE`     |                |            | count, `ttl`; `<s>` is `user:<u>:<hour>` or `email:<e>:<hour>`    |
+| List         | `LIST#<l>`    | `META`     | `USER#<owner>` | `LIST#<l>` | name, settings, itemCount, ownerId, timestamps                    |
+| Item         | `LIST#<l>`    | `ITEM#<i>` |                |            | label, copies, details, image link, imageKey, thumbhash, position |
+| Ranking      | `LIST#<l>`    | `RANK#<u>` | `USER#<u>`     | `RANK#<l>` | the person's whole ranking state, `version`, updatedAt            |
+
+How each pattern is served:
+
+1. `GetItem USER#u / PROFILE`.
+2. `GetItem EMAIL#e / EMAIL`. Attaching an email is a transaction: put the
+   Email item `if not exists`, update the User, delete the link `if exists`.
+3. The link's delete is conditional on it existing, so two clicks can't both win.
+   Expiry is also checked in code, because TTL deletion lags by up to days.
+4. `UpdateItem ADD count` on a counter item with a one-hour bucket in its key.
+5. `Query GSI1 USER#u, begins_with LIST#`.
+6. `Query PK=LIST#l, begins_with ITEM#` plus `GetItem META` (a query on the
+   partition returns META, items and rankings together; the code splits them).
+7. `TransactWrite`: the item and the list's META (`ADD itemCount`, with
+   `itemCount + n <= 2000` as the condition). Batches go in chunks of 50.
+8. `GetItem LIST#l / RANK#u`; save is `PutItem` with the condition
+   `attribute_not_exists(PK) OR version = :expected`.
+9. `Query GSI1 USER#u, begins_with RANK#`.
+10. `Query PK=LIST#l, begins_with RANK#`.
+11. Query the partition and batch-delete it (META first, so the list disappears
+    at once), then delete the list's S3 folder.
+
+### Size limits
+
+DynamoDB's limit is **400 KB per item** (and 1 MB per query page, which the
+code pages through). The design keeps every item far below it:
+
+- Items are separate DynamoDB items, not an array inside the list, so a list's
+  size never counts against one item. A full list of 2000 items is about 2000
+  small items (a few hundred bytes each, at most about 4 KB with long details).
+- The biggest single item is a ranking state: ids are 12 characters, and each
+  item id appears in at most one of `sorted`, `pending` and `notInterested`,
+  plus at most once each in the pass's `kept` and `log`. For a list of 500 items
+  that is about 20 KB; for the cap of 2000 it is under 150 KB (a unit test
+  checks a deliberately oversized case stays under 200 KB). Lists are capped at
+  2000 items and 100 lists per user so these numbers hold.
+- History for undo is not stored on the server: snapshots of the whole state
+  would grow with the square of the list size. Undo stays in the browser.
+
+### Rounds: where they will plug in
+
+A round is a list that other people rank. Their states already fit: a
+`RANK#<user>` item under the list's partition, found by pattern 10. What is
+missing is membership (`MEMBER#<u>` items under the list, written when someone
+joins with a confirmed email) and the round's settings on the List item. The
+backend has one function per question, `canView`, `canEdit` and `canRank`
+(`packages/backend/src/authz.ts`), which today say "owner only" and will check
+membership.
+
 ## Images
 
 An item has a label and optionally an image: an uploaded one (`imageKey`) or a
