@@ -8,6 +8,7 @@ import {
   type PanInfo,
 } from 'motion/react';
 import { useCallback, useEffect, useState } from 'react';
+import { SettingsSheet } from '@/components/settings-sheet';
 import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -129,16 +130,6 @@ export function PassScreen({ list }: { list: List }) {
 
       <footer className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <Button
-          variant="outline"
-          size="lg"
-          className="flex-1 text-destructive"
-          disabled={!item}
-          onClick={() => decide(false)}
-          aria-label="Not interested"
-        >
-          <X /> Not interested
-        </Button>
-        <Button
           variant="ghost"
           size="icon"
           className="shrink-0"
@@ -149,6 +140,16 @@ export function PassScreen({ list }: { list: List }) {
           <Undo2 />
         </Button>
         <Button
+          variant="outline"
+          size="lg"
+          className="flex-1 text-destructive"
+          disabled={!item}
+          onClick={() => decide(false)}
+          aria-label="Not interested"
+        >
+          <X /> Not interested
+        </Button>
+        <Button
           size="lg"
           className="flex-1"
           disabled={!item}
@@ -157,6 +158,7 @@ export function PassScreen({ list }: { list: List }) {
         >
           <Check /> Keep
         </Button>
+        <SettingsSheet list={list} className="shrink-0" />
       </footer>
     </div>
   );

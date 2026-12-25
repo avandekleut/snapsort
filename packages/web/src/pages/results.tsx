@@ -20,13 +20,12 @@ import {
   ChevronRight,
   GripVertical,
   Plus,
-  RotateCcw,
-  Trash2,
   Undo2,
   X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ItemEntry } from '@/components/item-entry';
+import { SettingsSheet } from '@/components/settings-sheet';
 import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -34,13 +33,10 @@ import { isImageFile, saveImage } from '@/lib/images';
 import { isDone, move, progress } from '@/lib/insertion';
 import {
   addToList,
-  deleteList,
   removeFromList,
-  resort,
   restoreItem,
   setItemImage,
   setSort,
-  updateSettings,
   useList,
   type Item,
   type NewItem,
@@ -55,9 +51,6 @@ export function ResultsPage() {
   const [adding, setAdding] = useState(false);
   const [showOut, setShowOut] = useState(false);
   const [newItems, setNewItems] = useState<NewItem[]>([]);
-  const [confirming, setConfirming] = useState<'resort' | 'delete' | null>(
-    null,
-  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -85,22 +78,6 @@ export function ResultsPage() {
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return;
     moveTo(String(active.id), list!.sort.sorted.indexOf(String(over.id)));
-  }
-
-  function confirm(action: 'resort' | 'delete') {
-    if (confirming !== action) {
-      setConfirming(action);
-      setTimeout(() => setConfirming((c) => (c === action ? null : c)), 3000);
-      return;
-    }
-    setConfirming(null);
-    if (action === 'delete') {
-      deleteList(list!.id);
-      void navigate({ to: '/' });
-    } else {
-      resort(list!.id);
-      void navigate({ to: '/lists/$listId/rank', params: { listId } });
-    }
   }
 
   function add() {
@@ -131,42 +108,9 @@ export function ResultsPage() {
           >
             <Plus /> Add
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => confirm('resort')}>
-            <RotateCcw /> {confirming === 'resort' ? 'Sure?' : 'Re-sort'}
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => confirm('delete')}
-          >
-            <Trash2 /> {confirming === 'delete' ? 'Sure?' : 'Delete'}
-          </Button>
+          <SettingsSheet list={list} className="size-8" popoverSide="bottom" />
         </div>
       </div>
-
-      <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-        <input
-          type="checkbox"
-          className="size-4 accent-primary"
-          checked={list.settings.sidebar}
-          onChange={(e) =>
-            updateSettings(list.id, { sidebar: e.target.checked })
-          }
-        />
-        Show the ranked list beside the questions while ranking
-      </label>
-
-      <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-        <input
-          type="checkbox"
-          className="size-4 accent-primary"
-          checked={list.settings.notInterestedPass}
-          onChange={(e) =>
-            updateSettings(list.id, { notInterestedPass: e.target.checked })
-          }
-        />
-        Swipe through new items first and throw out the ones I don’t want
-      </label>
 
       {list.triage && (
         <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">

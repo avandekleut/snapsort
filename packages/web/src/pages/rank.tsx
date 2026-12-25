@@ -2,6 +2,7 @@ import { Link, Navigate } from '@tanstack/react-router';
 import {
   ChevronLeft,
   Equal,
+  ListOrdered,
   PanelRightClose,
   PanelRightOpen,
   Undo2,
@@ -9,11 +10,8 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ProgressRail,
-  RankedList,
-  type Landed,
-} from '@/components/ranked-list';
+import { RankedList, type Landed } from '@/components/ranked-list';
+import { SettingsSheet } from '@/components/settings-sheet';
 import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -41,7 +39,7 @@ function currentFirst(current: string, opponent: string) {
 
 /** Held upright on a phone: the two items stack, top and bottom. */
 const STACKED = '(orientation: portrait) and (max-width: 767px)';
-/** Phones, either way up: the sidebar becomes a rail and a sheet. */
+/** Phones, either way up: the sidebar becomes a button and a sheet. */
 const COMPACT = '(max-width: 767px), (max-height: 500px)';
 
 /** The two items the next question can be about, after either answer. */
@@ -160,7 +158,13 @@ function ComparePage({ listId }: { listId: string }) {
   const pair = flip ? [q.opponent, q.current] : [q.current, q.opponent];
   const total = list.sort.sorted.length + list.sort.pending.length;
   const showSidebar = list.settings.sidebar;
-  const sidebar = { listId, sort: list.sort, byId, landed };
+  // No landing flash on phones: the progress bar and the sheet are enough.
+  const sidebar = {
+    listId,
+    sort: list.sort,
+    byId,
+    landed: compact ? null : landed,
+  };
 
   return (
     <div className="fixed inset-0 z-30 flex h-dvh flex-col overflow-hidden overscroll-none bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] select-none">
@@ -194,7 +198,20 @@ function ComparePage({ listId }: { listId: string }) {
             )}
           </div>
         </div>
-        <Progress value={progress(list.sort)} />
+        <div className="flex items-center gap-3">
+          <Progress value={progress(list.sort)} className="flex-1" />
+          {showSidebar && compact && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 tabular-nums"
+              onClick={() => setSheetOpen(true)}
+              aria-label={`Show ranked list, ${list.sort.sorted.length} ranked`}
+            >
+              <ListOrdered /> {list.sort.sorted.length} ranked
+            </Button>
+          )}
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -228,13 +245,6 @@ function ComparePage({ listId }: { listId: string }) {
           </AnimatePresence>
         </main>
 
-        {showSidebar && compact && (
-          <ProgressRail
-            sort={list.sort}
-            landed={landed}
-            onOpen={() => setSheetOpen(true)}
-          />
-        )}
         {showSidebar && !compact && (
           <AnimatePresence initial={false}>
             {sidebarOpen && (
@@ -258,14 +268,22 @@ function ComparePage({ listId }: { listId: string }) {
       <footer className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         <Button
           variant="ghost"
+          size="icon"
           onClick={() => undo(list.id)}
           disabled={list.history.length === 0}
+          aria-label="Undo"
         >
-          <Undo2 /> Undo
+          <Undo2 />
         </Button>
-        <Button variant="outline" onClick={() => choose('tie', null)}>
+        <Button
+          variant="outline"
+          size="lg"
+          className="min-h-12 w-1/2 min-w-40"
+          onClick={() => choose('tie', null)}
+        >
           <Equal /> Can’t decide
         </Button>
+        <SettingsSheet list={list} className="size-12" />
       </footer>
 
       <AnimatePresence>
