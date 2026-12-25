@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { deleteImages, deleteUnusedImages } from './images';
-import { addItems, removeItem, start, type SortState } from './insertion';
+import {
+  addItems,
+  moveMidSort,
+  removeItem,
+  start,
+  type SortState,
+} from './insertion';
 
 export interface Item {
   id: string;
@@ -11,10 +17,19 @@ export interface Item {
   imageKey?: string;
 }
 
+/** Per-list settings. A round's organiser will later be able to override them. */
+export interface ListSettings {
+  /** Show the progress sidebar while ranking. */
+  sidebar: boolean;
+}
+
+export const defaultSettings: ListSettings = { sidebar: true };
+
 export interface List {
   id: string;
   name: string;
   items: Item[];
+  settings: ListSettings;
   sort: SortState;
   /** Earlier sort states, newest last, for undo. */
   history: SortState[];
@@ -29,6 +44,11 @@ export type NewItem = Omit<Item, 'id'>;
  * so pages only use the functions and hooks it exports.
  */
 const KEY = 'snapsort.lists.v1';
+
+/** Fill in fields that lists saved by older versions don't have. */
+function migrate(list: List): List {
+  return { ...list, settings: { ...defaultSettings, ...list.settings } };
+}
 const HISTORY_LIMIT = 50;
 
 let cache: List[] | null = null;
@@ -37,7 +57,9 @@ const listeners = new Set<() => void>();
 function read(): List[] {
   if (cache) return cache;
   try {
-    cache = JSON.parse(localStorage.getItem(KEY) ?? '[]') as List[];
+    cache = (JSON.parse(localStorage.getItem(KEY) ?? '[]') as List[]).map(
+      migrate,
+    );
   } catch {
     cache = [];
   }
@@ -93,6 +115,7 @@ export function createList(name: string, newItems: NewItem[]): List {
     id: crypto.randomUUID(),
     name,
     items,
+    settings: { ...defaultSettings },
     sort: start(items.map((item) => item.id)),
     history: [],
     createdAt: now,
@@ -108,6 +131,19 @@ export function setSort(id: string, sort: SortState) {
     ...list,
     sort,
     history: [...list.history, list.sort].slice(-HISTORY_LIMIT),
+  }));
+}
+
+/** Drag a ranked item to a new place, during ranking. One undo step. */
+export function moveRanked(id: string, itemId: string, toIndex: number) {
+  const list = read().find((l) => l.id === id);
+  if (list) setSort(id, moveMidSort(list.sort, itemId, toIndex));
+}
+
+export function updateSettings(id: string, change: Partial<ListSettings>) {
+  update(id, (list) => ({
+    ...list,
+    settings: { ...list.settings, ...change },
   }));
 }
 

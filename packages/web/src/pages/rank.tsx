@@ -1,7 +1,19 @@
 import { Link, Navigate } from '@tanstack/react-router';
-import { Equal, Undo2 } from 'lucide-react';
+import {
+  ChevronLeft,
+  Equal,
+  PanelRightClose,
+  PanelRightOpen,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ProgressRail,
+  RankedList,
+  type Landed,
+} from '@/components/ranked-list';
 import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -11,8 +23,10 @@ import {
   progress,
   question,
   type Answer,
+  type SortState,
 } from '@/lib/insertion';
 import { setSort, undo, useList, type Item } from '@/lib/lists';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
 import { rankRoute } from '@/router';
 
@@ -23,16 +37,83 @@ function currentFirst(current: string, opponent: string) {
   return (hash & 1) === 0;
 }
 
+/** Held upright on a phone: the two items stack, top and bottom. */
+const STACKED = '(orientation: portrait) and (max-width: 767px)';
+/** Phones, either way up: the sidebar becomes a rail and a sheet. */
+const COMPACT = '(max-width: 767px), (max-height: 500px)';
+
+/** The two items the next question can be about, after either answer. */
+function nextItems(sort: SortState): string[] {
+  return (['current', 'opponent'] as const).flatMap((choice) => {
+    const next = question(answer(sort, choice));
+    return next ? [next.current, next.opponent] : [];
+  });
+}
+
+/** Load an item's linked image ahead of time so the next question shows it at once. */
+function preload(item: Item | undefined) {
+  if (item?.image && !item.imageKey) new Image().src = item.image;
+}
+
 export function RankPage() {
   const { listId } = rankRoute.useParams();
   const list = useList(listId);
   const [picked, setPicked] = useState<number | null>(null);
+  const stacked = useMediaQuery(STACKED);
+  const compact = useMediaQuery(COMPACT);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [landed, setLanded] = useState<Landed | null>(null);
+  const placedBefore = useRef<string[] | null>(null);
 
-  const q = list ? question(list.sort) : null;
+  const sort = list?.sort;
+  const q = sort ? question(sort) : null;
   const flip = q ? !currentFirst(q.current, q.opponent) : false;
   const sides: Answer[] = flip
     ? ['opponent', 'current']
     : ['current', 'opponent'];
+
+  // No pull-to-refresh or rubber-banding on this screen.
+  useEffect(() => {
+    const html = document.documentElement;
+    const before = [
+      html.style.overscrollBehavior,
+      document.body.style.overscrollBehavior,
+    ];
+    html.style.overscrollBehavior = 'none';
+    document.body.style.overscrollBehavior = 'none';
+    return () => {
+      html.style.overscrollBehavior = before[0]!;
+      document.body.style.overscrollBehavior = before[1]!;
+    };
+  }, []);
+
+  // Flash where an item lands.
+  const sorted = sort?.sorted;
+  useEffect(() => {
+    if (!sorted) return;
+    const before = placedBefore.current;
+    placedBefore.current = sorted;
+    if (!before || sorted.length <= before.length) return;
+    const known = new Set(before);
+    const id = sorted.findLast((s) => !known.has(s));
+    if (!id) return;
+    const key = Date.now();
+    setLanded({ id, index: sorted.indexOf(id), key });
+    const timer = setTimeout(
+      () => setLanded((l) => (l?.key === key ? null : l)),
+      2500,
+    );
+    return () => clearTimeout(timer);
+  }, [sorted]);
+
+  // Warm the images for whichever question comes next.
+  const items = list?.items;
+  useEffect(() => {
+    if (!sort || !items) return;
+    const byId = new Map(items.map((item) => [item.id, item]));
+    for (const id of nextItems(sort)) preload(byId.get(id));
+  }, [sort, items]);
 
   const choose = useCallback(
     (choice: Answer, side: number | null) => {
@@ -49,6 +130,11 @@ export function RankPage() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!list || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target instanceof Element ? e.target : null;
+      // Leave keys to the sidebar's drag handles, inputs and focused buttons.
+      if (target?.closest('[aria-roledescription="sortable"], input, textarea'))
+        return;
+      if (e.key === ' ' && target?.closest('button, a')) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === '1')
         choose(sides[0]!, 0);
       else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === '2')
@@ -69,56 +155,104 @@ export function RankPage() {
 
   const byId = new Map(list.items.map((item) => [item.id, item]));
   const pair = flip ? [q.opponent, q.current] : [q.current, q.opponent];
-  const placed = list.sort.sorted.length;
+  const total = list.sort.sorted.length + list.sort.pending.length;
+  const showSidebar = list.settings.sidebar;
+  const sidebar = { listId, sort: list.sort, byId, landed };
 
   return (
-    <main className="flex flex-1 flex-col gap-4 py-2">
-      <div className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between gap-4 text-sm">
+    <div className="fixed inset-0 z-30 flex h-dvh flex-col overflow-hidden overscroll-none bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] select-none">
+      <header className="flex shrink-0 flex-col gap-1.5 px-3 pt-2 pb-1.5">
+        <div className="flex items-center justify-between gap-3 text-sm">
           <Link
             to="/lists/$listId"
             params={{ listId }}
-            className="truncate font-medium hover:underline"
+            className="flex min-w-0 items-center gap-1 font-medium hover:underline"
           >
-            {list.name}
+            <ChevronLeft className="size-4 shrink-0" />
+            <span className="truncate">{list.name}</span>
           </Link>
-          <span className="shrink-0 text-muted-foreground tabular-nums">
-            {placed} of {list.items.length} placed
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="text-muted-foreground tabular-nums">
+              {list.sort.sorted.length} of {total} placed
+            </span>
+            {showSidebar && !compact && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                onClick={() => setSidebarOpen((o) => !o)}
+                aria-label={
+                  sidebarOpen ? 'Hide ranked list' : 'Show ranked list'
+                }
+                aria-expanded={sidebarOpen}
+              >
+                {sidebarOpen ? <PanelRightClose /> : <PanelRightOpen />}
+              </Button>
+            )}
+          </div>
         </div>
         <Progress value={progress(list.sort)} />
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <main
+          className={cn(
+            'grid min-h-0 min-w-0 flex-1 gap-2 p-2',
+            stacked ? 'grid-rows-2' : 'grid-cols-2',
+          )}
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            {pair.map((id, side) => (
+              <motion.div
+                key={`${q.current}:${q.opponent}:${list.sort.answered}:${side}`}
+                className="h-full min-h-0 min-w-0"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{
+                  opacity: picked !== null && picked !== side ? 0.4 : 1,
+                  y: 0,
+                  scale: picked === side ? 1.02 : 1,
+                }}
+                exit={{ opacity: 0, transition: { duration: 0.1 } }}
+                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+              >
+                <Choice
+                  item={byId.get(id)!}
+                  keyHint={stacked ? null : side === 0 ? '←' : '→'}
+                  onClick={() => choose(sides[side]!, side)}
+                />
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </main>
+
+        {showSidebar && compact && (
+          <ProgressRail
+            sort={list.sort}
+            landed={landed}
+            onOpen={() => setSheetOpen(true)}
+          />
+        )}
+        {showSidebar && !compact && (
+          <AnimatePresence initial={false}>
+            {sidebarOpen && (
+              <motion.aside
+                key="sidebar"
+                className="flex shrink-0 overflow-hidden border-l"
+                initial={{ width: 0 }}
+                animate={{ width: 288 }}
+                exit={{ width: 0 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 40 }}
+              >
+                <div className="flex w-72 shrink-0 flex-col">
+                  <RankedList {...sidebar} />
+                </div>
+              </motion.aside>
+            )}
+          </AnimatePresence>
+        )}
       </div>
 
-      <p className="text-center text-sm text-muted-foreground">
-        Which do you prefer?
-      </p>
-
-      <div className="relative grid flex-1 grid-rows-2 gap-3 sm:grid-cols-2 sm:grid-rows-1">
-        <AnimatePresence mode="popLayout" initial={false}>
-          {pair.map((id, side) => (
-            <motion.div
-              key={`${q.current}:${q.opponent}:${list.sort.answered}:${side}`}
-              className="min-h-0"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{
-                opacity: picked !== null && picked !== side ? 0.4 : 1,
-                y: 0,
-                scale: picked === side ? 1.03 : 1,
-              }}
-              exit={{ opacity: 0, transition: { duration: 0.1 } }}
-              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-            >
-              <Choice
-                item={byId.get(id)!}
-                keyHint={side === 0 ? '←' : '→'}
-                onClick={() => choose(sides[side]!, side)}
-              />
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
-
-      <div className="flex items-center justify-between gap-2">
+      <footer className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         <Button
           variant="ghost"
           onClick={() => undo(list.id)}
@@ -129,8 +263,48 @@ export function RankPage() {
         <Button variant="outline" onClick={() => choose('tie', null)}>
           <Equal /> Can’t decide
         </Button>
-      </div>
-    </main>
+      </footer>
+
+      <AnimatePresence>
+        {sheetOpen && showSidebar && compact && (
+          <>
+            <motion.div
+              key="backdrop"
+              className="absolute inset-0 z-40 bg-black/40"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSheetOpen(false)}
+            />
+            <motion.section
+              key="sheet"
+              role="dialog"
+              aria-label="Ranked so far"
+              className="absolute inset-x-0 bottom-0 z-50 flex h-[75dvh] flex-col rounded-t-2xl border-t bg-card pb-[env(safe-area-inset-bottom)] shadow-xl"
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 400, damping: 40 }}
+            >
+              <div className="flex items-center justify-between px-1 pt-1">
+                <span className="size-9" />
+                <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-9"
+                  onClick={() => setSheetOpen(false)}
+                  aria-label="Close ranked list"
+                >
+                  <X />
+                </Button>
+              </div>
+              <RankedList {...sidebar} />
+            </motion.section>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -140,16 +314,14 @@ function Choice({
   onClick,
 }: {
   item: Item;
-  keyHint: string;
+  keyHint: string | null;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn(
-        'group relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border bg-card text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-      )}
+      className="group relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border bg-card text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {hasImage(item) ? (
         <>
@@ -158,16 +330,18 @@ function Choice({
             size="full"
             className="size-auto min-h-0 flex-1 rounded-none"
           />
-          <div className="p-3 font-medium">{item.label}</div>
+          <div className="shrink-0 truncate p-3 font-medium">{item.label}</div>
         </>
       ) : (
-        <div className="flex flex-1 items-center justify-center p-6 text-center text-xl font-semibold text-balance sm:text-2xl">
+        <div className="flex flex-1 items-center justify-center p-6 text-center text-2xl font-semibold text-balance">
           {item.label}
         </div>
       )}
-      <span className="absolute top-2 right-2 hidden rounded bg-muted px-1.5 text-xs text-muted-foreground sm:block">
-        {keyHint}
-      </span>
+      {keyHint && (
+        <span className="absolute top-2 right-2 hidden rounded bg-muted px-1.5 text-xs text-muted-foreground sm:block">
+          {keyHint}
+        </span>
+      )}
     </button>
   );
 }

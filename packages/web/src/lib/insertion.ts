@@ -140,3 +140,49 @@ export function move(state: SortState, id: string, toIndex: number): SortState {
   sorted.splice(to, 0, id);
   return { ...state, sorted, lo: 0, hi: sorted.length };
 }
+
+/**
+ * Move a ranked item to a new place while the current item is still being
+ * searched for (drag in the progress sidebar). `toIndex` is the item's index
+ * in the resulting list, like `move`. Done lists use `move` instead.
+ *
+ * What the search knows is two direct answers: the current item is worse than
+ * the item at lo - 1 and better than the item at hi (everything else in the
+ * list follows from the order). So:
+ * - Moving one of those two bound items throws that knowledge away, and the
+ *   search restarts over the whole list (about log2(n + 1) more questions).
+ * - Moving any other item keeps both answers true. The range is whatever lies
+ *   between the two bound items in the new order, so it shifts, and it grows
+ *   or shrinks if the item was dragged into or out of it.
+ *
+ * Invariant: treat the order the person holds as the truth, where a move puts
+ * the item anywhere between its new neighbours. Then the placed items stay in
+ * that order, and the current item's true place among them stays inside
+ * [lo, hi]. So answering from that order ends with exactly that order: every
+ * move is kept, and every item the person didn't move is where its answers put
+ * it.
+ */
+export function moveMidSort(
+  state: SortState,
+  id: string,
+  toIndex: number,
+): SortState {
+  const from = state.sorted.indexOf(id);
+  if (from === -1) return state;
+  if (isDone(state)) return move(state, id, toIndex);
+  const sorted = state.sorted.filter((s) => s !== id);
+  const to = Math.max(0, Math.min(toIndex, sorted.length));
+  if (to === from) return state;
+  sorted.splice(to, 0, id);
+
+  const n = sorted.length;
+  const above = state.lo > 0 ? state.sorted[state.lo - 1]! : null;
+  const below = state.hi < n ? state.sorted[state.hi]! : null;
+  if (id === above || id === below) return { ...state, sorted, lo: 0, hi: n };
+  return {
+    ...state,
+    sorted,
+    lo: above === null ? 0 : sorted.indexOf(above) + 1,
+    hi: below === null ? n : sorted.indexOf(below),
+  };
+}

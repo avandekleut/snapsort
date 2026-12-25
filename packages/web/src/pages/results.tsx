@@ -31,6 +31,7 @@ import {
   resort,
   setItemImage,
   setSort,
+  updateSettings,
   useList,
   type Item,
   type NewItem,
@@ -128,6 +129,18 @@ export function ResultsPage() {
           </Button>
         </div>
       </div>
+
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={list.settings.sidebar}
+          onChange={(e) =>
+            updateSettings(list.id, { sidebar: e.target.checked })
+          }
+        />
+        Show the ranked list beside the questions while ranking
+      </label>
 
       {!done && (
         <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">
