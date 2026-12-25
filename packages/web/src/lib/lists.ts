@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { deleteImages, deleteUnusedImages } from './images';
+import { newId } from './id';
 import {
   addItems,
   isDone,
@@ -140,7 +141,7 @@ function update(id: string, change: (list: List) => List) {
 }
 
 const toItems = (items: NewItem[]): Item[] =>
-  items.map((item) => ({ ...item, id: crypto.randomUUID() }));
+  items.map((item) => ({ ...item, id: newId() }));
 
 export function createList(
   name: string,
@@ -152,7 +153,7 @@ export function createList(
   const pass = settings.notInterestedPass ?? items.length > PASS_THRESHOLD;
   const now = new Date().toISOString();
   const list: List = {
-    id: crypto.randomUUID(),
+    id: newId(),
     name,
     items,
     settings: { ...defaultSettings, ...settings, notInterestedPass: pass },

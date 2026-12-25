@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-
+import { newId } from './id';
 /**
  * Uploaded images, resized in the browser and kept in IndexedDB until the
  * backend exists. Each image is stored twice: a large one for the compare
@@ -62,7 +62,7 @@ export async function saveImage(file: File): Promise<string> {
     imageOrientation: 'from-image',
   });
   try {
-    const key = crypto.randomUUID();
+    const key = newId();
     for (const size of Object.keys(SIZES) as ImageSize[]) {
       const blob = await resize(bitmap, SIZES[size]);
       await run('readwrite', (store) => store.put(blob, storageKey(key, size)));
