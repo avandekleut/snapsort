@@ -181,6 +181,42 @@ describe('unwanted items', () => {
   });
 });
 
+describe('unlisted items count as unwanted', () => {
+  it('"never given": an unlisted item is not handed out', () => {
+    const res = allocate({
+      people: [person('a', strict('x'))],
+      items: items(['x', 'y']),
+      settings: { itemsPerPerson: 'all', seed: 's' },
+    });
+    expect(got(res, 'a')).toEqual(['x']);
+    expect(res.leftover).toEqual([{ itemId: 'y', copies: 1 }]);
+  });
+
+  it('"last resort": an unlisted item is a bottom-tier edge, flagged unwanted', () => {
+    const res = allocate({
+      people: [person('a', strict('x'))],
+      items: items(['x', 'y']),
+      settings: { itemsPerPerson: 'all', unwanted: 'lastResort', seed: 's' },
+    });
+    expect(got(res, 'a')).toEqual(['x', 'y']);
+    expect(res.rounds[1]!.assignments).toEqual([
+      expect.objectContaining({ itemId: 'y', unwanted: true, rank: 2 }),
+    ]);
+    expect(res.leftover).toEqual([]);
+  });
+
+  it('shares the bottom tier with explicitly unwanted items, wanted still first', () => {
+    // p is unlisted for a (bottom tier) and wanted by b: b must get it.
+    const res = allocate({
+      people: [person('a', []), person('b', strict('p'))],
+      items: items(['p']),
+      settings: { unwanted: 'lastResort', seed: 's' },
+    });
+    expect(got(res, 'b')).toEqual(['p']);
+    expect(got(res, 'a')).toEqual([]);
+  });
+});
+
 describe('"never given" and neutral rounds', () => {
   const input = (): AllocationInput => ({
     // a only wants x. After x is gone, a has nothing left they could be given.
@@ -497,9 +533,9 @@ describe('allocation layer against brute force and validity (random instances)',
       input.people.forEach((p, left) => {
         verts.forEach((id, right) => {
           const ti = p.tiers.findIndex((tier) => tier.includes(id));
-          if ((p.unwanted ?? []).includes(id))
+          if ((p.unwanted ?? []).includes(id) || ti < 0)
             edges.push({ left, right, rank: nTiers + 1 });
-          else if (ti >= 0) edges.push({ left, right, rank: ti + 1 });
+          else edges.push({ left, right, rank: ti + 1 });
         });
       });
       const sig = res.rounds[0]?.signature ?? [];
@@ -550,12 +586,12 @@ describe('allocation layer against brute force and validity (random instances)',
             a.itemId,
           ]);
           const p = input.people.find((x) => x.id === a.personId)!;
-          const isUnwanted = (p.unwanted ?? []).includes(a.itemId);
+          // unlisted items count as unwanted
+          const isUnwanted =
+            (p.unwanted ?? []).includes(a.itemId) ||
+            !p.tiers.some((tier) => tier.includes(a.itemId));
           expect(a.unwanted).toBe(isUnwanted);
           if (never) expect(isUnwanted).toBe(false);
-          expect(
-            isUnwanted || p.tiers.some((tier) => tier.includes(a.itemId)),
-          ).toBe(true);
         }
       }
       for (const [id, n] of used)

@@ -125,8 +125,9 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
   worst" is the average rank of what they got in earlier rounds, and getting
   nothing while a wanted item was there counts as the worst rank. The draw is
   not uniform over rank-maximal matchings.
-- An item a person left out of both their ranking and their unwanted set is
-  not acceptable to them (never given, not even as a last resort).
+- An item a person left out of both their ranking and their unwanted set
+  counts as unwanted for them: the shared bottom tier, following the unwanted
+  setting.
 - Getting nothing in a round because every item left was unwanted (with
   "never given") counts as neutral, not as doing badly, so being picky doesn't
   win later tie-breaks.

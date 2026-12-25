@@ -6,8 +6,9 @@ export interface Person {
   /**
    * Wanted items, best first. Each tier is a set of items they like equally.
    * A full strict ranking is a list of one-item tiers. An item missing from
-   * both `tiers` and `unwanted` is not acceptable to this person. Item ids that
-   * aren't in `items` are ignored, but their tiers still count for ranks.
+   * both `tiers` and `unwanted` counts as unwanted (the shared bottom tier).
+   * Item ids that aren't in `items` are ignored, but their tiers still count
+   * for ranks.
    */
   tiers: string[][];
   /** Items they threw out ("not interested"). Wins if an item is also in `tiers`. */
@@ -127,10 +128,8 @@ export function allocate(input: AllocationInput): AllocationResult {
 
   // tier rank (1-based) of each item for each person; unwanted ones are removed
   const wantedRank = new Map<string, Map<string, number>>();
-  const unwantedSet = new Map<string, Set<string>>();
   for (const p of input.people) {
     const un = new Set(p.unwanted ?? []);
-    unwantedSet.set(p.id, un);
     const m = new Map<string, number>();
     p.tiers.forEach((tier, k) => {
       for (const id of tier) if (!un.has(id) && !m.has(id)) m.set(id, k + 1);
@@ -171,14 +170,12 @@ export function allocate(input: AllocationInput): AllocationResult {
     const hasEdge = new Set<string>();
     eligible.forEach((p, left) => {
       const wanted = wantedRank.get(p.id) as Map<string, number>;
-      const un = unwantedSet.get(p.id) as Set<string>;
       const mine = owned.get(p.id) as Map<string, number>;
       vertices.forEach((id, right) => {
         if (!sameItemTwice && mine.has(id)) return;
         const w = wanted.get(id);
         if (w !== undefined) edges.push({ left, right, rank: w });
-        else if (lastResort && un.has(id))
-          edges.push({ left, right, rank: unwantedRank });
+        else if (lastResort) edges.push({ left, right, rank: unwantedRank });
         else return;
         hasEdge.add(p.id);
       });

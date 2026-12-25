@@ -33,7 +33,7 @@ Run `yarn test:unit` and `yarn type-check` in this folder.
 - `people[]`: `{ id, tiers, unwanted? }`
   - `tiers: string[][]`: wanted item ids, best first. Items in one tier are tied. A full strict ranking is a list of one-item tiers.
   - `unwanted?: string[]`: items they threw out. If an id is in both, `unwanted` wins.
-  - An item in neither list is **not acceptable** to that person (no edge). With complete rankings that never happens.
+  - An item in neither list counts as **unwanted** for that person: it joins their unwanted set, the shared bottom tier, and follows the `unwanted` setting. With complete rankings that never happens; it covers items added after someone finished ranking.
   - Item ids that aren't in `items` are ignored, but their tiers still count when numbering ranks (so ranks stay comparable after items are used up).
 - `items[]`: `{ id, copies? }`, copies default to 1. A person ranks the item once.
 - `settings?`
