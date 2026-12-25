@@ -36,7 +36,9 @@ and turns them into a result: an allocation (who gets what) or a vote.
 2. **Pick by tapping** anywhere in a half, including its empty space. Because
    each half reaches the middle of the screen, the top item can be tapped just
    above the centre, within reach of a thumb. No flick or swipe gesture to pick.
-3. A slim bar at the bottom holds Undo and "Can't decide".
+3. A bar at the bottom holds a small Undo icon button on the left, a centred
+   "Can't decide" pill (at least 48px tall, about half the screen wide, where
+   the thumb rests) and a settings button on the right.
 4. Full-height layout with `dvh` units and safe-area padding, no page scroll,
    and no pull-to-refresh on this screen.
 5. The next question is always against one of two possible items, so both of
@@ -53,9 +55,11 @@ abstract than the bar.
    inside the bracket; a brief highlight where each item lands ("Mango → #4");
    and the count of items still to place. The progress bar stays.
 2. Collapsible. On desktop and tablets it is open by default and scrolls to
-   keep the bracket in view. On phones it is a slim rail down one edge (a dot
-   per ranked item, the bracket as a coloured band) that opens into a bottom
-   sheet with the full list.
+   keep the bracket in view. On phones there is no rail and no landing
+   message: the progress bar shows progress, and a small "12 ranked" button
+   next to it opens a bottom sheet with the full list, the bracket and
+   dragging. (A slim rail was built first and dropped: too little room, and
+   initials or tiny thumbnails don't identify items.)
 3. Placed items can be dragged in it at any time during ranking. This changes
    the list directly, like the drag at the end; nothing is re-sorted. If the
    moved item was inside or at the edge of the current item's search range,
@@ -68,6 +72,14 @@ abstract than the bar.
    or out of it). Same result, fewer questions. See `moveMidSort`.
 4. A setting: people can turn it on or off for their own lists, and a round's
    organiser can turn it off for everyone in the round, for blind answers.
+
+### Settings
+
+A list's settings live in their own sheet, opened by a gear button on both the
+compare screen (so the sidebar can be turned off mid-ranking) and the results
+page: a bottom sheet on phones, a popover on desktop. It holds the sidebar and
+"not interested" pass settings, and re-sort and delete. Rounds reuse it for
+the organiser's settings, showing a lock on settings the organiser has fixed.
 
 ### "Not interested" pass
 
