@@ -16,13 +16,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
-import {
-  ChevronRight,
-  GripVertical,
-  Plus,
-  Undo2,
-  X,
-} from 'lucide-react';
+import { ChevronRight, GripVertical, Plus, Undo2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ItemEntry } from '@/components/item-entry';
 import { SettingsSheet } from '@/components/settings-sheet';
