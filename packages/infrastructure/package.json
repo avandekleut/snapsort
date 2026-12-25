@@ -1,0 +1,24 @@
+{
+  "name": "infrastructure",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "synth": "cdk synth --quiet",
+    "type-check": "tsc -p .",
+    "test:unit": "vitest run --maxWorkers=2"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "aws-cdk": "^2.1151.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.20.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
