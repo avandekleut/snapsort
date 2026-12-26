@@ -1,12 +1,10 @@
 import { useNavigate } from '@tanstack/react-router';
-import { Lock, RotateCcw, Settings, Trash2, X } from 'lucide-react';
+import { Lock, RotateCcw, Settings, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import {
-  deleteList,
-  finishDelete,
   resort,
   restoreSnapshot,
   updateSettings,
@@ -165,19 +163,6 @@ function SettingsBody({
       });
   }
 
-  /** Deleted at once; the server's copy waits until the toast can no longer undo it. */
-  function doDelete() {
-    onDone();
-    const before = deleteList(list.id);
-    void navigate({ to: '/' });
-    if (before)
-      showToast({
-        message: `Deleted ${before.list.name}`,
-        undo: () => restoreSnapshot(before),
-        onDone: () => void finishDelete(before),
-      });
-  }
-
   return (
     <div className="flex flex-col gap-3">
       <h2 className="text-sm font-semibold">Settings</h2>
@@ -197,16 +182,9 @@ function SettingsBody({
           updateSettings(list.id, { offerNarrowDown })
         }
       />
-      <div className="flex gap-2 border-t pt-3">
-        <Button variant="outline" className="flex-1" onClick={doResort}>
+      <div className="border-t pt-3">
+        <Button variant="outline" className="w-full" onClick={doResort}>
           <RotateCcw /> Re-sort
-        </Button>
-        <Button
-          variant="destructive"
-          className="flex-1 border"
-          onClick={doDelete}
-        >
-          <Trash2 /> Delete
         </Button>
       </div>
     </div>

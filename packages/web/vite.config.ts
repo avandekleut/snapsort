@@ -8,8 +8,9 @@ import { defineConfig } from 'vite';
 // makes upload URLs relative). The dev server and `vite preview` share it.
 // The backend checks a request's Origin against the address it was made to (so
 // a phone on the LAN works), but the proxy rewrites Host: pass it on.
+const target = process.env.BACKEND_URL ?? 'http://127.0.0.1:3183';
 const backend = {
-  target: 'http://127.0.0.1:3183',
+  target,
   configure: (p: {
     on: (
       e: 'proxyReq',
@@ -26,7 +27,7 @@ const backend = {
 };
 const proxy = {
   '/api': backend,
-  '/img': 'http://127.0.0.1:3183',
+  '/img': target,
   '/s3': {
     target: 'http://127.0.0.1:9030',
     changeOrigin: true,
@@ -39,6 +40,6 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
-  server: { port: 5183, proxy },
+  server: { port: Number(process.env.PORT ?? 5183), proxy },
   preview: { port: 4183, proxy },
 });

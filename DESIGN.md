@@ -132,12 +132,49 @@ abstract than the bar.
 4. A setting: people can turn it on or off for their own lists, and a round's
    organiser can turn it off for everyone in the round, for blind answers.
 
+### Two screens: ranking a list and editing it
+
+Filling out a list and administering it are separate screens.
+
+- **Ranking screens** (`/lists/$listId`, `/lists/$listId/rank`): what anyone who
+  ranks a list sees: the compare screen, then their results (drag to reorder,
+  item sheet with Rank again, Move to, Not interested; Rank it / Keep on
+  Not interested rows). These only change this person's own ranking: no Add,
+  no Remove, no image or rename here. The results header has Select, a pencil
+  (**Edit list**, lucide `Pencil`, 44px) and the settings gear. The pencil shows
+  only for the list's owner (`list.ownerId` against `/me`), so round
+  participants never see it.
+- **Edit list** (`/lists/$listId/edit`, `pages/edit-list.tsx`), owner only
+  (others are sent to the results): rename inline (saved on blur or Enter), the
+  items as rows (thumbnail, name, details, copies; tap a row for the item
+  editor), adding items with the item entry (type lines, spreadsheet, several
+  images) and an "Add N items" button, and **Delete list** (immediate, undo
+  toast on the home page). The item editor (`components/item-editor.tsx`, a
+  bottom sheet on phones) edits name, copies, details ("Key: value" lines) and
+  the picture (add, replace, remove), with Save bottom right and **Remove item**
+  (immediate, undo toast) bottom left. A sticky bar at the bottom right has the
+  primary button: **Start ranking** (from 2 items) on a list not ranked yet,
+  **Back to ranking** otherwise. A comment marks where round setup (invites,
+  progress, running the allocation) will go.
+- **New list** asks only for a name, creates the list and opens its edit screen.
+  Home shows a list with no items as "No items yet" and opens its edit screen
+  rather than ranking.
+- **New items on a ranked list.** Items added on the edit screen wait: the
+  results page shows a banner "N new items to place" with a Place them button,
+  which places them (swipe pass first if "offer to narrow down" is on) and opens
+  the ranking screen. Items added while a narrow-down pass is running join
+  the pass at once. On a list not started yet, items are placed when ranking
+  starts (`startRanking`: above 20 items the pass is offered). Code:
+  `unplacedIds`, `hasStarted`, `placeUnplaced`, `startRanking` in `lib/lists.ts`.
+- The ranking settings sheet keeps the sidebar and narrow-down settings and
+  Re-sort; Delete list moved to the edit screen.
+
 ### Settings
 
 A list's settings live in their own sheet, opened by a gear button on both the
 compare screen (so the sidebar can be turned off mid-ranking) and the results
 page: a bottom sheet on phones, a popover on desktop. It holds the sidebar and
-"offer to narrow down" setting, and re-sort and delete. Rounds reuse it for
+"offer to narrow down" setting, and re-sort. Rounds reuse it for
 the organiser's settings, showing a lock on settings the organiser has fixed.
 
 ### Choosing how to start, and the "not interested" pass
@@ -198,16 +235,15 @@ small). The whole row is the target.
   ending is ignored, so a drag never opens the sheet. In select mode a tap
   toggles the checkbox instead.
 - **The sheet** is `ItemDetail` with `sheet` and `actions`: picture, name,
-  details, then the actions (`components/item-actions.tsx`): a 2×2 grid of
-  equal 48px buttons with 8px gaps, and a small Remove below.
+  details, then the actions (`components/item-actions.tsx`): a grid of equal
+  48px buttons with 8px gaps (a last odd button spans both columns).
   ```
   [ Rank again     ] [ Move to…       ]
-  [ Replace image  ] [ Not interested ]
-              Remove
+  [        Not interested             ]
   ```
   Rank again is the filled primary button; the others are outline. Rank again
-  and Move to only show once ranking is finished, so before that the grid is
-  just Replace or Add image and Not interested (one row).
+  and Move to only show once ranking is finished. Removing, renaming and
+  pictures are on the edit screen, not here.
 - **Move to…** is a normal button until tapped; then that same grid cell
   becomes a compact number field (focused at once, `inputMode="numeric"`,
   placeholder "1–8") and a ✓ button. Enter or ✓ moves (`parseMoveTo` in
@@ -215,16 +251,14 @@ small). The whole row is the target.
   grid, never widening the cell); Escape or tapping elsewhere (blur) goes back
   to the button. ✓ keeps the field focused on press so it doesn't count as a
   blur.
-- **Remove** is centred below the grid, small red text with extra space above.
-  It acts at once and shows an undo toast (see "Icons and undo toasts").
 - A bottom sheet on phones, a centred dialog on desktop, with the same layout.
   Close with X, the backdrop, swipe down (from the top of its scroll), Escape
   or back; focus returns to the row. Actions that leave the page (Rank again,
   Rank it / Keep) use `hide()` so closing doesn't undo the navigation.
 - **Not interested** from the sheet shows a "Moved X to Not interested" undo
   toast (the dismiss is one undo step).
-- **Not interested rows** open the same sheet: [ Rank it ] or [ Keep ], and
-  [ Replace image ], in one row, Remove below.
+- **Not interested rows** open the same sheet with one button: [ Rank it ] or
+  [ Keep ].
 - **Tap guard** (`lib/tap-guard.ts`): when the ranking screen goes away (end of
   a ranking or a rank-again run), clicks and Enter on the results page are
   ignored for 400ms, so quick extra taps from the last answer don't open
@@ -736,16 +770,16 @@ the uploaded image first, then the link, then the label's first letter.
 **In the web app** (`lib/images.ts`): the browser resizes a picture to two WebP
 files (1200 and 200 px), asks `POST /lists/:id/images` for presigned POSTs,
 uploads both straight to storage, then attaches them with
-`PUT /lists/:id/items/:itemId/image`. On the new-list and add-items screens the
+`PUT /lists/:id/items/:itemId/image`. On the edit screen the
 resized files wait in the form (shown from object URLs) and upload in the
 background (three at a time) once the items exist; a failed one shows an error
 and can be retried from the item. Nothing is kept in the browser afterwards:
 pictures are shown from `/img/...`. Deleting an item or list deletes its images
 on the server; replacing an item's image deletes the old one.
 
-**In the app:** the new-list and add-items boxes take several images at once
-(each becomes an item named after the file) or a spreadsheet; on the results
-page, tap an item's thumbnail to add or replace its image.
+**In the app:** the edit screen's add-items box takes several images at once
+(each becomes an item named after the file) or a spreadsheet; its item editor
+adds, replaces or removes one item's image.
 
 ## Privacy
 

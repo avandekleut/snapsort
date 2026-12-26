@@ -37,7 +37,9 @@ import {
   cancelRankAgain,
   dismiss,
   getList,
+  hasStarted,
   needsChoice,
+  startRanking,
   setSort,
   undo,
   useList,
@@ -72,7 +74,15 @@ function nextItems(sort: SortState): string[] {
 export function RankPage() {
   const { listId } = rankRoute.useParams();
   const { list, status, retry } = useListState(listId);
+  // A new list: the first visit places its items (Start ranking).
+  const fresh = list ? !hasStarted(list) && list.items.length >= 2 : false;
+  useEffect(() => {
+    if (fresh) startRanking(listId);
+  }, [fresh, listId]);
   if (!list) return <LoadGate status={status} retry={retry} />;
+  if (!hasStarted(list) && list.items.length < 2)
+    return <Navigate to="/lists/$listId/edit" params={{ listId }} />;
+  if (fresh) return null;
   if (list.triage)
     return needsChoice(list) ? (
       <ChoiceScreen list={list} />

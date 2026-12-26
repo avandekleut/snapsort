@@ -33,12 +33,18 @@ this is the backlog. Remove an item in the same commit that does it.
 
 - Keyboard reorder: space, arrow, space sent in one burst does nothing (one at a
   time works). Check whether the key queue drops the pickup.
-- Untested in a browser: replacing an item's image from the item sheet,
-  Remove item + Undo, reduced motion.
+- Untested in a browser: replacing or removing an item's image in the item
+  editor, a spreadsheet upload on the edit screen, reduced motion.
 
 ## Images
 
-13. Remove a single image from the new-list box before creating the list.
+13. Remove a single image from the edit screen's add-items box before adding.
+
+## Edit screen
+
+15. Round setup (invites, progress, run allocation) goes on the edit screen
+    (marked by a comment in `pages/edit-list.tsx`).
+16. Reordering items on the edit screen; editing an item's image link.
 
 ## Allocation
 

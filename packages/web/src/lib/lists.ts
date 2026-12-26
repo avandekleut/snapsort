@@ -125,6 +125,8 @@ export interface RankAgainRun {
  */
 export interface List {
   id: string;
+  /** Who made the list: only they can edit it. */
+  ownerId: string;
   name: string;
   items: Item[];
   settings: ListSettings;
@@ -221,6 +223,7 @@ export function buildList(
   const s = ranking.state;
   let list: List = {
     id: row.id,
+    ownerId: row.ownerId,
     name: row.name,
     items,
     settings: { ...defaultSettings, ...row.settings },
@@ -237,8 +240,13 @@ export function buildList(
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+  // Items nobody has placed yet join a running pass. Otherwise they wait:
+  // for "Start ranking" on a new list, or the "new items to place" banner on a
+  // list already ranked (see `unplacedIds`).
   const unplaced = new Set(ranking.unplacedItemIds);
-  const ids = items.filter((i) => unplaced.has(i.id)).map((i) => i.id);
+  const ids = list.triage
+    ? items.filter((i) => unplaced.has(i.id)).map((i) => i.id)
+    : [];
   list = placeNew(list, ids);
   return { list, changed: ids.length > 0 };
 }
@@ -683,19 +691,25 @@ export async function setItemImage(
   patchItem(listId, toItem(listId, await uploadImage(listId, itemId, image)));
 }
 
-/** Add items to the list on the server, then place them (swiped first if the pass is on). */
+/**
+ * Add items to the list on the server. They join a running pass; otherwise
+ * they wait to be placed (`placeUnplaced`, or Start ranking on a new list).
+ */
 export async function addToList(
   id: string,
   newItems: NewItem[],
 ): Promise<void> {
   const server = await postItemBatches(id, newItems.map(toItemInput));
   const items = withPreviews(id, server, newItems);
-  update(id, (list) =>
-    placeNew(
-      { ...list, items: [...list.items, ...items] },
-      items.map((i) => i.id),
-    ),
-  );
+  update(id, (list) => {
+    const grown = { ...list, items: [...list.items, ...items] };
+    return list.triage
+      ? placeNew(
+          grown,
+          items.map((i) => i.id),
+        )
+      : grown;
+  });
   void uploadPictures(
     id,
     server.flatMap((s, i) => {
@@ -914,6 +928,46 @@ function rankable(list: List): string[] {
     ...(list.triage?.kept ?? []),
   ]);
   return list.items.map((i) => i.id).filter((i) => !out.has(i));
+}
+
+/** Items in no bucket: not ranked, queued, kept or thrown out. New items wait here. */
+export function unplacedIds(list: List): string[] {
+  const known = new Set([
+    ...list.sort.sorted,
+    ...list.sort.pending,
+    ...list.notInterested,
+    ...(list.triage?.queue ?? []),
+    ...(list.triage?.kept ?? []),
+  ]);
+  return list.items.map((i) => i.id).filter((id) => !known.has(id));
+}
+
+/** Whether this person has begun ranking the list (a brand-new list hasn't). */
+export function hasStarted(list: List): boolean {
+  return (
+    list.choice !== null ||
+    list.triage !== null ||
+    list.sort.sorted.length > 0 ||
+    list.sort.pending.length > 0 ||
+    list.notInterested.length > 0
+  );
+}
+
+/** Put the waiting items where new items go: into the swipe pass if it is on, otherwise into the ranking. */
+export function placeUnplaced(id: string) {
+  update(id, (l) => placeNew(l, unplacedIds(l)));
+}
+
+/**
+ * Start ranking a new list: its items are placed. Above PASS_THRESHOLD items
+ * the narrow-down pass is offered (the setting is turned on).
+ */
+export function startRanking(id: string) {
+  const list = getList(id);
+  if (!list || hasStarted(list)) return;
+  if (list.items.length > PASS_THRESHOLD && !list.settings.offerNarrowDown)
+    updateSettings(id, { offerNarrowDown: true });
+  placeUnplaced(id);
 }
 
 /** The screen before ranking: narrow down first, or rank everything. */
@@ -1154,4 +1208,62 @@ export function seedList(list: List): List {
   queryClient.setQueryData(listKey(list.id), list);
   setSummaries((lists) => [toSummary(list), ...lists]);
   return list;
+}
+
+// ---- Editing items (the edit screen) ----
+
+export interface ItemChange {
+  label?: string;
+  copies?: number;
+  /** null clears the details. */
+  details?: Record<string, string> | null;
+}
+
+/** Edit an item's label, copies or details. Shown at once; put back if the server refuses. */
+export function updateItem(listId: string, itemId: string, change: ItemChange) {
+  const before = getList(listId)?.items.find((i) => i.id === itemId);
+  if (!before) return;
+  const { details, ...rest } = change;
+  const next: Item = { ...before, ...rest };
+  if (details === null) delete next.details;
+  else if (details) next.details = details;
+  patchItem(listId, next);
+  void (async () => {
+    try {
+      const res = await api.lists[':id'].items[':itemId'].$patch({
+        param: { id: listId, itemId },
+        json: {
+          ...(change.label !== undefined ? { label: change.label } : {}),
+          ...(change.copies !== undefined ? { copies: change.copies } : {}),
+          ...(details !== undefined ? { details } : {}),
+        },
+      });
+      if (!res.ok) throw await failure(res);
+    } catch (error) {
+      if (error instanceof ApiFailure && error.notFound) return;
+      patchItem(listId, before);
+      showError(`Couldn't save ${before.label}: ${messageOf(error)}`);
+    }
+  })();
+}
+
+/** Take an item's picture away (an uploaded one and any linked one). */
+export async function removeItemImage(listId: string, itemId: string) {
+  const item = getList(listId)?.items.find((i) => i.id === itemId);
+  if (!item) return;
+  if (item.imageKey) {
+    const res = await api.lists[':id'].items[':itemId'].image.$delete({
+      param: { id: listId, itemId },
+    });
+    if (!res.ok) throw await failure(res);
+  }
+  if (item.image) {
+    const res = await api.lists[':id'].items[':itemId'].$patch({
+      param: { id: listId, itemId },
+      json: { image: null },
+    });
+    if (!res.ok) throw await failure(res);
+  }
+  const { photo: _photo, image: _image, imageKey: _key, ...rest } = item;
+  patchItem(listId, rest);
 }
