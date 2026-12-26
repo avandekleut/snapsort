@@ -6,7 +6,6 @@ import {
 } from '@dnd-kit/sortable';
 import {
   DragHint,
-  GLOW_CLASS,
   GripCue,
   hintMoved,
   rankNumberClass,
@@ -121,7 +120,6 @@ export function RankedList({ listId, sort, byId, landed }: SidebarProps) {
                     item={item}
                     index={index}
                     shown={drag.rank(index)}
-                    glow={drag.glowing(id)}
                     inRange={inRange}
                     first={inRange && index === sort.lo}
                     last={inRange && index === sort.hi - 1}
@@ -142,7 +140,6 @@ function Row({
   item,
   index,
   shown,
-  glow,
   inRange,
   first,
   last,
@@ -152,7 +149,6 @@ function Row({
   item: Item;
   index: number;
   shown: number;
-  glow: boolean;
   inRange: boolean;
   first: boolean;
   last: boolean;
@@ -172,7 +168,6 @@ function Row({
         last && 'rounded-bl-md',
         opponent && 'bg-primary/25 font-medium',
         landed !== null && 'bg-primary/30 ring-2 ring-primary ring-inset',
-        glow && GLOW_CLASS,
         rowClass(true, isDragging),
         isDragging && 'rounded-md',
       )}

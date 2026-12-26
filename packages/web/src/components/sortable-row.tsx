@@ -112,19 +112,21 @@ export function useRowSensors({ enterOpens = false } = {}) {
   );
 }
 
-/** A small buzz when a touch drag lifts a row, where the device supports it. */
-export function onLift({ activatorEvent }: DragStartEvent) {
-  if (typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent)
-    navigator.vibrate?.(10);
+/** Whether a drag was started by touch. */
+function byTouch({ activatorEvent }: DragStartEvent) {
+  return (
+    typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent
+  );
 }
 
-/** How long the dropped row glows. */
-const GLOW_MS = 1000;
+/** A small buzz, where the device supports it (Android; not iOS Safari). */
+function buzz(ms: number) {
+  navigator.vibrate?.(ms);
+}
 
 /**
- * Live rank numbers during a drag, and a short glow on the row that moved.
- * Spread `handlers` on the DndContext; `rank(id, index)` gives the number to
- * show, `lifted(id)` and `glowing(id)` the row states.
+ * Live rank numbers during a drag, and a buzz on touch lift and drop.
+ * Spread `handlers` on the DndContext; `rank(index)` gives the number to show.
  */
 export function useDragRanks(
   ids: string[],
@@ -133,9 +135,7 @@ export function useDragRanks(
 ) {
   const [active, setActive] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const [glow, setGlow] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const touch = useRef(false);
 
   const activeIndex = active ? ids.indexOf(active) : -1;
   const overIndex = over ? ids.indexOf(over) : -1;
@@ -147,11 +147,10 @@ export function useDragRanks(
   return {
     handlers: {
       onDragStart: (e: DragStartEvent) => {
-        clearTimeout(timer.current);
-        setGlow(null);
         setActive(String(e.active.id));
         setOver(String(e.active.id));
-        onLift(e);
+        touch.current = byTouch(e);
+        if (touch.current) buzz(10);
       },
       onDragOver: ({ over }: DragOverEvent) =>
         setOver(over ? String(over.id) : null),
@@ -161,8 +160,7 @@ export function useDragRanks(
         if (!over || active.id === over.id) return;
         const id = String(active.id);
         onMove(id, ids.indexOf(String(over.id)));
-        setGlow(id);
-        timer.current = setTimeout(() => setGlow(null), GLOW_MS);
+        if (touch.current) buzz(8);
       },
       onDragCancel: () => {
         reset();
@@ -174,7 +172,6 @@ export function useDragRanks(
       (index: number) => projectedIndex(index, activeIndex, overIndex),
       [activeIndex, overIndex],
     ),
-    glowing: (id: string) => glow === id,
   };
 }
 
@@ -215,10 +212,6 @@ export function rowClass(editable: boolean, isDragging: boolean) {
 export function rankNumberClass(isDragging: boolean) {
   return cn(isDragging && 'text-primary');
 }
-
-/** The glow on a row that was just dropped in a new place. */
-export const GLOW_CLASS =
-  'bg-primary/15 ring-2 ring-primary ring-inset motion-reduce:transition-none';
 
 /** A faint grip cue, only on hover with a mouse; not shown on touch. */
 export function GripCue() {

@@ -309,7 +309,6 @@ export function ResultsPage() {
                 item={item}
                 index={index}
                 shown={drag.rank(index)}
-                glow={drag.glowing(item.id)}
                 editable={done && !selecting}
                 selecting={selecting}
                 checked={selected.includes(item.id)}
@@ -450,7 +449,6 @@ function Row({
   item,
   index,
   shown,
-  glow,
   editable,
   selecting,
   checked,
@@ -461,7 +459,6 @@ function Row({
   item: Item;
   index: number;
   shown: number;
-  glow: boolean;
   editable: boolean;
   selecting: boolean;
   checked: boolean;
@@ -493,8 +490,7 @@ function Row({
         rowClass(editable, isDragging),
         !isDragging && 'cursor-pointer',
         checked && 'border-primary bg-primary/10',
-        (flash || glow) && 'ring-2 ring-primary',
-        glow && 'bg-primary/10 motion-reduce:transition-none',
+        flash && 'ring-2 ring-primary',
       )}
     >
       {selecting && (
