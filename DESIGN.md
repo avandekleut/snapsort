@@ -89,7 +89,11 @@ abstract than the bar.
    rows still click (text fields in rows are left alone). Grip dots show
    faintly on hover only with a fine pointer, never on touch. Keyboard: rows are
    focusable; space picks up, arrows move, space drops, Escape cancels
-   (dnd-kit announcements). Rows disable the iOS long-press callout and text
+   (dnd-kit announcements). Keys are queued and taken one step at a time, each
+   after the screen has caught up (`lib/key-queue.ts`), and keys right behind
+   the pickup key are caught too: dnd-kit works each step out from the last
+   rendered position and starts listening a tick late, so fast keys used to
+   drop or repeat a step. Rows disable the iOS long-press callout and text
    selection. A one-time hint above the list ("Hold a row to move it" on touch,
    "Drag a row to move it" with a mouse) stays until the first move or a
    dismissal, remembered in localStorage (`lib/drag-hint.ts`).

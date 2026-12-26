@@ -1,5 +1,6 @@
 import {
   KeyboardSensor,
+  type KeyboardSensorProps,
   MouseSensor,
   TouchSensor,
   useSensor,
@@ -10,6 +11,7 @@ import { sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { KeyQueue } from '@/lib/key-queue';
 import { hintDone, hintText, markHintDone } from '@/lib/drag-hint';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
@@ -40,6 +42,49 @@ class RowTouchSensor extends TouchSensor {
   ];
 }
 
+const HANDLED_CODES = [
+  'Space',
+  'Enter',
+  'Escape',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+];
+
+/** A keyboard sensor that takes one step at a time (see `KeyQueue`). */
+class RowKeyboardSensor extends KeyboardSensor {
+  constructor(props: KeyboardSensorProps) {
+    super(props);
+    // dnd-kit keeps its key handler as an instance field and attaches it
+    // after this constructor, so swap it for one that queues the keys.
+    const handle = (this as unknown as Handler).handleKeyDown;
+    const keys = new KeyQueue<Event>(
+      (event) => handle(event),
+      () => {
+        const rect = props.context.current.collisionRect;
+        return rect ? `${rect.left},${rect.top}` : '';
+      },
+      (fn) => requestAnimationFrame(fn),
+    );
+    const seen = new WeakSet<Event>();
+    const accept = (event: Event) => {
+      if (event === props.event || seen.has(event)) return;
+      seen.add(event);
+      if (event instanceof KeyboardEvent && HANDLED_CODES.includes(event.code))
+        event.preventDefault();
+      keys.push(event);
+    };
+    (this as unknown as Handler).handleKeyDown = accept;
+    // dnd-kit only starts listening a tick after the pickup key, so keys
+    // pressed right behind it (automation, a fast typist) would be lost.
+    window.addEventListener('keydown', accept);
+    setTimeout(() => window.removeEventListener('keydown', accept), 0);
+  }
+}
+
+type Handler = { handleKeyDown: (event: Event) => void };
+
 /**
  * Whole-row dragging: mouse after 5px of movement, touch after a 300ms hold
  * (a normal swipe still scrolls), keyboard with space and arrows.
@@ -50,7 +95,7 @@ export function useRowSensors() {
     useSensor(RowTouchSensor, {
       activationConstraint: { delay: 300, tolerance: 5 },
     }),
-    useSensor(KeyboardSensor, {
+    useSensor(RowKeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
@@ -67,7 +112,9 @@ export function useSortableRow(id: string, disabled = false) {
   const s = useSortable({ id, disabled });
   const transform = s.transform
     ? CSS.Transform.toString(
-        s.isDragging ? { ...s.transform, scaleX: 1.02, scaleY: 1.02 } : s.transform,
+        s.isDragging
+          ? { ...s.transform, scaleX: 1.02, scaleY: 1.02 }
+          : s.transform,
       )
     : undefined;
   return {
