@@ -4,13 +4,12 @@ import { FlaskConical, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { loadSampleLists } from '@/dev/samples';
-import { progress } from 'shared';
 import { messageOf } from '@/lib/api';
-import { needsWork, useLists } from '@/lib/lists';
+import { useListSummaries } from '@/lib/lists';
 import { showError } from '@/lib/toast';
 
 export function HomePage() {
-  const { lists, status, incomplete, retry } = useLists();
+  const { lists, status, retry } = useListSummaries();
   const [loadingSamples, setLoadingSamples] = useState(false);
 
   return (
@@ -43,14 +42,14 @@ export function HomePage() {
             Try again
           </Button>
         </div>
-      ) : lists.length === 0 && !incomplete ? (
+      ) : lists.length === 0 ? (
         <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
           No lists yet. Paste some items or upload a spreadsheet to start.
         </div>
       ) : (
         <ul className="flex flex-col gap-2">
           {lists.map((list) => {
-            const done = !needsWork(list);
+            const done = list.done;
             return (
               <li key={list.id}>
                 <Link
@@ -61,27 +60,18 @@ export function HomePage() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{list.name}</div>
                     <div className="text-xs text-muted-foreground">
-                      {list.items.length - list.notInterested.length} items ·{' '}
+                      {list.itemCount - list.notInterestedCount} items ·{' '}
                       {done ? 'ranked' : 'in progress'}
                     </div>
                   </div>
-                  {!done && !list.triage && (
-                    <Progress value={progress(list.sort)} className="w-24" />
+                  {!done && !list.inPass && (
+                    <Progress value={list.progress} className="w-24" />
                   )}
                 </Link>
               </li>
             );
           })}
         </ul>
-      )}
-
-      {incomplete && status === 'ready' && (
-        <p role="alert" className="text-sm text-muted-foreground">
-          Some lists didn’t load.{' '}
-          <button type="button" className="underline" onClick={retry}>
-            Try again
-          </button>
-        </p>
       )}
 
       {(import.meta.env.DEV || import.meta.env.VITE_SAMPLES === '1') && (

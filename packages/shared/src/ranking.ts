@@ -1,5 +1,12 @@
-import { removeItem } from './insertion';
-import type { RankingState } from './schemas';
+import {
+  addItems,
+  isDone,
+  progress,
+  remaining,
+  removeItem,
+  start,
+} from './insertion';
+import type { ListSettings, ListSummary, RankingState } from './schemas';
 
 /** The ids a state mentions as placed, waiting, thrown out or in a pass. */
 function mentioned(state: RankingState): Set<string> {
@@ -112,5 +119,56 @@ export function reconcileRankingState(
   return {
     state: next,
     unplacedItemIds: [...itemIds].filter((id) => !known.has(id)),
+  };
+}
+
+/** The list facts a summary needs. */
+export interface SummaryList {
+  id: string;
+  name: string;
+  itemCount: number;
+  settings: ListSettings;
+  updatedAt: string;
+}
+
+/**
+ * What the home page shows of a list, from its saved state (null: never
+ * ranked). Items the state doesn't mention count as unplaced and are put where
+ * new items go: into the pass when the list offers one, else waiting to be
+ * ranked. Used by the server's summary and by the app for lists it holds, so
+ * the two agree.
+ */
+export function summarizeList(
+  list: SummaryList,
+  state: RankingState | null,
+  rankedAt: string | null,
+): ListSummary {
+  const unplaced = Math.max(
+    0,
+    list.itemCount - (state ? mentioned(state).size : 0),
+  );
+  let sort = state?.sort ?? start([]);
+  let inPass = state?.triage != null;
+  if (unplaced > 0) {
+    if (list.settings.offerNarrowDown) inPass = true;
+    else
+      sort = addItems(
+        sort,
+        Array.from({ length: unplaced }, (_, i) => `new${i}`),
+      );
+  }
+  const left = remaining(sort);
+  return {
+    id: list.id,
+    name: list.name,
+    itemCount: list.itemCount,
+    notInterestedCount: state?.notInterested.length ?? 0,
+    placedCount: sort.sorted.length,
+    done: !inPass && isDone(sort),
+    inPass,
+    progress: progress(sort),
+    questionsLeft: left,
+    updatedAt: list.updatedAt,
+    rankedAt,
   };
 }

@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import {
   addItems,
@@ -13,6 +13,8 @@ import {
   start,
   type Item as ServerItem,
   type List as ServerList,
+  type ListSummary,
+  summarizeList,
   type Ranking,
   type RankingState,
   type SortState,
@@ -329,23 +331,28 @@ function update(id: string, change: (list: List) => List, save = true) {
   put(id, { ...change(list), updatedAt: new Date().toISOString() }, save);
 }
 
-function summaries(): ServerList[] {
-  return queryClient.getQueryData<ServerList[]>(listsKey) ?? [];
+/** The home page's rows (see useListSummaries). */
+function summaries(): ListSummary[] {
+  return queryClient.getQueryData<ListSummary[]>(listsKey) ?? [];
 }
 
-function setSummaries(change: (lists: ServerList[]) => ServerList[]) {
-  queryClient.setQueryData<ServerList[]>(listsKey, (old) => change(old ?? []));
+function setSummaries(change: (lists: ListSummary[]) => ListSummary[]) {
+  queryClient.setQueryData<ListSummary[]>(listsKey, (old) => change(old ?? []));
 }
 
-const toSummary = (list: List): ServerList => ({
-  id: list.id,
-  ownerId: '',
-  name: list.name,
-  settings: list.settings,
-  itemCount: list.items.length,
-  createdAt: list.createdAt,
-  updatedAt: list.updatedAt,
-});
+/** A list's home row from what the app holds: same code as the server's summary. */
+const toSummary = (list: List, rankedAt: string | null = null): ListSummary =>
+  summarizeList(
+    {
+      id: list.id,
+      name: list.name,
+      itemCount: list.items.length,
+      settings: list.settings,
+      updatedAt: list.updatedAt,
+    },
+    toRankingState(list),
+    rankedAt,
+  );
 
 // ---- Loading ----
 
@@ -372,8 +379,8 @@ export const listQuery = (id: string) => ({
   },
 });
 
-async function fetchSummaries(): Promise<ServerList[]> {
-  const res = await api.lists.$get();
+async function fetchSummaries(): Promise<ListSummary[]> {
+  const res = await api.lists.summary.$get();
   if (!res.ok) throw await failure(res);
   const { lists } = await res.json();
   keepOnlyUndo(new Set(lists.map((l) => l.id)));
@@ -413,12 +420,15 @@ export function useList(id: string): List | undefined {
   return useListState(id).list;
 }
 
-/** The home page's lists, newest first, loaded one by one. */
-export function useLists(): {
-  lists: List[];
+/**
+ * The home page's lists, newest first: one request for every list's name,
+ * size and progress. Lists this app holds (ranked or edited here, maybe not
+ * saved yet) are summarized from the app's copy, so the page is right the
+ * moment you come back from ranking.
+ */
+export function useListSummaries(): {
+  lists: ListSummary[];
   status: 'loading' | 'error' | 'ready';
-  /** Some lists are in the account but didn't load. */
-  incomplete: boolean;
   retry: () => void;
 } {
   useDeletedVersion();
@@ -428,20 +438,16 @@ export function useLists(): {
     staleTime: 0,
     refetchOnMount: 'always',
   });
-  const rows = useQueries({
-    queries: (all.data ?? [])
-      .filter((l) => !deleted.has(l.id))
-      .map((l) => listQuery(l.id)),
-  });
-  const lists = rows.flatMap((r) => (r.data ? [r.data] : []));
+  const lists = (all.data ?? [])
+    .filter((l) => !deleted.has(l.id))
+    .map((l) => {
+      const mine = getList(l.id);
+      return mine ? toSummary(mine, l.rankedAt) : l;
+    });
   return {
     lists,
     status: all.data ? 'ready' : all.isError ? 'error' : 'loading',
-    incomplete: rows.some((r) => r.isError),
-    retry: () => {
-      void all.refetch();
-      rows.forEach((r) => r.isError && void r.refetch());
-    },
+    retry: () => void all.refetch(),
   };
 }
 
@@ -511,6 +517,8 @@ export async function refreshList(id: string) {
 
 /** Refresh every list the app holds. */
 export function refreshAll() {
+  // The home page's rows, if it is showing.
+  void queryClient.invalidateQueries({ queryKey: listsKey });
   for (const q of queryClient.getQueryCache().findAll({ queryKey: ['list'] }))
     void refreshList(q.queryKey[1] as string);
 }
@@ -908,11 +916,6 @@ function rankable(list: List): string[] {
   return list.items.map((i) => i.id).filter((i) => !out.has(i));
 }
 
-/** Whether the list still needs the person: a pass or ranking is unfinished. */
-export function needsWork(list: List): boolean {
-  return list.triage !== null || !isDone(list.sort);
-}
-
 /** The screen before ranking: narrow down first, or rank everything. */
 export function chooseRanking(id: string, choice: RankChoice) {
   update(id, (list) => {
@@ -1061,7 +1064,9 @@ function patchList(
       const res = await api.lists[':id'].$patch({ param: { id }, json: body });
       if (!res.ok) throw await failure(res);
       const { list } = await res.json();
-      setSummaries((lists) => lists.map((l) => (l.id === id ? list : l)));
+      setSummaries((lists) =>
+        lists.map((l) => (l.id === id ? { ...l, name: list.name } : l)),
+      );
     } catch (error) {
       if (error instanceof ApiFailure && error.notFound) return;
       revert();

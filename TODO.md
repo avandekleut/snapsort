@@ -5,9 +5,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Next
 
-1. Home loads every list's items and ranking (one request pair per list).
-   Add a ranking-summary endpoint (name, item count, progress) so the home
-   page is one request.
 2. Rounds: setup from a spreadsheet of items, invites, each person ranking,
    run the allocation, results, locks. After a rerun, offer "give out
    leftovers" again (a rerun drops leftover rounds).
