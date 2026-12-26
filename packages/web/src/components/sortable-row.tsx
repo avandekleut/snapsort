@@ -5,12 +5,15 @@ import {
   TouchSensor,
   useSensor,
   useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { projectedIndex } from '@/lib/drag-rank';
 import { KeyQueue } from '@/lib/key-queue';
 import { hintDone, hintText, markHintDone } from '@/lib/drag-hint';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -115,6 +118,66 @@ export function onLift({ activatorEvent }: DragStartEvent) {
     navigator.vibrate?.(10);
 }
 
+/** How long the dropped row glows. */
+const GLOW_MS = 1000;
+
+/**
+ * Live rank numbers during a drag, and a short glow on the row that moved.
+ * Spread `handlers` on the DndContext; `rank(id, index)` gives the number to
+ * show, `lifted(id)` and `glowing(id)` the row states.
+ */
+export function useDragRanks(
+  ids: string[],
+  onMove: (id: string, to: number) => void,
+  extra: { onDragEnd?: () => void; onDragCancel?: () => void } = {},
+) {
+  const [active, setActive] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [glow, setGlow] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const activeIndex = active ? ids.indexOf(active) : -1;
+  const overIndex = over ? ids.indexOf(over) : -1;
+  const reset = () => {
+    setActive(null);
+    setOver(null);
+  };
+
+  return {
+    handlers: {
+      onDragStart: (e: DragStartEvent) => {
+        clearTimeout(timer.current);
+        setGlow(null);
+        setActive(String(e.active.id));
+        setOver(String(e.active.id));
+        onLift(e);
+      },
+      onDragOver: ({ over }: DragOverEvent) =>
+        setOver(over ? String(over.id) : null),
+      onDragEnd: ({ active, over }: DragEndEvent) => {
+        reset();
+        extra.onDragEnd?.();
+        if (!over || active.id === over.id) return;
+        const id = String(active.id);
+        onMove(id, ids.indexOf(String(over.id)));
+        setGlow(id);
+        timer.current = setTimeout(() => setGlow(null), GLOW_MS);
+      },
+      onDragCancel: () => {
+        reset();
+        extra.onDragCancel?.();
+      },
+    },
+    /** The zero-based rank a row shows right now. */
+    rank: useCallback(
+      (index: number) => projectedIndex(index, activeIndex, overIndex),
+      [activeIndex, overIndex],
+    ),
+    glowing: (id: string) => glow === id,
+  };
+}
+
 /** Props that make an <li> a sortable row that is its own drag handle. */
 export function useSortableRow(id: string, disabled = false) {
   const s = useSortable({ id, disabled });
@@ -143,9 +206,19 @@ export function rowClass(editable: boolean, isDragging: boolean) {
   return cn(
     editable &&
       'cursor-grab select-none [-webkit-touch-callout:none] [&_input]:select-text',
-    isDragging && 'relative z-10 cursor-grabbing shadow-lg',
+    isDragging &&
+      'relative z-10 cursor-grabbing bg-[color-mix(in_oklab,var(--primary)_10%,var(--card))] shadow-lg',
   );
 }
+
+/** The row's rank number: accent-coloured while its row is lifted. */
+export function rankNumberClass(isDragging: boolean) {
+  return cn(isDragging && 'text-primary');
+}
+
+/** The glow on a row that was just dropped in a new place. */
+export const GLOW_CLASS =
+  'bg-primary/15 ring-2 ring-primary ring-inset motion-reduce:transition-none';
 
 /** A faint grip cue, only on hover with a mouse; not shown on touch. */
 export function GripCue() {

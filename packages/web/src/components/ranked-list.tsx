@@ -1,15 +1,17 @@
 import { CopiesPill } from '@/components/copies-pill';
-import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core';
+import { closestCenter, DndContext } from '@dnd-kit/core';
 import {
   SortableContext,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import {
   DragHint,
+  GLOW_CLASS,
   GripCue,
   hintMoved,
-  onLift,
+  rankNumberClass,
   rowClass,
+  useDragRanks,
   useRowSensors,
   useSortableRow,
 } from '@/components/sortable-row';
@@ -59,11 +61,10 @@ export function RankedList({ listId, sort, byId, landed }: SidebarProps) {
     });
   }, [opponentIndex, sort.lo, sort.hi]);
 
-  function onDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) return;
-    moveRanked(listId, String(active.id), sort.sorted.indexOf(String(over.id)));
+  const drag = useDragRanks(sort.sorted, (id, to) => {
+    moveRanked(listId, id, to);
     hintMoved();
-  }
+  });
 
   const landedLabel = landed ? byId.get(landed.id)?.label : undefined;
   const current = q ? byId.get(q.current)?.label : undefined;
@@ -103,8 +104,7 @@ export function RankedList({ listId, sort, byId, landed }: SidebarProps) {
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
-          onDragStart={onLift}
-          onDragEnd={onDragEnd}
+          {...drag.handlers}
         >
           <SortableContext
             items={sort.sorted}
@@ -120,6 +120,8 @@ export function RankedList({ listId, sort, byId, landed }: SidebarProps) {
                     key={id}
                     item={item}
                     index={index}
+                    shown={drag.rank(index)}
+                    glow={drag.glowing(id)}
                     inRange={inRange}
                     first={inRange && index === sort.lo}
                     last={inRange && index === sort.hi - 1}
@@ -139,6 +141,8 @@ export function RankedList({ listId, sort, byId, landed }: SidebarProps) {
 function Row({
   item,
   index,
+  shown,
+  glow,
   inRange,
   first,
   last,
@@ -147,6 +151,8 @@ function Row({
 }: {
   item: Item;
   index: number;
+  shown: number;
+  glow: boolean;
   inRange: boolean;
   first: boolean;
   last: boolean;
@@ -166,12 +172,19 @@ function Row({
         last && 'rounded-bl-md',
         opponent && 'bg-primary/25 font-medium',
         landed !== null && 'bg-primary/30 ring-2 ring-primary ring-inset',
+        glow && GLOW_CLASS,
         rowClass(true, isDragging),
-        isDragging && 'rounded-md bg-card',
+        isDragging && 'rounded-md',
       )}
     >
-      <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-        {index + 1}
+      <span
+        data-rank
+        className={cn(
+          'w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums',
+          rankNumberClass(isDragging),
+        )}
+      >
+        {shown + 1}
       </span>
       <Thumb item={item} className="size-6 rounded text-[10px]" />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>

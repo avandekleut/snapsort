@@ -3,12 +3,13 @@ import {
   DragHint,
   GripCue,
   hintMoved,
-  onLift,
+  rankNumberClass,
   rowClass,
+  useDragRanks,
   useRowSensors,
   useSortableRow,
 } from '@/components/sortable-row';
-import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core';
+import { closestCenter, DndContext } from '@dnd-kit/core';
 import {
   SortableContext,
   verticalListSortingStrategy,
@@ -76,6 +77,19 @@ export function ResultsPage() {
     return () => clearTimeout(timer);
   }, [flash]);
 
+  const drag = useDragRanks(
+    list?.sort.sorted ?? [],
+    (id, index) => {
+      if (!list) return;
+      setSort(list.id, move(list.sort, id, index));
+      hintMoved();
+    },
+    {
+      onDragEnd: () => (dragEnded.current = performance.now()),
+      onDragCancel: () => (dragEnded.current = performance.now()),
+    },
+  );
+
   if (!list) return <Navigate to="/" />;
 
   const done = isDone(list.sort);
@@ -96,11 +110,6 @@ export function ResultsPage() {
     setSort(list.id, move(list.sort, id, index));
     hintMoved();
   };
-
-  function onDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) return;
-    moveTo(String(active.id), list!.sort.sorted.indexOf(String(over.id)));
-  }
 
   /** A row was tapped or Entered: open its sheet, unless a drag just ended. */
   function open(item: Item) {
@@ -287,14 +296,7 @@ export function ResultsPage() {
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
-        onDragStart={onLift}
-        onDragEnd={(e) => {
-          dragEnded.current = performance.now();
-          onDragEnd(e);
-        }}
-        onDragCancel={() => {
-          dragEnded.current = performance.now();
-        }}
+        {...drag.handlers}
       >
         <SortableContext
           items={list.sort.sorted}
@@ -306,6 +308,8 @@ export function ResultsPage() {
                 key={item.id}
                 item={item}
                 index={index}
+                shown={drag.rank(index)}
+                glow={drag.glowing(item.id)}
                 editable={done && !selecting}
                 selecting={selecting}
                 checked={selected.includes(item.id)}
@@ -445,6 +449,8 @@ function openOnKey(e: KeyboardEvent, open: () => void, space = false) {
 function Row({
   item,
   index,
+  shown,
+  glow,
   editable,
   selecting,
   checked,
@@ -454,6 +460,8 @@ function Row({
 }: {
   item: Item;
   index: number;
+  shown: number;
+  glow: boolean;
   editable: boolean;
   selecting: boolean;
   checked: boolean;
@@ -485,7 +493,8 @@ function Row({
         rowClass(editable, isDragging),
         !isDragging && 'cursor-pointer',
         checked && 'border-primary bg-primary/10',
-        flash && 'ring-2 ring-primary',
+        (flash || glow) && 'ring-2 ring-primary',
+        glow && 'bg-primary/10 motion-reduce:transition-none',
       )}
     >
       {selecting && (
@@ -498,8 +507,14 @@ function Row({
           className="ml-1 size-5 shrink-0 cursor-pointer accent-primary"
         />
       )}
-      <span className="w-8 shrink-0 text-center text-sm font-semibold text-muted-foreground tabular-nums">
-        {index + 1}
+      <span
+        data-rank
+        className={cn(
+          'w-8 shrink-0 text-center text-sm font-semibold text-muted-foreground tabular-nums',
+          rankNumberClass(isDragging),
+        )}
+      >
+        {shown + 1}
       </span>
       <Thumb item={item} className="size-10 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>

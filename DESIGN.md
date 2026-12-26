@@ -121,6 +121,15 @@ abstract than the bar.
    selection. A one-time hint above the list ("Hold a row to move it" on touch,
    "Drag a row to move it" with a mouse) stays until the first move or a
    dismissal, remembered in localStorage (`lib/drag-hint.ts`).
+   **Drag feedback** (`useDragRanks`, `lib/drag-rank.ts`): while dragging, the
+   lifted row's rank number shows where it would land, in the primary colour,
+   and the rows sliding out of the way show their shifted numbers live (no
+   divider, no "→ #n" label). The lifted row also gets a faint primary tint on
+   top of its shadow and 1.02 lift. On drop only the moved row glows for about
+   1s (ring and tint, like the rank-again highlight); no ripple, other rows
+   don't flash, and cancelled or dropped-in-place drags show no glow. Keyboard
+   drags get the same live number. Reduced motion: live number and tint stay,
+   the glow is a static tint with no transition.
 4. A setting: people can turn it on or off for their own lists, and a round's
    organiser can turn it off for everyone in the round, for blind answers.
 
