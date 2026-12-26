@@ -4,14 +4,15 @@ import {
   animate,
   motion,
   useMotionValue,
-  useMotionValueEvent,
   useTransform,
   type MotionValue,
   type PanInfo,
 } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SettingsSheet } from '@/components/settings-sheet';
+import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { FittedImage, hasImage } from '@/components/thumb';
+import { isTap } from '@/lib/gesture';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { preload } from '@/lib/preload';
@@ -28,12 +29,18 @@ import {
 const DISTANCE = 100;
 const VELOCITY = 500;
 
-/** A card that has been decided and is flying off while the next one is live. */
-type Exiting = { key: number; item: Item; keep: boolean; from: number };
+/** How a card is shown: the live one, the one waiting underneath, or one flying off. */
+type Role = 'current' | 'next' | 'exit';
 
 /**
  * The "not interested" pass: one item at a time. Swipe right (or →) to keep,
- * left (or ←) to throw it out.
+ * left (or ←) to throw it out; tap the picture for the full detail.
+ *
+ * Smoothness: the current, next and flying-off cards are all the same mounted
+ * component (keyed by item), so a decision only changes a prop: no card is
+ * unmounted and rebuilt (which re-decoded the image and re-rasterised its
+ * blurred backdrop mid-gesture). Drag, rotation, stamps and tints run on
+ * motion values, with no React state per frame.
  */
 export function PassScreen({ list }: { list: List }) {
   const triage = list.triage as Triage;
@@ -42,34 +49,39 @@ export function PassScreen({ list }: { list: List }) {
   const item = itemId ? byId.get(itemId) : undefined;
   const total = triage.log.length + triage.queue.length;
   // Decisions are recorded at once; the card flies off on its own afterwards.
-  const [exiting, setExiting] = useState<Exiting[]>([]);
-  const nextKey = useRef(0);
+  const [exiting, setExiting] = useState<Record<string, boolean>>({});
+  const detail = useItemDetail();
   const dragX = useMotionValue(0);
   const keepTint = useTransform(dragX, [0, DISTANCE], [0, 0.22]);
   const outTint = useTransform(dragX, [-DISTANCE, 0], [0.22, 0]);
 
   const decide = useCallback(
-    (keep: boolean, from = 0) => {
+    (keep: boolean) => {
       if (!item) return;
-      setExiting((all) => [
-        ...all,
-        { key: nextKey.current++, item, keep, from },
-      ]);
+      setExiting((all) => ({ ...all, [item.id]: keep }));
       swipe(list.id, keep);
     },
     [item, list.id],
   );
 
+  const nextId = triage.queue[1];
+  // Stable order (the list's own), so React never moves a card's DOM node.
+  const roles = new Map<string, Role>();
+  for (const id of Object.keys(exiting)) roles.set(id, 'exit');
+  if (itemId) roles.set(itemId, 'current');
+  if (nextId) roles.set(nextId, 'next');
+  const cards = list.items.filter((i) => roles.has(i.id));
+
   useEffect(() => {
-    for (const id of triage.queue.slice(0, 3)) preload(byId.get(id));
+    for (const id of triage.queue.slice(0, 4)) preload(byId.get(id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [triage.queue[0], triage.queue[1], triage.queue[2]]);
+  }, [triage.queue[0], triage.queue[1], triage.queue[2], triage.queue[3]]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest('input, textarea')) return;
+      if (target?.closest('input, textarea') || detail.item) return;
       if (e.key === 'ArrowRight' || e.key === 'k') decide(true);
       else if (e.key === 'ArrowLeft' || e.key === 'n') decide(false);
       else if (e.key === 'Backspace' || e.key === 'z') undoSwipe(list.id);
@@ -78,7 +90,7 @@ export function PassScreen({ list }: { list: List }) {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [decide, list.id]);
+  }, [decide, list.id, detail.item]);
 
   const kept = triage.kept.length;
   const out = triage.log.length - kept;
@@ -119,23 +131,17 @@ export function PassScreen({ list }: { list: List }) {
           </p>
           <main className="relative flex min-h-0 flex-1 items-stretch justify-center p-3">
             <div className="relative w-full max-w-xl">
-              {triage.queue[1] && byId.get(triage.queue[1]) && (
-                <div className="absolute inset-0 scale-95 overflow-hidden rounded-xl border bg-card opacity-60 shadow-sm" />
-              )}
-              <SwipeCard
-                key={item.id}
-                item={item}
-                dragX={dragX}
-                onDecide={decide}
-              />
-              {exiting.map((e) => (
-                <ExitingCard
-                  key={e.key}
-                  item={e.item}
-                  keep={e.keep}
-                  from={e.from}
+              {cards.map((card) => (
+                <SwipeCard
+                  key={card.id}
+                  item={card}
+                  role={roles.get(card.id)!}
+                  keep={exiting[card.id]}
+                  dragX={dragX}
+                  onDecide={decide}
+                  onOpen={detail.open}
                   onGone={() =>
-                    setExiting((all) => all.filter((a) => a.key !== e.key))
+                    setExiting(({ [card.id]: _gone, ...rest }) => rest)
                   }
                 />
               ))}
@@ -155,6 +161,19 @@ export function PassScreen({ list }: { list: List }) {
           </Button>
         </main>
       )}
+
+      <ItemDetail
+        item={detail.item}
+        onClose={detail.close}
+        onKeep={() => {
+          detail.close();
+          decide(true);
+        }}
+        onOut={() => {
+          detail.close();
+          decide(false);
+        }}
+      />
 
       <footer className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <Button
@@ -194,41 +213,95 @@ export function PassScreen({ list }: { list: List }) {
 
 function SwipeCard({
   item,
+  role,
+  keep,
   dragX,
   onDecide,
+  onOpen,
+  onGone,
 }: {
   item: Item;
+  role: Role;
+  keep: boolean | undefined;
   dragX: MotionValue<number>;
-  onDecide: (keep: boolean, from: number) => void;
+  onDecide: (keep: boolean) => void;
+  onOpen: (item: Item) => void;
+  onGone: () => void;
 }) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-300, 300], [-12, 12]);
   const keepOpacity = useTransform(x, [20, DISTANCE], [0, 1]);
   const outOpacity = useTransform(x, [-DISTANCE, -20], [1, 0]);
+  const press = useRef<{ x: number; y: number; t: number } | null>(null);
+  const current = role === 'current';
 
   // Share the drag position with the page, for the background tint.
-  useMotionValueEvent(x, 'change', (v) => dragX.set(v));
-  useEffect(() => () => dragX.set(0), [dragX]);
+  useEffect(() => {
+    if (!current) return;
+    dragX.set(x.get());
+    const stop = x.on('change', (v) => dragX.set(v));
+    return () => {
+      stop();
+      dragX.set(0);
+    };
+  }, [current, x, dragX]);
+
+  // A card flies off when decided, and comes back (undo) to the middle.
+  useEffect(() => {
+    if (role === 'exit') {
+      const controls = animate(x, keep ? 700 : -700, {
+        duration: 0.22,
+        ease: 'easeIn',
+        onComplete: onGone,
+      });
+      return () => controls.stop();
+    }
+    if (x.get() !== 0)
+      animate(x, 0, { type: 'spring', stiffness: 500, damping: 40 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, keep]);
 
   function onDragEnd(_: PointerEvent, info: PanInfo) {
     const { x: dx } = info.offset;
     const { x: v } = info.velocity;
-    if (dx > DISTANCE || (dx > 40 && v > VELOCITY)) onDecide(true, x.get());
-    else if (dx < -DISTANCE || (dx < -40 && v < -VELOCITY))
-      onDecide(false, x.get());
+    if (dx > DISTANCE || (dx > 40 && v > VELOCITY)) onDecide(true);
+    else if (dx < -DISTANCE || (dx < -40 && v < -VELOCITY)) onDecide(false);
   }
 
   return (
     <motion.div
-      className="absolute inset-0 touch-none"
-      style={{ x, rotate }}
-      drag="x"
+      className="absolute inset-0 touch-none will-change-transform"
+      style={{
+        x,
+        rotate,
+        zIndex: role === 'exit' ? 20 : current ? 10 : 5,
+        pointerEvents: current ? 'auto' : 'none',
+      }}
+      drag={current ? 'x' : false}
       dragSnapToOrigin
       dragElastic={0.9}
       dragConstraints={{ left: 0, right: 0 }}
       onDragEnd={onDragEnd}
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
+      onPointerDown={(e) => {
+        press.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+      }}
+      onPointerUp={(e) => {
+        const p = press.current;
+        press.current = null;
+        if (
+          p &&
+          current &&
+          isTap(e.clientX - p.x, e.clientY - p.y, performance.now() - p.t)
+        )
+          onOpen(item);
+      }}
+      initial={false}
+      animate={
+        role === 'next'
+          ? { scale: 0.95, opacity: 0.6 }
+          : { scale: 1, opacity: 1 }
+      }
+      transition={{ duration: 0.18, ease: 'easeOut' }}
     >
       <CardFace item={item}>
         <motion.span
@@ -271,33 +344,5 @@ function CardFace({
       )}
       {children}
     </div>
-  );
-}
-
-/** The card that was just decided, flying off while the next one is live. */
-function ExitingCard({
-  item,
-  keep,
-  from,
-  onGone,
-}: Omit<Exiting, 'key'> & { onGone: () => void }) {
-  const x = useMotionValue(from);
-  const rotate = useTransform(x, [-300, 300], [-12, 12]);
-  useEffect(() => {
-    const controls = animate(x, keep ? 700 : -700, {
-      duration: 0.22,
-      ease: 'easeIn',
-      onComplete: onGone,
-    });
-    return () => controls.stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return (
-    <motion.div
-      className="pointer-events-none absolute inset-0 z-10"
-      style={{ x, rotate }}
-    >
-      <CardFace item={item} />
-    </motion.div>
   );
 }

@@ -2,6 +2,7 @@ import { Link, Navigate } from '@tanstack/react-router';
 import {
   ChevronLeft,
   Equal,
+  Info,
   ListOrdered,
   PanelRightClose,
   PanelRightOpen,
@@ -31,6 +32,7 @@ import {
   useList,
   type Item,
 } from '@/lib/lists';
+import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ChoiceScreen } from '@/components/choice-screen';
 import { PassScreen } from '@/components/pass-screen';
 import { preload } from '@/lib/preload';
@@ -80,6 +82,7 @@ function ComparePage({ listId }: { listId: string }) {
   const compact = useMediaQuery(COMPACT);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const detail = useItemDetail();
   const [landed, setLanded] = useState<Landed | null>(null);
   const placedBefore = useRef<string[] | null>(null);
 
@@ -159,7 +162,7 @@ function ComparePage({ listId }: { listId: string }) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (!list || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!list || e.metaKey || e.ctrlKey || e.altKey || detail.item) return;
       const target = e.target instanceof Element ? e.target : null;
       // Leave keys to the sidebar's drag handles, inputs and focused buttons.
       if (target?.closest('[aria-roledescription="sortable"], input, textarea'))
@@ -176,7 +179,7 @@ function ComparePage({ listId }: { listId: string }) {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [list, choose, sides]);
+  }, [list, choose, sides, detail.item]);
 
   if (!list) return <Navigate to="/" />;
   if (isDone(list.sort) || !q) {
@@ -254,7 +257,7 @@ function ComparePage({ listId }: { listId: string }) {
             {pair.map((id, side) => (
               <motion.div
                 key={`${q.current}:${q.opponent}:${list.sort.answered}:${side}`}
-                className="h-full min-h-0 min-w-0"
+                className="h-full min-h-0 min-w-0 will-change-transform"
                 initial={{ opacity: 0, y: 12 }}
                 animate={
                   dismissing === side
@@ -273,6 +276,7 @@ function ComparePage({ listId }: { listId: string }) {
                   keyHint={stacked ? null : side === 0 ? '←' : '→'}
                   onClick={() => choose(sides[side]!, side)}
                   onDismiss={() => dismissSide(id, side)}
+                  onInfo={() => detail.open(byId.get(id)!)}
                 />
               </motion.div>
             ))}
@@ -327,6 +331,8 @@ function ComparePage({ listId }: { listId: string }) {
         <SettingsSheet list={list} className="size-12" />
       </footer>
 
+      <ItemDetail item={detail.item} onClose={detail.close} />
+
       <AnimatePresence>
         {sheetOpen && showSidebar && compact && (
           <>
@@ -375,11 +381,13 @@ function Choice({
   keyHint,
   onClick,
   onDismiss,
+  onInfo,
 }: {
   item: Item;
   keyHint: string | null;
   onClick: () => void;
   onDismiss: () => void;
+  onInfo: () => void;
 }) {
   return (
     <div className="relative h-full w-full">
@@ -415,9 +423,22 @@ function Choice({
           onDismiss();
         }}
         onKeyDown={(e) => e.stopPropagation()}
-        className="absolute top-1 right-1 flex size-10 cursor-pointer items-center justify-center rounded-full bg-background/70 text-muted-foreground backdrop-blur-sm hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="absolute top-1 right-1 flex size-10 cursor-pointer items-center justify-center rounded-full bg-background/70 text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <X className="size-4" />
+      </button>
+      <button
+        type="button"
+        aria-label={`Details for ${item.label}`}
+        title="Details"
+        onClick={(e) => {
+          e.stopPropagation();
+          onInfo();
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="absolute right-1 bottom-1 flex size-10 cursor-pointer items-center justify-center rounded-full bg-background/70 text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <Info className="size-4" />
       </button>
     </div>
   );

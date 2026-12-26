@@ -106,6 +106,11 @@ not interested on each, then rank only the keepers.
   halves of the bottom bar: Keep is the filled primary button, Not interested
   is neutral grey. The faint red/green tint behind a dragged card and the
   stamps show which way a swipe goes. Undo is on the left, settings on the right.
+  The live card, the next card (waiting underneath, already painted) and a
+  card flying off are the same mounted component, so a decision never rebuilds
+  a card; drag, rotation, stamps and tints run on motion values only, and
+  cards sit on their own compositor layers (`will-change: transform`).
+  Linked images are downloaded and decoded a few cards ahead (`lib/preload.ts`).
 - **× while ranking.** Each card on the compare screen has a small × (a 40px
   target that does not pick the card). It acts at once, with no confirmation:
   on the item being placed it drops it and moves to the next; on the opponent
@@ -121,6 +126,26 @@ not interested on each, then rank only the keepers.
   every person. So throwing items out never changes the ranks of the items you
   kept, and nobody gets an unwanted item while someone else could get a wanted
   one instead.
+
+### Item detail view
+
+Tapping a picture opens a full-screen detail view of that item
+(`components/item-detail.tsx`, reusable): the whole image as large as fits,
+the label, and the item's key-value details. Items can carry arbitrary
+key-value details (the spreadsheet's other columns; Lego items have "Set
+number" and "Category"); the view lists them in order, plus "Copies" when
+there are more than one (`lib/details.ts`). Items with no image show the label
+and details only.
+
+- **Pass:** a tap (moved under 8px, released within 300ms: `isTap` in
+  `lib/gesture.ts`) on the card opens it; anything else is the start of a
+  swipe. Keep and Not interested buttons at the bottom (same style as the
+  pass) close the view and record the decision.
+- **Compare:** each card has a small info button (40px target, bottom right,
+  not picking the card) that opens it read-only, with no decision buttons.
+- **Closing:** the close button, a swipe down, Escape, or back. Opening pushes
+  a history entry (`useItemDetail`), so the phone's back gesture closes the
+  view instead of leaving the page.
 
 ### Images on ranking screens
 
