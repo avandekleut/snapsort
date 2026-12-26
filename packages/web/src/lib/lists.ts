@@ -75,6 +75,7 @@ export interface RankAgainRun {
     milestones: number[];
     notInterested: string[];
     history: HistoryEntry[];
+    lastAgain: { ids: string[] } | null;
   };
 }
 
@@ -303,6 +304,7 @@ export function startRankAgain(id: string, itemIds: string[]): boolean {
         milestones: l.milestones,
         notInterested: l.notInterested,
         history: l.history,
+        lastAgain: l.lastAgain,
       },
     },
   }));
@@ -318,7 +320,6 @@ export function cancelRankAgain(id: string) {
       ...list,
       ...run.before,
       again: null,
-      lastAgain: null,
     };
   });
 }
