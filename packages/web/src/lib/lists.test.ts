@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isDone } from './insertion';
+import { answer, isDone, question } from './insertion';
 
 /** A tiny in-memory localStorage, and a fresh copy of the module per test. */
 async function load(saved?: unknown) {
@@ -44,24 +44,45 @@ describe('lists', () => {
     // read through the exported store
     updateSettings('old', {});
     const list = get('old');
-    expect(list.settings).toEqual({ sidebar: true, notInterestedPass: false });
+    expect(list.settings).toEqual({ sidebar: true, offerNarrowDown: false });
     expect(list.notInterested).toEqual([]);
     expect(list.triage).toBeNull();
+    expect(list.choice).toBeNull();
     expect(needsWork(list)).toBe(false);
+  });
+
+  it('migrates the old notInterestedPass setting and counts a started pass as chosen', async () => {
+    const old = {
+      id: 'old',
+      name: 'Old',
+      items: [{ id: 'a', label: 'a' }],
+      settings: { sidebar: false, notInterestedPass: true },
+      notInterested: [],
+      triage: { queue: ['a'], kept: [], log: [] },
+      sort: { sorted: [], pending: [], lo: 0, hi: 0, answered: 0 },
+      history: [],
+      createdAt: '',
+      updatedAt: '',
+    };
+    const { get, updateSettings } = await load([old]);
+    updateSettings('old', {});
+    const list = get('old');
+    expect(list.settings).toEqual({ sidebar: false, offerNarrowDown: true });
+    expect(list.choice).toBe('narrow');
   });
 
   it('starts the pass only for lists over 20 items, unless told otherwise', async () => {
     const { createList } = await load();
     expect(createList('small', items(20)).triage).toBeNull();
     const big = createList('big', items(21));
-    expect(big.settings.notInterestedPass).toBe(true);
+    expect(big.settings.offerNarrowDown).toBe(true);
     expect(big.triage?.queue).toHaveLength(21);
     expect(big.sort.sorted).toEqual([]);
     expect(
-      createList('big off', items(21), { notInterestedPass: false }).triage,
+      createList('big off', items(21), { offerNarrowDown: false }).triage,
     ).toBeNull();
     expect(
-      createList('small on', items(3), { notInterestedPass: true }).triage,
+      createList('small on', items(3), { offerNarrowDown: true }).triage,
     ).not.toBeNull();
   });
 
@@ -129,7 +150,7 @@ describe('lists', () => {
     expect(isDone(get(list.id).sort)).toBe(false);
     addToList(list.id, items(2));
     expect(get(list.id).triage).toBeNull();
-    updateSettings(list.id, { notInterestedPass: true });
+    updateSettings(list.id, { offerNarrowDown: true });
     addToList(list.id, items(2));
     const after = get(list.id);
     expect(after.triage!.queue).toHaveLength(2);
@@ -147,5 +168,80 @@ describe('lists', () => {
     expect(after.notInterested).toEqual([]);
     expect(after.triage!.queue).not.toContain(b);
     expect(after.triage!.log).toEqual([]);
+  });
+
+  it('shows the choice once; ranking all skips the pass, narrowing starts it', async () => {
+    const { createList, chooseRanking, needsChoice, get } = await load();
+    const a = createList('a', items(30));
+    expect(needsChoice(get(a.id))).toBe(true);
+    chooseRanking(a.id, 'all');
+    expect(needsChoice(get(a.id))).toBe(false);
+    expect(get(a.id).triage).toBeNull();
+    expect(get(a.id).sort.sorted.length + get(a.id).sort.pending.length).toBe(
+      30,
+    );
+    const b = createList('b', items(30));
+    chooseRanking(b.id, 'narrow');
+    expect(needsChoice(get(b.id))).toBe(false);
+    expect(get(b.id).triage!.queue).toHaveLength(30);
+    expect(needsChoice(get(createList('small', items(5)).id))).toBe(false);
+  });
+
+  describe('not interested while ranking', () => {
+    async function ranking() {
+      const api = await load();
+      const list = api.createList('l', items(8));
+      // answer a few questions so there are ranked items and a search range
+      for (let i = 0; i < 6; i++) {
+        const q = question(api.get(list.id).sort)!;
+        api.setSort(list.id, answer(api.get(list.id).sort, 'current'));
+        void q;
+      }
+      return { ...api, id: list.id };
+    }
+
+    it('removes the item being placed and undo restores the exact state', async () => {
+      const { id, dismiss, undo, get } = await ranking();
+      const before = get(id);
+      const current = before.sort.pending[0]!;
+      dismiss(id, current);
+      const after = get(id);
+      expect(after.notInterested).toEqual([current]);
+      expect(after.sort.pending).not.toContain(current);
+      expect(after.sort.sorted).not.toContain(current);
+      expect(after.history).toHaveLength(before.history.length + 1);
+      undo(id);
+      expect(get(id)).toEqual({ ...before, updatedAt: expect.any(String) });
+    });
+
+    it('removes the opponent from the ranked list and undo restores it', async () => {
+      const { id, dismiss, undo, get } = await ranking();
+      const before = get(id);
+      const opponent = question(before.sort)!.opponent;
+      dismiss(id, opponent);
+      const after = get(id);
+      expect(after.notInterested).toEqual([opponent]);
+      expect(after.sort.sorted).not.toContain(opponent);
+      expect(after.sort.pending).toEqual(before.sort.pending);
+      undo(id);
+      expect(get(id)).toEqual({ ...before, updatedAt: expect.any(String) });
+    });
+
+    it('is moved back with restoreItem like any not-interested item', async () => {
+      const { id, dismiss, restoreItem, get } = await ranking();
+      const opponent = question(get(id).sort)!.opponent;
+      dismiss(id, opponent);
+      restoreItem(id, opponent);
+      const after = get(id);
+      expect(after.notInterested).toEqual([]);
+      expect([...after.sort.sorted, ...after.sort.pending]).toContain(opponent);
+    });
+
+    it('ignores unknown items', async () => {
+      const { id, dismiss, get } = await ranking();
+      const before = get(id);
+      dismiss(id, 'nope');
+      expect(get(id)).toEqual(before);
+    });
   });
 });

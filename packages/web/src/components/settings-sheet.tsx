@@ -178,12 +178,12 @@ function SettingsBody({
         onChange={(sidebar) => updateSettings(list.id, { sidebar })}
       />
       <Toggle
-        label="“Not interested” pass"
-        hint="Swipe through new items first and throw out the ones you don’t want."
-        checked={list.settings.notInterestedPass}
-        locked={locked.notInterestedPass}
-        onChange={(notInterestedPass) =>
-          updateSettings(list.id, { notInterestedPass })
+        label="Offer to narrow down before ranking"
+        hint="Swipe keep or skip on new items first, then rank only the keepers."
+        checked={list.settings.offerNarrowDown}
+        locked={locked.offerNarrowDown}
+        onChange={(offerNarrowDown) =>
+          updateSettings(list.id, { offerNarrowDown })
         }
       />
       <div className="flex gap-2 border-t pt-3">

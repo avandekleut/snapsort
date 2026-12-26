@@ -4,13 +4,13 @@ import legoDraft from './lego-draft-2023.json';
 export interface SampleList {
   name: string;
   items: NewItem[];
-  notInterestedPass: boolean;
+  offerNarrowDown: boolean;
 }
 
 export const LEGO_DRAFT = legoDraft as NewItem[];
 
 export const sampleLists: SampleList[] = [
-  { name: 'Lego draft (2023)', items: LEGO_DRAFT, notInterestedPass: true },
+  { name: 'Lego draft (2023)', items: LEGO_DRAFT, offerNarrowDown: true },
   {
     name: 'Weekend plans (sample)',
     items: [
@@ -23,7 +23,7 @@ export const sampleLists: SampleList[] = [
       'Baking',
       'Pottery class',
     ].map((label) => ({ label })),
-    notInterestedPass: false,
+    offerNarrowDown: false,
   },
 ];
 
@@ -36,5 +36,5 @@ export function loadSampleLists(existing: { id: string; name: string }[]) {
   for (const list of existing) if (names.has(list.name)) deleteList(list.id);
   // Newest first in the home list, so create in reverse to keep this order.
   for (const s of [...sampleLists].reverse())
-    createList(s.name, s.items, { notInterestedPass: s.notInterestedPass });
+    createList(s.name, s.items, { offerNarrowDown: s.offerNarrowDown });
 }

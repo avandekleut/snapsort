@@ -15,7 +15,7 @@ export function NewListPage() {
 
   function create() {
     const list = createList(name.trim() || 'Untitled list', items, {
-      notInterestedPass: passOn,
+      offerNarrowDown: passOn,
     });
     void navigate({ to: '/lists/$listId/rank', params: { listId: list.id } });
   }
@@ -59,11 +59,10 @@ export function NewListPage() {
             onChange={(e) => setPass(e.target.checked)}
           />
           <span>
-            Swipe through the items first and throw out the ones I’m not
-            interested in
+            Offer to narrow the list down before ranking
             <span className="block text-muted-foreground">
-              Recommended for lists over {PASS_THRESHOLD} items. They stay on
-              the list but aren’t ranked.
+              Recommended for lists over {PASS_THRESHOLD} items. Items you skip
+              stay on the list but aren’t ranked.
             </span>
           </span>
         </label>

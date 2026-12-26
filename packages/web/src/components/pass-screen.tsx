@@ -11,7 +11,7 @@ import {
 } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SettingsSheet } from '@/components/settings-sheet';
-import { hasImage, Thumb } from '@/components/thumb';
+import { FittedImage, hasImage } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { preload } from '@/lib/preload';
@@ -168,8 +168,9 @@ export function PassScreen({ list }: { list: List }) {
           <Undo2 />
         </Button>
         <Button
+          variant="secondary"
           size="lg"
-          className="flex-1 bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          className="min-w-0 flex-1 basis-0"
           disabled={!item}
           onClick={() => decide(false)}
           aria-label="Not interested"
@@ -178,7 +179,7 @@ export function PassScreen({ list }: { list: List }) {
         </Button>
         <Button
           size="lg"
-          className="flex-1 bg-keep text-keep-foreground hover:bg-keep/90"
+          className="min-w-0 flex-1 basis-0"
           disabled={!item}
           onClick={() => decide(true)}
           aria-label="Keep"
@@ -258,11 +259,7 @@ function CardFace({
     <div className="relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-card shadow-md">
       {hasImage(item) ? (
         <>
-          <Thumb
-            item={item}
-            size="full"
-            className="size-auto min-h-0 flex-1 rounded-none"
-          />
+          <FittedImage item={item} className="min-h-0 flex-1" />
           <div className="shrink-0 truncate p-3 text-lg font-medium">
             {item.label}
           </div>

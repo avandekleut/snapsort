@@ -34,7 +34,7 @@ this is the backlog. Remove an item in the same commit that does it.
 12. Privacy page (see `DESIGN.md` "Privacy").
 
 ## Ranking screen
-13. "Restart the pass" action; turning the pass setting off mid-pass should end it.
+13. "Restart the pass" action; turning the narrow-down setting off mid-pass should end it.
 14. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
 
 ## Images

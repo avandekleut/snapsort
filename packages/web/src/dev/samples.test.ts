@@ -20,7 +20,7 @@ describe('sample lists', () => {
   it('has a short plain list and sample names are unique', () => {
     const short = sampleLists[1]!;
     expect(short.items.length).toBeLessThanOrEqual(10);
-    expect(short.notInterestedPass).toBe(false);
+    expect(short.offerNarrowDown).toBe(false);
     expect(new Set(sampleLists.map((s) => s.name)).size).toBe(2);
   });
 

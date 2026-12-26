@@ -78,20 +78,42 @@ abstract than the bar.
 A list's settings live in their own sheet, opened by a gear button on both the
 compare screen (so the sidebar can be turned off mid-ranking) and the results
 page: a bottom sheet on phones, a popover on desktop. It holds the sidebar and
-"not interested" pass settings, and re-sort and delete. Rounds reuse it for
+"offer to narrow down" setting, and re-sort and delete. Rounds reuse it for
 the organiser's settings, showing a lock on settings the organiser has fixed.
 
-### "Not interested" pass
+### Choosing how to start, and the "not interested" pass
 
-For big lists, each person first swipes through the items and throws out the
-ones they don't want, then ranks only the rest. It shows one item at a time:
-swipe right to keep, left for not interested, with buttons for both.
+For big lists, a person can narrow the items down before ranking: swipe keep or
+not interested on each, then rank only the keepers.
 
-- The organiser of a round turns it on or off. It is on by default for lists
-  over about 20 items. Until rounds exist it is a per-list setting, stored in
-  `lists.ts` (`settings.notInterestedPass`; the pass in progress is `triage`,
-  thrown-out items are `notInterested`). Items added later go through the pass
-  first when it is on.
+- **Offered, not automatic.** The first time someone ranks a list that has
+  items neither triaged nor ranked, a short screen asks "How do you want to
+  start?" with two choices (labels live in `lib/labels.ts`, so they are easy to
+  rename): "Narrow it down first" (subtitle: swipe keep or skip on each of the
+  N, then rank only the keepers) and "Rank all N" (subtitle: "About C
+  comparisons", the worst-case bound from `estimateQuestions` in
+  `insertion.ts`). The primary (filled) choice is "Narrow it down first" above
+  `PASS_THRESHOLD` (20) items, "Rank all" otherwise. The choice is remembered
+  (`list.choice`), so the screen shows once per list. Rounds will not get
+  organiser overrides for this yet.
+- **Setting:** "Offer to narrow down before ranking" (`settings.offerNarrowDown`,
+  on by default for lists over 20 items). Items added later follow it: with it
+  on they go through the swipe pass, as before. Saved lists with the old
+  `settings.notInterestedPass` are migrated on load (the value is copied, and a
+  pass already under way counts as chosen).
+- **The pass** (`triage`) shows one item at a time: swipe right to keep, left
+  for not interested, or use the buttons. Keep and Not interested are equal
+  halves of the bottom bar: Keep is the filled primary button, Not interested
+  is neutral grey. The faint red/green tint behind a dragged card and the
+  stamps show which way a swipe goes. Undo is on the left, settings on the right.
+- **× while ranking.** Each card on the compare screen has a small × (a 40px
+  target that does not pick the card). It acts at once, with no confirmation:
+  on the item being placed it drops it and moves to the next; on the opponent
+  it removes the ranked item and shifts the current search range
+  (`removeItem`). Either way the item goes to `notInterested`, and the step is
+  one Undo that restores the exact earlier state (history entries carry a
+  `removed` id). The card shrinks and fades, and the Undo button pulses; no
+  toast.
 - Thrown-out items stay on the list, are left out of ranking, and appear in a
   collapsed "Not interested (N)" section on the results page, where "Move
   back" adds one to the ranking like any added item.
@@ -99,6 +121,13 @@ swipe right to keep, left for not interested, with buttons for both.
   every person. So throwing items out never changes the ranks of the items you
   kept, and nobody gets an unwanted item while someone else could get a wanted
   one instead.
+
+### Images on ranking screens
+
+Pass and compare cards show the whole image (never cropped to fill), fitted
+inside the card on a blurred, dimmed copy of itself. Pictures wider than 2.2:1
+or taller than 1:2.2 are cropped to those limits so they do not become thin
+strips (`FittedImage` in `thumb.tsx`).
 
 ## Accounts
 

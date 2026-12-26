@@ -27,13 +27,13 @@ export interface Item {
 export interface ListSettings {
   /** Show the progress sidebar while ranking. */
   sidebar: boolean;
-  /** Swipe through new items first, throwing out the ones you don't want. */
-  notInterestedPass: boolean;
+  /** Offer to narrow new items down (keep or skip) before ranking them. */
+  offerNarrowDown: boolean;
 }
 
 export const defaultSettings: ListSettings = {
   sidebar: true,
-  notInterestedPass: false,
+  offerNarrowDown: false,
 };
 
 /** Lists with more items than this get the "not interested" pass by default. */
@@ -51,6 +51,12 @@ export interface Triage {
   log: { id: string; keep: boolean }[];
 }
 
+/** What someone chose on the screen before ranking: swipe first, or rank all. */
+export type RankChoice = 'narrow' | 'all';
+
+/** A sort state saved for undo; `removed` is an item the step moved to not interested. */
+export type HistoryEntry = SortState & { removed?: string };
+
 export interface List {
   id: string;
   name: string;
@@ -60,9 +66,11 @@ export interface List {
   notInterested: string[];
   /** Set while a pass is running, else null. */
   triage: Triage | null;
+  /** The choice made on the screen before ranking; null until it is made. */
+  choice: RankChoice | null;
   sort: SortState;
   /** Earlier sort states, newest last, for undo. */
-  history: SortState[];
+  history: HistoryEntry[];
   createdAt: string;
   updatedAt: string;
 }
@@ -76,13 +84,25 @@ export type NewItem = Omit<Item, 'id'>;
 const KEY = 'snapsort.lists.v1';
 
 /** Fill in fields that lists saved by older versions don't have. */
-function migrate(list: List): List {
-  return {
-    ...list,
-    settings: { ...defaultSettings, ...list.settings },
-    notInterested: list.notInterested ?? [],
-    triage: list.triage ?? null,
+function migrate(saved: List): List {
+  // `notInterestedPass` was renamed `offerNarrowDown`.
+  const { notInterestedPass, ...settings } = (saved.settings ??
+    {}) as Partial<ListSettings> & { notInterestedPass?: boolean };
+  const list = {
+    ...saved,
+    settings: {
+      ...defaultSettings,
+      ...settings,
+      offerNarrowDown:
+        settings.offerNarrowDown ??
+        notInterestedPass ??
+        defaultSettings.offerNarrowDown,
+    },
+    notInterested: saved.notInterested ?? [],
+    triage: saved.triage ?? null,
   };
+  // A pass already under way was chosen by being started.
+  return { ...list, choice: saved.choice ?? (list.triage ? 'narrow' : null) };
 }
 const HISTORY_LIMIT = 50;
 
@@ -150,15 +170,16 @@ export function createList(
 ): List {
   const items = toItems(newItems);
   const ids = items.map((item) => item.id);
-  const pass = settings.notInterestedPass ?? items.length > PASS_THRESHOLD;
+  const pass = settings.offerNarrowDown ?? items.length > PASS_THRESHOLD;
   const now = new Date().toISOString();
   const list: List = {
     id: newId(),
     name,
     items,
-    settings: { ...defaultSettings, ...settings, notInterestedPass: pass },
+    settings: { ...defaultSettings, ...settings, offerNarrowDown: pass },
     notInterested: [],
     triage: pass ? { queue: ids, kept: [], log: [] } : null,
+    choice: null,
     sort: start(pass ? [] : ids),
     history: [],
     createdAt: now,
@@ -195,9 +216,37 @@ export function updateSettings(id: string, change: Partial<ListSettings>) {
 export function undo(id: string) {
   update(id, (list) => {
     const previous = list.history.at(-1);
-    return previous
-      ? { ...list, sort: previous, history: list.history.slice(0, -1) }
-      : list;
+    if (!previous) return list;
+    const { removed, ...sort } = previous;
+    return {
+      ...list,
+      sort,
+      notInterested: removed
+        ? list.notInterested.filter((i) => i !== removed)
+        : list.notInterested,
+      history: list.history.slice(0, -1),
+    };
+  });
+}
+
+/**
+ * Mark an item as not interested while ranking: the one being placed or one
+ * already ranked. One undo step puts everything back exactly.
+ */
+export function dismiss(id: string, itemId: string) {
+  update(id, (list) => {
+    const { sort } = list;
+    if (!sort.pending.includes(itemId) && !sort.sorted.includes(itemId))
+      return list;
+    if (list.notInterested.includes(itemId)) return list;
+    return {
+      ...list,
+      sort: removeItem(sort, itemId),
+      notInterested: [...list.notInterested, itemId],
+      history: [...list.history, { ...sort, removed: itemId }].slice(
+        -HISTORY_LIMIT,
+      ),
+    };
   });
 }
 
@@ -222,6 +271,32 @@ function rankable(list: List): string[] {
 /** Whether the list still needs the person: a pass or ranking is unfinished. */
 export function needsWork(list: List): boolean {
   return list.triage !== null || !isDone(list.sort);
+}
+
+/** The screen before ranking: narrow down first, or rank everything. */
+export function chooseRanking(id: string, choice: RankChoice) {
+  update(id, (list) => {
+    const t = list.triage;
+    if (!t) return { ...list, choice };
+    if (choice === 'narrow') return { ...list, choice };
+    return {
+      ...list,
+      choice,
+      triage: null,
+      sort: addItems(list.sort, [...t.kept, ...t.queue]),
+      history: [],
+    };
+  });
+}
+
+/** Whether to show the screen before ranking. */
+export function needsChoice(list: List): boolean {
+  return (
+    list.choice === null &&
+    list.triage !== null &&
+    list.triage.queue.length > 0 &&
+    list.triage.log.length === 0
+  );
 }
 
 /** Swipe the first item in the pass: keep it or throw it out. */
@@ -298,14 +373,14 @@ export function addToList(id: string, newItems: NewItem[]) {
       ...list,
       items: [...list.items, ...items],
       // With the pass on, new items are swiped through before being ranked.
-      triage: list.settings.notInterestedPass
+      triage: list.settings.offerNarrowDown
         ? {
             queue: [...(t?.queue ?? []), ...ids],
             kept: t?.kept ?? [],
             log: t?.log ?? [],
           }
         : t,
-      sort: list.settings.notInterestedPass
+      sort: list.settings.offerNarrowDown
         ? list.sort
         : addItems(list.sort, ids),
       history: [],
