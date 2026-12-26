@@ -6,6 +6,7 @@ import {
   ListOrdered,
   PanelRightClose,
   PanelRightOpen,
+  ThumbsDown,
   Undo2,
   X,
 } from 'lucide-react';
@@ -601,7 +602,7 @@ function Choice({
         onKeyDown={(e) => e.stopPropagation()}
         className="absolute top-1 right-1 flex size-10 cursor-pointer items-center justify-center rounded-full bg-background/70 text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
-        <X className="size-4" />
+        <ThumbsDown className="size-4" />
       </button>
       <button
         type="button"

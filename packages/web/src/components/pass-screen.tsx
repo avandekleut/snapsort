@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { Check, ChevronLeft, Undo2, X } from 'lucide-react';
+import { Check, ChevronLeft, ThumbsDown, Undo2 } from 'lucide-react';
 import {
   animate,
   motion,
@@ -196,7 +196,7 @@ export function PassScreen({ list }: { list: List }) {
           onClick={() => decide(false)}
           aria-label="Not interested"
         >
-          <X /> Not interested
+          <ThumbsDown /> Not interested
         </Button>
         <Button
           size="lg"

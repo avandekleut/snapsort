@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react';
+import { Check, ThumbsDown, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   useCallback,
@@ -253,7 +253,7 @@ function DetailBody({
             className="min-w-0 flex-1 basis-0"
             onClick={onOut}
           >
-            <X /> Not interested
+            <ThumbsDown /> Not interested
           </Button>
           <Button size="lg" className="min-w-0 flex-1 basis-0" onClick={onKeep}>
             <Check /> Keep
