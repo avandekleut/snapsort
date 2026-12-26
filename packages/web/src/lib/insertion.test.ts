@@ -8,6 +8,7 @@ import {
   moveMidSort,
   progress,
   question,
+  rankAgain,
   remaining,
   removeItem,
   shuffle,
@@ -386,5 +387,59 @@ describe('removing items mid-sort (not interested)', () => {
     let bound = 0;
     for (let k = 1; k <= 60; k++) bound += Math.ceil(Math.log2(k));
     expect(estimateQuestions(60)).toBe(bound);
+  });
+
+  describe('rankAgain', () => {
+    function ranked(n: number, seed: number) {
+      const random = seeded(seed);
+      const truth = shuffle(ids(n), random);
+      const rank = new Map(truth.map((id, i) => [id, i]));
+      const state = run(start(ids(n), random), rank).state;
+      return { truth, rank, state, random };
+    }
+
+    it('puts one item back in its true place in at most ceil(log2 n) questions', () => {
+      for (let seed = 1; seed <= 200; seed++) {
+        const random = seeded(seed);
+        const n = 2 + Math.floor(random() * 60);
+        const { truth, rank, state } = ranked(n, seed);
+        const pick = truth[Math.floor(random() * n)]!;
+        const again = rankAgain(state, [pick], random);
+        expect(again.sorted).not.toContain(pick);
+        expect(again.pending).toEqual([pick]);
+        // from scratch: the whole remaining list is the range
+        expect(again.lo).toBe(0);
+        expect(again.hi).toBe(n - 1);
+        const result = run(again, rank);
+        expect(result.state.sorted).toEqual(truth);
+        expect(result.questions).toBeLessThanOrEqual(Math.ceil(Math.log2(n)));
+      }
+    });
+
+    it('places several items one after another into the true order', () => {
+      for (let seed = 1; seed <= 200; seed++) {
+        const random = seeded(seed);
+        const n = 3 + Math.floor(random() * 50);
+        const { truth, rank, state } = ranked(n, seed);
+        const picks = shuffle(truth, random).slice(
+          0,
+          1 + Math.floor(random() * Math.min(n, 8)),
+        );
+        const again = rankAgain(state, picks, random);
+        expect([...again.pending].sort()).toEqual([...picks].sort());
+        const result = run(again, rank);
+        expect(result.state.sorted).toEqual(truth);
+      }
+    });
+
+    it('can send everything back, and ignores unranked ids and unfinished sorts', () => {
+      const { truth, rank, state } = ranked(6, 3);
+      const all = rankAgain(state, truth);
+      expect(all.sorted.length + all.pending.length).toBe(6);
+      expect(run(all, rank).state.sorted).toEqual(truth);
+      expect(rankAgain(state, ['nope'])).toBe(state);
+      const midway = start(ids(5));
+      expect(rankAgain(midway, ['0'])).toBe(midway);
+    });
   });
 });

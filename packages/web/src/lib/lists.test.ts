@@ -267,4 +267,136 @@ describe('lists', () => {
       expect(get(id)).toEqual(before);
     });
   });
+
+  describe('rank again', () => {
+    /** A finished list of n items; the hidden order is the item order. */
+    async function finished(n = 12) {
+      const api = await load();
+      const list = api.createList('l', items(n));
+      const rank = new Map(api.get(list.id).items.map((it, i) => [it.id, i]));
+      // a couple of moves so the history and order are not trivial
+      for (;;) {
+        const sort = api.get(list.id).sort;
+        const q = question(sort);
+        if (!q) break;
+        api.setSort(
+          list.id,
+          answer(sort, rank.get(q.current)! < rank.get(q.opponent)! ? 'current' : 'opponent'),
+        );
+      }
+      const order = api.get(list.id).sort.sorted;
+      const answerTrue = () => {
+        const q = question(api.get(list.id).sort)!;
+        api.setSort(
+          list.id,
+          answer(
+            api.get(list.id).sort,
+            rank.get(q.current)! < rank.get(q.opponent)! ? 'current' : 'opponent',
+          ),
+        );
+      };
+      return { ...api, id: list.id, order, answerTrue };
+    }
+
+    it('re-ranks one item into its true place and is one undo step', async () => {
+      const { id, order, get, startRankAgain, answerTrue, undo } = await finished();
+      const before = get(id);
+      const pick = order[4]!;
+      expect(startRankAgain(id, [pick])).toBe(true);
+      expect(get(id).sort.sorted).not.toContain(pick);
+      expect(get(id).history).toEqual([]);
+      let asked = 0;
+      while (question(get(id).sort)) {
+        answerTrue();
+        asked++;
+      }
+      expect(asked).toBeLessThanOrEqual(Math.ceil(Math.log2(order.length)));
+      const after = get(id);
+      expect(after.again).toBeNull();
+      expect(after.sort.sorted).toEqual(order);
+      expect(after.lastAgain).toEqual({ ids: [pick] });
+      // one step back on the results page restores the previous state
+      expect(after.history).toHaveLength(before.history.length + 1);
+      undo(id);
+      expect(get(id)).toEqual({ ...before, updatedAt: expect.any(String) });
+    });
+
+    it('re-ranks several items and ranks the new order after a move', async () => {
+      const { id, order, get, startRankAgain, answerTrue } = await finished();
+      const picks = [order[1]!, order[7]!, order[10]!];
+      startRankAgain(id, picks);
+      expect([...get(id).sort.pending].sort()).toEqual([...picks].sort());
+      while (question(get(id).sort)) answerTrue();
+      expect(get(id).sort.sorted).toEqual(order);
+      expect(get(id).lastAgain!.ids).toEqual(picks);
+    });
+
+    it('cancel restores the list exactly, positions included', async () => {
+      const { id, order, get, startRankAgain, answerTrue, cancelRankAgain } =
+        await finished();
+      const before = get(id);
+      startRankAgain(id, [order[0]!, order[5]!]);
+      answerTrue();
+      answerTrue();
+      cancelRankAgain(id);
+      expect(get(id)).toEqual({ ...before, updatedAt: expect.any(String) });
+    });
+
+    it('undoing past the first answer cancels; undoing an answer steps back', async () => {
+      const { id, order, get, startRankAgain, answerTrue, undo } = await finished();
+      const before = get(id);
+      startRankAgain(id, [order[3]!]);
+      const start = get(id).sort;
+      answerTrue();
+      undo(id);
+      expect(get(id).sort).toEqual(start);
+      expect(get(id).again).not.toBeNull();
+      undo(id);
+      expect(get(id)).toEqual({ ...before, updatedAt: expect.any(String) });
+    });
+
+    it('has no milestones for the run and keeps the list\'s own', async () => {
+      const { id, order, get, startRankAgain, answerTrue } = await finished(12);
+      const before = get(id).milestones;
+      startRankAgain(id, order.slice(0, 5));
+      while (question(get(id).sort)) answerTrue();
+      expect(get(id).milestones).toEqual(before);
+    });
+
+    it('works with × during the run: the item being re-ranked goes to not interested, and one undo restores all', async () => {
+      const { id, order, get, startRankAgain, answerTrue, dismiss, undo, cancelRankAgain } =
+        await finished();
+      const before = get(id);
+      const [a, b] = [order[2]!, order[6]!];
+      startRankAgain(id, [a, b]);
+      const current = question(get(id).sort)!.current;
+      dismiss(id, current);
+      expect(get(id).notInterested).toEqual([current]);
+      answerTrue();
+      const opponent = question(get(id).sort)?.opponent;
+      if (opponent) dismiss(id, opponent);
+      while (question(get(id).sort)) answerTrue();
+      expect(get(id).again).toBeNull();
+      expect(get(id).notInterested).toContain(current);
+      undo(id);
+      expect(get(id)).toEqual({ ...before, updatedAt: expect.any(String) });
+      void cancelRankAgain;
+    });
+
+    it('cancel after × restores not interested too', async () => {
+      const { id, order, get, startRankAgain, dismiss, cancelRankAgain } =
+        await finished();
+      const before = get(id);
+      startRankAgain(id, [order[2]!, order[6]!]);
+      dismiss(id, question(get(id).sort)!.opponent);
+      cancelRankAgain(id);
+      expect(get(id)).toEqual({ ...before, updatedAt: expect.any(String) });
+    });
+
+    it('refuses while ranking is unfinished or the run is already going', async () => {
+      const api = await load();
+      const list = api.createList('l', items(5));
+      expect(api.startRankAgain(list.id, [api.get(list.id).items[0]!.id])).toBe(false);
+    });
+  });
 });

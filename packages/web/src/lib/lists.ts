@@ -8,6 +8,7 @@ import {
   isDone,
   moveMidSort,
   progress,
+  rankAgain,
   removeItem,
   start,
   type SortState,
@@ -58,7 +59,24 @@ export interface Triage {
 export type RankChoice = 'narrow' | 'all';
 
 /** A sort state saved for undo; `removed` is an item the step moved to not interested. */
-export type HistoryEntry = SortState & { removed?: string };
+export type HistoryEntry = SortState & { removed?: string | string[] };
+
+/**
+ * "Rank again" in progress: these ranked items were sent back through the
+ * search. `before` is everything the run can change, so cancelling (or undoing
+ * past its first answer) restores the list exactly. While it runs, `history`
+ * holds only the run's own steps.
+ */
+export interface RankAgainRun {
+  /** The items being ranked again, in the order they were picked. */
+  ids: string[];
+  before: {
+    sort: SortState;
+    milestones: number[];
+    notInterested: string[];
+    history: HistoryEntry[];
+  };
+}
 
 export interface List {
   id: string;
@@ -76,6 +94,10 @@ export interface List {
   milestones: number[];
   /** Earlier sort states, newest last, for undo. */
   history: HistoryEntry[];
+  /** Set while a "rank again" run is under way, else null. */
+  again: RankAgainRun | null;
+  /** Items a finished run placed; one undo reverses it. Null otherwise. */
+  lastAgain: { ids: string[] } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -106,6 +128,8 @@ function migrate(saved: List): List {
     notInterested: saved.notInterested ?? [],
     triage: saved.triage ?? null,
     milestones: saved.milestones ?? [],
+    again: saved.again ?? null,
+    lastAgain: saved.lastAgain ?? null,
   };
   // A pass already under way was chosen by being started.
   return { ...list, choice: saved.choice ?? (list.triage ? 'narrow' : null) };
@@ -194,6 +218,8 @@ export function createList(
     sort: start(pass ? [] : ids),
     milestones: [],
     history: [],
+    again: null,
+    lastAgain: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -203,6 +229,7 @@ export function createList(
 
 /** Milestones fired by moving from one sort state to another. */
 function withMilestones(list: List, sort: SortState): number[] {
+  if (list.again) return list.milestones; // no milestones for these runs
   const comparisons = estimateQuestions(
     sort.sorted.length + sort.pending.length,
   );
@@ -217,12 +244,83 @@ function withMilestones(list: List, sort: SortState): number[] {
 
 /** Replace the sort state, keeping the old one for undo. */
 export function setSort(id: string, sort: SortState) {
-  update(id, (list) => ({
+  update(id, (list) =>
+    finishRun({
+      ...list,
+      sort,
+      milestones: withMilestones(list, sort),
+      history: pushHistory(list, list.sort),
+      lastAgain: null,
+    }),
+  );
+}
+
+/** A run keeps every step (cancel relies on the history being only its own). */
+function pushHistory(list: List, entry: HistoryEntry): HistoryEntry[] {
+  const history = [...list.history, entry];
+  return list.again ? history : history.slice(-HISTORY_LIMIT);
+}
+
+/** When a rank-again run has placed everything, fold it into one undo step. */
+function finishRun(list: List): List {
+  const run = list.again;
+  if (!run || !isDone(list.sort)) return list;
+  const removed = list.notInterested.filter(
+    (i) => !run.before.notInterested.includes(i),
+  );
+  const entry: HistoryEntry = {
+    ...run.before.sort,
+    ...(removed.length ? { removed } : {}),
+  };
+  const ids = run.ids.filter((i) => list.sort.sorted.includes(i));
+  return {
     ...list,
-    sort,
-    milestones: withMilestones(list, sort),
-    history: [...list.history, list.sort].slice(-HISTORY_LIMIT),
+    again: null,
+    milestones: run.before.milestones,
+    history: [...run.before.history, entry].slice(-HISTORY_LIMIT),
+    lastAgain: ids.length ? { ids } : null,
+  };
+}
+
+/**
+ * Send ranked items back through the search from scratch, one after another
+ * in random order. Needs a finished ranking. Returns whether a run started.
+ */
+export function startRankAgain(id: string, itemIds: string[]): boolean {
+  const list = read().find((l) => l.id === id);
+  if (!list || list.again || !isDone(list.sort)) return false;
+  const ids = itemIds.filter((i) => list.sort.sorted.includes(i));
+  if (ids.length === 0) return false;
+  update(id, (l) => ({
+    ...l,
+    sort: rankAgain(l.sort, ids),
+    history: [],
+    lastAgain: null,
+    again: {
+      ids,
+      before: {
+        sort: l.sort,
+        milestones: l.milestones,
+        notInterested: l.notInterested,
+        history: l.history,
+      },
+    },
   }));
+  return true;
+}
+
+/** Abandon a run: the list goes back to exactly how it was before it. */
+export function cancelRankAgain(id: string) {
+  update(id, (list) => {
+    const run = list.again;
+    if (!run) return list;
+    return {
+      ...list,
+      ...run.before,
+      again: null,
+      lastAgain: null,
+    };
+  });
 }
 
 /** Drag a ranked item to a new place, during ranking. One undo step. */
@@ -241,17 +339,21 @@ export function updateSettings(id: string, change: Partial<ListSettings>) {
 }
 
 export function undo(id: string) {
+  // Undoing past a run's first answer cancels the run.
+  const current = getList(id);
+  if (current?.again && current.history.length === 0)
+    return cancelRankAgain(id);
   update(id, (list) => {
     const previous = list.history.at(-1);
     if (!previous) return list;
     const { removed, ...sort } = previous;
+    const gone = new Set(removed === undefined ? [] : [removed].flat());
     return {
       ...list,
       sort,
-      notInterested: removed
-        ? list.notInterested.filter((i) => i !== removed)
-        : list.notInterested,
+      notInterested: list.notInterested.filter((i) => !gone.has(i)),
       history: list.history.slice(0, -1),
+      lastAgain: null,
     };
   });
 }
@@ -266,15 +368,14 @@ export function dismiss(id: string, itemId: string) {
     if (!sort.pending.includes(itemId) && !sort.sorted.includes(itemId))
       return list;
     if (list.notInterested.includes(itemId)) return list;
-    return {
+    return finishRun({
       ...list,
       sort: removeItem(sort, itemId),
       milestones: withMilestones(list, removeItem(sort, itemId)),
       notInterested: [...list.notInterested, itemId],
-      history: [...list.history, { ...sort, removed: itemId }].slice(
-        -HISTORY_LIMIT,
-      ),
-    };
+      history: pushHistory(list, { ...sort, removed: itemId }),
+      lastAgain: null,
+    });
   });
 }
 
@@ -284,6 +385,8 @@ export function resort(id: string) {
     sort: start(rankable(list)),
     milestones: [],
     history: [],
+    again: null,
+    lastAgain: null,
   }));
 }
 
@@ -314,6 +417,8 @@ export function chooseRanking(id: string, choice: RankChoice) {
       triage: null,
       sort: addItems(list.sort, [...t.kept, ...t.queue]),
       history: [],
+      again: null,
+      lastAgain: null,
     };
   });
 }
@@ -374,6 +479,8 @@ export function finishTriage(id: string) {
       triage: null,
       sort: addItems(list.sort, [...t.kept, ...t.queue]),
       history: [],
+      again: null,
+      lastAgain: null,
     };
   });
 }
@@ -389,6 +496,8 @@ export function restoreItem(id: string, itemId: string) {
       triage: t ? { ...t, kept: [...t.kept, itemId] } : null,
       sort: t ? list.sort : addItems(list.sort, [itemId]),
       history: [],
+      again: null,
+      lastAgain: null,
     };
   });
 }
@@ -413,6 +522,8 @@ export function addToList(id: string, newItems: NewItem[]) {
         ? list.sort
         : addItems(list.sort, ids),
       history: [],
+      again: null,
+      lastAgain: null,
     };
   });
 }
@@ -451,6 +562,8 @@ export function removeFromList(id: string, itemId: string) {
     },
     sort: removeItem(list.sort, itemId),
     history: [],
+    again: null,
+    lastAgain: null,
   }));
 }
 
