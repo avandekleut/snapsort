@@ -9,7 +9,12 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import {
+  AnimatePresence,
+  motion,
+  useIsPresent,
+  type Variants,
+} from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CopiesPill } from '@/components/copies-pill';
 import { RankedList, type Landed } from '@/components/ranked-list';
@@ -38,16 +43,10 @@ import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ChoiceScreen } from '@/components/choice-screen';
 import { PassScreen } from '@/components/pass-screen';
 import { preload } from '@/lib/preload';
+import { sideOf, transitionKind, type TransitionKind } from '@/lib/transition';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
 import { rankRoute } from '@/router';
-
-/** Which side the item being placed goes on, mixed up so neither side is favoured. */
-function currentFirst(current: string, opponent: string) {
-  let hash = 0;
-  for (const c of current + opponent) hash = (hash * 31 + c.charCodeAt(0)) | 0;
-  return (hash & 1) === 0;
-}
 
 /** Held upright on a phone: the two items stack, top and bottom. */
 const STACKED = '(orientation: portrait) and (max-width: 767px)';
@@ -76,9 +75,8 @@ export function RankPage() {
 
 function ComparePage({ listId }: { listId: string }) {
   const list = useList(listId);
-  // The side whose item is being marked not interested, while its card fades.
-  const [dismissing, setDismissing] = useState<number | null>(null);
-  const dismissingRef = useRef(false);
+  // Set when an × is what changes the question, so the cards move to match.
+  const [dismissKind, setDismissKind] = useState<TransitionKind | null>(null);
   const [pulse, setPulse] = useState(0);
   const stacked = useMediaQuery(STACKED);
   const compact = useMediaQuery(COMPACT);
@@ -90,7 +88,28 @@ function ComparePage({ listId }: { listId: string }) {
 
   const sort = list?.sort;
   const q = sort ? question(sort) : null;
-  const flip = q ? !currentFirst(q.current, q.opponent) : false;
+  // How the cards move to this question, worked out once per change.
+  const [shown, setShown] = useState<{
+    current: string;
+    opponent: string;
+    answered: number;
+    kind: TransitionKind;
+  } | null>(null);
+  if (
+    q &&
+    sort &&
+    (shown?.current !== q.current ||
+      shown.opponent !== q.opponent ||
+      shown.answered !== sort.answered)
+  ) {
+    const next = { current: q.current, answered: sort.answered };
+    setShown({
+      ...q,
+      answered: sort.answered,
+      kind: dismissKind ?? transitionKind(shown, next),
+    });
+    if (dismissKind) setDismissKind(null);
+  }
 
   // No pull-to-refresh or rubber-banding on this screen.
   useEffect(() => {
@@ -139,30 +158,28 @@ function ComparePage({ listId }: { listId: string }) {
   const choose = useCallback(
     (side: 0 | 1 | null) => {
       const latest = getList(listId);
-      if (!latest || dismissingRef.current) return;
+      if (!latest) return;
       const next = question(latest.sort);
       if (!next) return;
-      const first = currentFirst(next.current, next.opponent);
       const choice: Answer =
-        side === null ? 'tie' : (side === 0) === first ? 'current' : 'opponent';
+        side === null
+          ? 'tie'
+          : side === sideOf(next.current)
+            ? 'current'
+            : 'opponent';
       setSort(latest.id, answer(latest.sort, choice));
     },
     [listId],
   );
 
-  const dismissSide = useCallback(
-    (itemId: string, side: number) => {
-      if (!list || dismissingRef.current) return;
-      dismissingRef.current = true;
-      setDismissing(side);
-      setTimeout(() => {
-        dismiss(list.id, itemId);
-        dismissingRef.current = false;
-        setDismissing(null);
-        setPulse((p) => p + 1);
-      }, 120);
+  // Acts at once; the card's exit animation does the rest.
+  const dismissItem = useCallback(
+    (itemId: string, isCurrent: boolean) => {
+      setDismissKind(isCurrent ? 'drop' : 'slide');
+      dismiss(listId, itemId);
+      setPulse((p) => p + 1);
     },
-    [list],
+    [listId],
   );
 
   useEffect(() => {
@@ -192,7 +209,8 @@ function ComparePage({ listId }: { listId: string }) {
   }
 
   const byId = new Map(list.items.map((item) => [item.id, item]));
-  const pair = flip ? [q.opponent, q.current] : [q.current, q.opponent];
+  const currentSide = sideOf(q.current);
+  const ctx = { kind: shown?.kind ?? 'fade', compact };
   const total = list.sort.sorted.length + list.sort.pending.length;
   const showSidebar = list.settings.sidebar;
   // No landing flash on phones: the progress bar and the sheet are enough.
@@ -258,30 +276,29 @@ function ComparePage({ listId }: { listId: string }) {
             stacked ? 'grid-rows-2' : 'grid-cols-2',
           )}
         >
-          {pair.map((id, side) => (
-            <motion.div
-              // A new pair appears at once (a very short fade, no movement);
-              // the old one is dropped immediately so it can't catch a tap.
-              key={`${q.current}:${q.opponent}:${list.sort.answered}:${side}`}
-              className="h-full min-h-0 min-w-0"
-              initial={{ opacity: 0 }}
-              animate={
-                dismissing === side
-                  ? { opacity: 0, scale: 0.85 }
-                  : { opacity: 1, scale: 1 }
-              }
-              whileTap={dismissing === null ? { scale: 0.97 } : undefined}
-              transition={{ duration: dismissing === side ? 0.12 : 0.08 }}
-            >
-              <Choice
-                item={byId.get(id)!}
-                keyHint={stacked ? null : side === 0 ? '←' : '→'}
-                onClick={() => choose(side as 0 | 1)}
-                onDismiss={() => dismissSide(id, side)}
-                onInfo={() => detail.open(byId.get(id)!)}
-              />
-            </motion.div>
-          ))}
+          {([0, 1] as const).map((side) => {
+            const isCurrent = side === currentSide;
+            const id = isCurrent ? q.current : q.opponent;
+            return (
+              <div key={side} className="relative h-full min-h-0 min-w-0">
+                <AnimatePresence initial={false} custom={ctx}>
+                  <Card
+                    key={`${isCurrent ? 'c' : 'o'}:${id}`}
+                    role={isCurrent ? 'current' : 'opponent'}
+                    ctx={ctx}
+                  >
+                    <Choice
+                      item={byId.get(id)!}
+                      keyHint={stacked ? null : side === 0 ? '←' : '→'}
+                      onClick={() => choose(side)}
+                      onDismiss={() => dismissItem(id, isCurrent)}
+                      onInfo={() => detail.open(byId.get(id)!)}
+                    />
+                  </Card>
+                </AnimatePresence>
+              </div>
+            );
+          })}
         </main>
 
         {showSidebar && !compact && (
@@ -374,6 +391,82 @@ function ComparePage({ listId }: { listId: string }) {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+interface MoveCtx {
+  kind: TransitionKind;
+  compact: boolean;
+}
+
+const OFFSET = 40;
+const EASE_OUT = [0.2, 0.7, 0.2, 1] as const;
+
+/**
+ * Opponent: slides out left and the new one in from the right (the other way
+ * for undo). Current: stays mounted through its run; when it is placed it
+ * shrinks toward the ranked list, and a new one fades in.
+ */
+const variants: Variants = {
+  enter: ({ kind }: MoveCtx) => ({
+    opacity: 0,
+    x: kind === 'slide' ? OFFSET : kind === 'slide-back' ? -OFFSET : 0,
+  }),
+  show: ({ kind }: MoveCtx) => ({
+    opacity: 1,
+    x: 0,
+    transition: {
+      duration: kind === 'slide' || kind === 'slide-back' ? 0.17 : 0.15,
+      ease: EASE_OUT,
+    },
+  }),
+  exitOpponent: ({ kind }: MoveCtx) =>
+    kind === 'slide'
+      ? { opacity: 0, x: -OFFSET, transition: { duration: 0.16, ease: EASE_OUT } }
+      : kind === 'slide-back'
+        ? { opacity: 0, x: OFFSET, transition: { duration: 0.16, ease: EASE_OUT } }
+        : { opacity: 0, transition: { duration: 0.12 } },
+  exitCurrent: ({ kind, compact }: MoveCtx) =>
+    kind === 'placed'
+      ? {
+          opacity: 0,
+          scale: 0.3,
+          x: compact ? 0 : 60,
+          y: compact ? -80 : 0,
+          originX: 1,
+          originY: compact ? 0 : 0.5,
+          transition: { duration: 0.2, ease: 'easeIn' },
+        }
+      : kind === 'drop'
+        ? { opacity: 0, scale: 0.9, transition: { duration: 0.12 } }
+        : { opacity: 0, transition: { duration: 0.12 } },
+};
+
+function Card({
+  role,
+  ctx,
+  children,
+}: {
+  role: 'current' | 'opponent';
+  ctx: MoveCtx;
+  children: React.ReactNode;
+}) {
+  // A card on its way out must not catch taps meant for the new one.
+  const present = useIsPresent();
+  return (
+    <motion.div
+      data-card={role}
+      className="absolute inset-0 will-change-transform"
+      style={{ pointerEvents: present ? 'auto' : 'none' }}
+      custom={ctx}
+      variants={variants}
+      initial="enter"
+      animate="show"
+      exit={role === 'current' ? 'exitCurrent' : 'exitOpponent'}
+      whileTap={{ scale: 0.97 }}
+    >
+      {children}
+    </motion.div>
   );
 }
 
