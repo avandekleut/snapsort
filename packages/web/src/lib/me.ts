@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, failure } from './api';
 import { resetSession, saveAll } from './lists';
 import { meKey, queryClient } from './query';
+import { showNote } from './toast';
 
 /** Who this browser is signed in as (an anonymous user has no email). */
 export function useMe() {
@@ -29,7 +30,24 @@ export async function signInWithCode(code: string) {
   await saveAll();
   const res = await api.auth.code.$post({ json: { code } });
   if (!res.ok) throw await failure(res);
+  const { merged } = await res.json();
   afterIdentityChange();
+  noteMerge(merged);
+}
+
+/** Tell the person what came over from this device's anonymous user, if anything. */
+export function noteMerge(merged: { lists: number; left: number }) {
+  const s = (n: number) => `${n} ${n === 1 ? 'list' : 'lists'}`;
+  if (merged.lists > 0)
+    showNote(
+      merged.left > 0
+        ? `Added ${s(merged.lists)} from this device. ${s(merged.left)} didn’t fit under the limit of 100`
+        : `Added ${s(merged.lists)} from this device`,
+    );
+  else if (merged.left > 0)
+    showNote(
+      `${s(merged.left)} from this device didn’t fit under the limit of 100`,
+    );
 }
 
 export async function signOut() {

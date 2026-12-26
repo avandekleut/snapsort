@@ -20,17 +20,21 @@ import {
   useLinkToAttachEmail,
   useLinkToSignIn,
 } from '../db/users';
+import { mergeAnonymousUser, type MergeResult } from '../db/merge';
 import { ApiError } from '../errors';
 import { validate as http } from '../http';
 import { hmac, newCode, newToken, safeEqual, sha256 } from '../ids';
 import {
   clearBinder,
+  readSessionUserId,
   endSession,
   readBinder,
   setBinder,
   startSession,
   type SessionEnv,
 } from '../session';
+
+const noMerge: MergeResult = { lists: 0, left: 0 };
 
 const invalidLink = () =>
   new ApiError(
@@ -69,13 +73,18 @@ async function finishLink(
   deps: Deps,
   hash: string,
   link: LinkRow,
+  currentUserId: string | null,
   attempt = 0,
-): Promise<{ userId: string; email: string }> {
+): Promise<{ userId: string; email: string; merged?: MergeResult }> {
   const { db } = deps;
   const owner = await getEmailOwner(db, link.email);
   if (owner) {
+    // Carry over what this browser's anonymous user made, before the link is
+    // used up: if the merge fails the link still works for a retry, and a
+    // second run only finishes what the first started.
+    const merged = await mergeCurrentUser(deps, currentUserId, owner);
     if (!(await useLinkToSignIn(db, hash))) throw invalidLink();
-    return { userId: owner, email: link.email };
+    return { userId: owner, email: link.email, ...(merged ? { merged } : {}) };
   }
 
   const requester = await ensureUser(db, link.userId);
@@ -84,8 +93,23 @@ async function finishLink(
   if (result === 'attached') return { userId: requester.id, email: link.email };
   // Someone took the address between our read and the write: sign in as them instead.
   if (result === 'email_taken' && attempt < 1)
-    return finishLink(deps, hash, link, attempt + 1);
+    return finishLink(deps, hash, link, currentUserId, attempt + 1);
   throw invalidLink();
+}
+
+/**
+ * Moves the browser's anonymous user's lists to the account it signs in as.
+ * Nothing moves if the browser has no user, the same user, or one with an email.
+ */
+async function mergeCurrentUser(
+  deps: Deps,
+  currentUserId: string | null,
+  ownerId: string,
+): Promise<MergeResult | null> {
+  if (!currentUserId || currentUserId === ownerId) return null;
+  const current = await getUser(deps.db, currentUserId);
+  if (!current || current.email) return null;
+  return mergeAnonymousUser(deps.db, current.id, ownerId, LIMITS.listsPerUser);
 }
 
 /** The link path: only the browser that asked for the link can use it. */
@@ -93,12 +117,13 @@ async function consumeLink(
   deps: Deps,
   token: string,
   binder: string | undefined,
+  currentUserId: string | null,
 ) {
   const hash = sha256(token);
   const link = await getLink(deps.db, hash);
   if (!link || isLocked(link)) throw invalidLink();
   if (!isRequester(link, binder)) throw wrongBrowser();
-  return finishLink(deps, hash, link);
+  return finishLink(deps, hash, link, currentUserId);
 }
 
 /** The code path: the requesting browser types the code from the email. */
@@ -106,6 +131,7 @@ async function consumeCode(
   deps: Deps,
   code: string,
   binder: string | undefined,
+  currentUserId: string | null,
 ) {
   if (!binder) throw invalidCode();
   const latest = await getLinkOfBinder(deps.db, sha256(binder));
@@ -119,7 +145,7 @@ async function consumeCode(
   if (!link || !isRequester(link, binder)) throw invalidCode();
   if (!safeEqual(codeHash(deps.config, latest.hash, code), link.codeHash))
     throw invalidCode();
-  return finishLink(deps, latest.hash, link);
+  return finishLink(deps, latest.hash, link, currentUserId);
 }
 
 const escape = (s: string) =>
@@ -181,41 +207,48 @@ export function linkRoutes(deps: Deps) {
       })
       // The same step for the web app to call: signs in and returns the user.
       .post('/verify', http('json', verifyLinkSchema), async (c) => {
-        const { userId } = await consumeLink(
+        const { userId, merged } = await consumeLink(
           deps,
           c.req.valid('json').token,
           readBinder(c, config),
+          await readSessionUserId(c, config),
         );
         await startSession(c, config, userId);
         clearBinder(c, config);
         const user = (await getUser(deps.db, userId))!;
-        return c.json({ user }, 200);
+        return c.json({ user, merged: merged ?? noMerge }, 200);
       })
       // The other-device path: the browser that asked types the code from the email.
       .post('/code', http('json', verifyCodeSchema), async (c) => {
-        const { userId } = await consumeCode(
+        const { userId, merged } = await consumeCode(
           deps,
           c.req.valid('json').code,
           readBinder(c, config),
+          await readSessionUserId(c, config),
         );
         await startSession(c, config, userId);
         clearBinder(c, config);
         const user = (await getUser(deps.db, userId))!;
-        return c.json({ user }, 200);
+        return c.json({ user, merged: merged ?? noMerge }, 200);
       })
       // The form on the page above.
       .post('/verify-form', async (c) => {
         const form = await c.req.parseBody();
         const token = typeof form.token === 'string' ? form.token : '';
         try {
-          const { userId } = await consumeLink(
+          const { userId, merged } = await consumeLink(
             deps,
             token,
             readBinder(c, config),
+            await readSessionUserId(c, config),
           );
           await startSession(c, config, userId);
           clearBinder(c, config);
-          return c.redirect(`${config.APP_URL}/?signed_in=1`, 303);
+          const { lists, left } = merged ?? noMerge;
+          return c.redirect(
+            `${config.APP_URL}/?signed_in=1&merged=${lists}&left=${left}`,
+            303,
+          );
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
           if (error.code === 'wrong_browser')

@@ -3,6 +3,7 @@ import { MotionConfig } from 'motion/react';
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { noteMerge } from './lib/me';
 import { refreshAll } from './lib/lists';
 import { queryClient } from './lib/query';
 import { saveOnLeave } from './lib/ranking-sync';
@@ -10,6 +11,18 @@ import { closeToast } from './lib/toast';
 import { clearOldBrowserStorage, flushUndo } from './lib/undo-store';
 import { router } from './router';
 import './index.css';
+
+// Back from the emailed link's button: say what came over from this device.
+{
+  const params = new URLSearchParams(location.search);
+  if (params.get('signed_in')) {
+    noteMerge({
+      lists: Number(params.get('merged')) || 0,
+      left: Number(params.get('left')) || 0,
+    });
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+}
 
 // Lists used to live in this browser; they live on the server now.
 clearOldBrowserStorage();
