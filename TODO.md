@@ -16,7 +16,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 3. Merge anonymous data on sign-in: signing in on a second device currently
    replaces that device's anonymous lists instead of merging them.
-4. "Delete my account" (and its lists, rankings, images), needed before going live.
 
 ## Backend
 
@@ -32,7 +31,8 @@ this is the backlog. Remove an item in the same commit that does it.
 9. Site deploy step (the stack only outputs bucket names), set `AppUrl` after
    the first deploy, SES production access; run the SES and Lambda code paths
    for real.
-10. Privacy page (see `DESIGN.md` "Privacy").
+10. Fill in the contact address on the privacy page (marked `TODO` in
+    `packages/web/src/pages/privacy.tsx`).
 
 ## Ranking screen
 

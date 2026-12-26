@@ -372,6 +372,17 @@ strips (`FittedImage` in `thumb.tsx`).
     gives about 25 guesses an hour against 10^8 (a year of nonstop attempts is
     about a 0.2% chance); 6 digits would be about 22%. The mail says never to
     give the code to anyone.
+- **Delete my account** (`DELETE /api/me`, for anonymous users too) deletes, in
+  this order so a run cut short can simply be repeated: (1) each owned list:
+  its images, its rows, then its `META` row last (so the list stays in the
+  owner's GSI1 until it is really gone); (2) the person's own rankings on other
+  lists (GSI1 `USER#u` / `RANK#`); (3) the email-ownership row, only if it still
+  points at this user; (4) the user row last. Magic links and rate counters
+  carry a TTL and expire by themselves. It then clears the session cookie; the
+  next request makes a fresh anonymous user. Repeating it after success, with
+  the old cookie, does nothing and still succeeds. The account page asks with a
+  confirmation dialog (not an undo toast: it can't be undone) listing what goes,
+  with Cancel and a destructive "Delete account" button.
 - Limits: 5 link requests per hour per user and per address; one confirmed
   address per account.
 - Trade-offs: a stolen cookie can't be revoked one by one (rotating
@@ -628,6 +639,7 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | `POST /auth/code` `{code}`                                    | the requesting browser's alternative to the link: 8-digit code, spaces ok; 400 `invalid_link` if wrong, used, expired or locked |
 | `POST /auth/verify-form`                                      | the page's form: use the link, 303 to the app                                                                                   |
 | `POST /auth/signout`                                          | drop the cookie                                                                                                                 |
+| `DELETE /me`                                                  | delete the account and everything it owns (see Accounts); clears the cookie; safe to repeat                                     |
 | `GET /lists`, `POST /lists`                                   | my lists; create (name, items, settings)                                                                                        |
 | `GET/PATCH/DELETE /lists/:id`                                 | list with items; rename or change settings; delete with images                                                                  |
 | `POST /lists/:id/items`                                       | add up to 500 items (list holds at most 2000: 409 `limit_reached`)                                                              |
@@ -693,10 +705,13 @@ page, tap an item's thumbnail to add or replace its image.
 2. **No third-party trackers,** advertising or tracking embeds. Analytics, if
    any, are cookieless (Plausible or CloudFront logs). Adding anything that
    tracks would need a consent banner, so it is a design change, not a tweak.
-3. **Before going live:** a short privacy page (what is stored and why: the
-   session cookie, lists and rankings, an email address once confirmed; how
-   long; how to delete it; that linked images load from other sites, which see
-   the viewer's IP address) and a way to delete an account and its lists.
+3. **The privacy page** (`/privacy`, linked from the account page and under
+   the home page) says in plain words what is stored (lists, items, images,
+   rankings, an email address if given), the two cookies (session; 15-minute
+   sign-in binding), no trackers, that linked images load from other sites
+   (which see the viewer's IP address), that data lives with AWS, and how to
+   delete it ("Delete my account"). Its contact address is a marked `TODO` for
+   the owner to fill in; it doesn't name the owner.
 
 ## Still to discuss
 
