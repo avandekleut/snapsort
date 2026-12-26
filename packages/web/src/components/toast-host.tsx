@@ -4,8 +4,13 @@ import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { closeToast, TOAST_MS, undoToast, useToast } from '@/lib/toast';
 
+/** Ghost buttons on the inverted toast: same text colour, a faint hover. */
+const ON_TOAST =
+  'text-background hover:bg-background/15 hover:text-background focus-visible:ring-background/50';
+
 /**
- * The one undo toast, mounted once at the root. It sits above the thumb area
+ * The one undo toast, inverted (dark on light pages, light on dark) so it
+ * stands out from the cards behind it. It sits above the thumb area
  * (clear of the compare screen's bottom bar), slides up (opacity only with
  * reduced motion, via MotionConfig) and closes itself after a few seconds.
  */
@@ -26,20 +31,25 @@ export function ToastHost() {
             key={toast.id}
             role="status"
             data-toast
-            className="pointer-events-auto flex w-full max-w-md items-center gap-1 rounded-lg border bg-card p-2 pl-4 text-sm shadow-lg"
+            className="pointer-events-auto flex w-full max-w-md items-center gap-1 rounded-lg bg-foreground p-2 pl-4 text-sm text-background shadow-lg"
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16, transition: { duration: 0.12 } }}
             transition={{ duration: 0.18, ease: [0.2, 0.7, 0.2, 1] }}
           >
             <span className="min-w-0 flex-1 truncate">{toast.message}</span>
-            <Button variant="ghost" size="sm" onClick={undoToast}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={ON_TOAST}
+              onClick={undoToast}
+            >
               <Undo2 /> Undo
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              className="size-8"
+              className={`size-8 ${ON_TOAST}`}
               aria-label="Dismiss"
               onClick={() => closeToast(toast.id)}
             >
