@@ -16,7 +16,7 @@ import {
 } from '@/components/sortable-row';
 import { useEffect, useRef } from 'react';
 import { Thumb } from '@/components/thumb';
-import { question, type SortState } from '@/lib/insertion';
+import { question, type SortState } from 'shared';
 import { moveRanked, type Item } from '@/lib/lists';
 import { cn } from '@/lib/utils';
 

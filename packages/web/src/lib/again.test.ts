@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { againText } from './again';
-import { remaining, start, answer, rankAgain, question } from './insertion';
+import { remaining, start, answer, rankAgain, question } from 'shared';
 
 describe('againText', () => {
   it('names one item and counts several', () => {

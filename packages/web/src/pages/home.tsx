@@ -3,7 +3,7 @@ import { FlaskConical, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { loadSampleLists } from '@/dev/samples';
-import { progress } from '@/lib/insertion';
+import { progress } from 'shared';
 import { needsWork, useLists } from '@/lib/lists';
 
 export function HomePage() {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { milestonesFor, newlyFired } from './milestones';
-import { estimateQuestions } from './insertion';
+import { estimateQuestions } from 'shared';
 
 const ats = (n: number) => milestonesFor(n).map((m) => m.at);
 

@@ -12,7 +12,7 @@ import {
   removeItem,
   start,
   type SortState,
-} from './insertion';
+} from 'shared';
 
 export interface Item {
   id: string;

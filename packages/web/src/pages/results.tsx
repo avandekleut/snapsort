@@ -25,7 +25,7 @@ import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { isImageFile, saveImage } from '@/lib/images';
-import { isDone, move, progress } from '@/lib/insertion';
+import { isDone, move, progress } from 'shared';
 import {
   addToList,
   cancelRankAgain,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answer, question, start } from './insertion';
+import { answer, question, start } from 'shared';
 import { sideOf, transitionKind } from './transition';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `item-${i}`);

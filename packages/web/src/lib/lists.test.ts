@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { answer, isDone, question } from './insertion';
+import { answer, isDone, question } from 'shared';
 
 /** A tiny in-memory localStorage, and a fresh copy of the module per test. */
 async function load(saved?: unknown) {

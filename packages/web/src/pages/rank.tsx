@@ -31,7 +31,7 @@ import {
   remaining,
   type Answer,
   type SortState,
-} from '@/lib/insertion';
+} from 'shared';
 import {
   cancelRankAgain,
   dismiss,

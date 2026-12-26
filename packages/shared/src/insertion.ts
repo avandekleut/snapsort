@@ -94,6 +94,11 @@ export function remaining(state: SortState): number {
   return total;
 }
 
+/** Worst-case number of questions to rank n items from scratch. */
+export function estimateQuestions(n: number): number {
+  return remaining(start(Array.from({ length: n }, (_, i) => String(i))));
+}
+
 export function progress(state: SortState): number {
   const left = remaining(state);
   const total = state.answered + left;
@@ -111,6 +116,38 @@ export function addItems(
   return settle({ ...state, pending, lo: 0, hi: state.sorted.length });
 }
 
+/**
+ * Send ranked items back through the search, from scratch: they leave the
+ * ranked list and wait as pending, in random order, to be placed one after
+ * another over everything that remains (no starting near the old position).
+ * One item takes about log2(n) questions. Only a finished sort can do this;
+ * ids that aren't ranked are ignored.
+ */
+export function rankAgain(
+  state: SortState,
+  ids: readonly string[],
+  random = Math.random,
+): SortState {
+  if (!isDone(state)) return state;
+  const again = new Set(ids.filter((id) => state.sorted.includes(id)));
+  if (again.size === 0) return state;
+  const sorted = state.sorted.filter((s) => !again.has(s));
+  return settle({
+    ...state,
+    sorted,
+    pending: shuffle([...again], random),
+    lo: 0,
+    hi: sorted.length,
+  });
+}
+
+/**
+ * Take an item out of the sort: the one being placed, one already placed
+ * (including the item it is being compared with), or one waiting its turn.
+ * Removing a placed item shifts the search range, which stays correct: every
+ * answer the search holds is about items that are still there, or follows from
+ * them by the order.
+ */
 export function removeItem(state: SortState, id: string): SortState {
   if (state.pending[0] === id) {
     return settle({

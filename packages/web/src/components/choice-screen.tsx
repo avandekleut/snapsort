@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { estimateQuestions } from '@/lib/insertion';
+import { estimateQuestions } from 'shared';
 import { narrowChoice, rankAllChoice } from '@/lib/labels';
 import { chooseRanking, PASS_THRESHOLD, type List } from '@/lib/lists';
 

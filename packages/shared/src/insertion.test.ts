@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   addItems,
   answer,
+  estimateQuestions,
   isDone,
   move,
   moveMidSort,
   progress,
   question,
+  rankAgain,
   remaining,
   removeItem,
   shuffle,
@@ -321,5 +323,123 @@ describe('moving a placed item mid-sort', () => {
       expect(isDone(state)).toBe(true);
       expect(state.sorted).toEqual(truth);
     }
+  });
+});
+
+describe('removing items mid-sort (not interested)', () => {
+  /**
+   * Hold a hidden order. At random steps remove the item being placed, or a
+   * placed item (the opponent most often, else any), and check after every
+   * step that the survivors still end up in the hidden order.
+   */
+  it('keeps the search correct when the current item or an opponent is removed', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const random = seeded(seed);
+      const n = 2 + Math.floor(random() * 40);
+      const truth = shuffle(ids(n), random);
+      const rank = new Map(truth.map((id, i) => [id, i]));
+      let state = start(ids(n), random);
+      const gone = new Set<string>();
+      for (let step = 0; step < 5000 && !isDone(state); step++) {
+        const q = question(state)!;
+        const roll = random();
+        if (roll < 0.15) {
+          gone.add(q.current);
+          state = removeItem(state, q.current);
+        } else if (roll < 0.3) {
+          gone.add(q.opponent);
+          state = removeItem(state, q.opponent);
+        } else if (roll < 0.35 && state.sorted.length > 1) {
+          const id = state.sorted[Math.floor(random() * state.sorted.length)]!;
+          gone.add(id);
+          state = removeItem(state, id);
+        } else {
+          state = answer(
+            state,
+            rank.get(q.current)! < rank.get(q.opponent)!
+              ? 'current'
+              : 'opponent',
+          );
+        }
+        // Placed items stay in the hidden order, and the range holds the place.
+        const order = state.sorted.map((id) => rank.get(id)!);
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+        const current = state.pending[0];
+        if (current !== undefined) {
+          const gap = order.filter((r) => r < rank.get(current)!).length;
+          expect(gap).toBeGreaterThanOrEqual(state.lo);
+          expect(gap).toBeLessThanOrEqual(state.hi);
+        }
+        for (const id of gone) {
+          expect(state.sorted).not.toContain(id);
+          expect(state.pending).not.toContain(id);
+        }
+      }
+      expect(isDone(state)).toBe(true);
+      expect(state.sorted).toEqual(truth.filter((id) => !gone.has(id)));
+    }
+  });
+
+  it('estimates the worst case for ranking from scratch', () => {
+    expect(estimateQuestions(0)).toBe(0);
+    expect(estimateQuestions(1)).toBe(0);
+    expect(estimateQuestions(2)).toBe(1);
+    let bound = 0;
+    for (let k = 1; k <= 60; k++) bound += Math.ceil(Math.log2(k));
+    expect(estimateQuestions(60)).toBe(bound);
+  });
+
+  describe('rankAgain', () => {
+    function ranked(n: number, seed: number) {
+      const random = seeded(seed);
+      const truth = shuffle(ids(n), random);
+      const rank = new Map(truth.map((id, i) => [id, i]));
+      const state = run(start(ids(n), random), rank).state;
+      return { truth, rank, state, random };
+    }
+
+    it('puts one item back in its true place in at most ceil(log2 n) questions', () => {
+      for (let seed = 1; seed <= 200; seed++) {
+        const random = seeded(seed);
+        const n = 2 + Math.floor(random() * 60);
+        const { truth, rank, state } = ranked(n, seed);
+        const pick = truth[Math.floor(random() * n)]!;
+        const again = rankAgain(state, [pick], random);
+        expect(again.sorted).not.toContain(pick);
+        expect(again.pending).toEqual([pick]);
+        // from scratch: the whole remaining list is the range
+        expect(again.lo).toBe(0);
+        expect(again.hi).toBe(n - 1);
+        const result = run(again, rank);
+        expect(result.state.sorted).toEqual(truth);
+        expect(result.questions).toBeLessThanOrEqual(Math.ceil(Math.log2(n)));
+      }
+    });
+
+    it('places several items one after another into the true order', () => {
+      for (let seed = 1; seed <= 200; seed++) {
+        const random = seeded(seed);
+        const n = 3 + Math.floor(random() * 50);
+        const { truth, rank, state } = ranked(n, seed);
+        const picks = shuffle(truth, random).slice(
+          0,
+          1 + Math.floor(random() * Math.min(n, 8)),
+        );
+        const again = rankAgain(state, picks, random);
+        expect([...again.pending].sort()).toEqual([...picks].sort());
+        const result = run(again, rank);
+        expect(result.state.sorted).toEqual(truth);
+      }
+    });
+
+    it('can send everything back, and ignores unranked ids and unfinished sorts', () => {
+      const { truth, rank, state } = ranked(6, 3);
+      const all = rankAgain(state, truth);
+      expect(all.sorted.length + all.pending.length).toBe(6);
+      expect(run(all, rank).state.sorted).toEqual(truth);
+      expect(rankAgain(state, ['nope'])).toBe(state);
+      const midway = start(ids(5));
+      expect(rankAgain(midway, ['0'])).toBe(midway);
+    });
   });
 });
