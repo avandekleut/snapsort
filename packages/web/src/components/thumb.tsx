@@ -25,6 +25,8 @@ export function FittedImage({
   className?: string;
 }) {
   const stored = useStoredImage(item.imageKey, size);
+  // The blurred backdrop only needs a small copy of an uploaded image.
+  const storedSmall = useStoredImage(item.imageKey, 'thumb');
   const [broken, setBroken] = useState<string | null>(null);
   const [ratio, setRatio] = useState(4 / 3);
   const src = item.imageKey ? stored : item.image;
@@ -44,16 +46,18 @@ export function FittedImage({
       )}
     >
       <img
-        src={src}
+        src={item.imageKey ? (storedSmall ?? src) : src}
         alt=""
         aria-hidden
         draggable={false}
+        decoding="async"
         className="absolute inset-0 size-full scale-125 object-cover opacity-50 blur-2xl dark:opacity-30"
       />
       <img
         src={src}
         alt=""
         draggable={false}
+        decoding="async"
         onLoad={(e) => {
           const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
           if (w && h) setRatio(w / h);
