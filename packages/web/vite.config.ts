@@ -6,8 +6,26 @@ import { defineConfig } from 'vite';
 // One origin, like CloudFront: /api and /img go to the backend (yarn dev), and
 // /s3 to MinIO so a phone can upload pictures (the backend's S3_PUBLIC_PATH=/s3
 // makes upload URLs relative). The dev server and `vite preview` share it.
+// The backend checks a request's Origin against the address it was made to (so
+// a phone on the LAN works), but the proxy rewrites Host: pass it on.
+const backend = {
+  target: 'http://127.0.0.1:3183',
+  configure: (p: {
+    on: (
+      e: 'proxyReq',
+      f: (
+        req: { setHeader: (k: string, v: string) => void },
+        incoming: { headers: { host?: string } },
+      ) => void,
+    ) => void;
+  }) =>
+    p.on('proxyReq', (req, incoming) => {
+      if (incoming.headers.host)
+        req.setHeader('x-forwarded-host', incoming.headers.host);
+    }),
+};
 const proxy = {
-  '/api': 'http://127.0.0.1:3183',
+  '/api': backend,
   '/img': 'http://127.0.0.1:3183',
   '/s3': {
     target: 'http://127.0.0.1:9030',

@@ -62,7 +62,13 @@ export function createApp(deps: Deps) {
       if (
         !SAFE_METHODS.has(c.req.method) &&
         origin &&
-        !originAllowed(config, origin, c.req.header('host'))
+        !originAllowed(
+          config,
+          origin,
+          // Behind the dev proxy the Host is rewritten; it passes the original on.
+          (config.allowRequestHost && c.req.header('x-forwarded-host')) ||
+            c.req.header('host'),
+        )
       ) {
         throw new ApiError(403, 'forbidden', 'Cross-site request refused');
       }

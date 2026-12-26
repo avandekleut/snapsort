@@ -111,6 +111,31 @@ describe('local development from another device on the network', () => {
     expect(res.status).toBe(201);
   });
 
+  it('uses X-Forwarded-Host (the dev proxy rewrites Host), but never on https', async () => {
+    const browser = new Browser();
+    const res = await browser.fetch('/api/lists', {
+      json: { name: 'Via proxy', items: [] },
+      headers: {
+        host: '127.0.0.1:3183',
+        'x-forwarded-host': '192.168.1.4:5183',
+        origin: lan,
+      },
+    });
+    expect(res.status).toBe(201);
+    const secure = new Browser(
+      createApp(makeDeps({ APP_URL: 'https://snapsort.example' })),
+    );
+    const bad = await secure.fetch('/api/lists', {
+      json: { name: 'x', items: [] },
+      headers: {
+        host: 'snapsort.example',
+        'x-forwarded-host': 'evil.example',
+        origin: 'http://evil.example',
+      },
+    });
+    expect(bad.status).toBe(403);
+  });
+
   it('still refuses a foreign Origin, and one that is not the Host', async () => {
     const browser = new Browser();
     for (const [host, origin] of [
