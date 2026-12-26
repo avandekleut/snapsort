@@ -57,7 +57,7 @@ export function HomePage() {
         </ul>
       )}
 
-      {import.meta.env.DEV && (
+      {(import.meta.env.DEV || import.meta.env.VITE_SAMPLES === '1') && (
         <Button
           variant="outline"
           className="self-start"
