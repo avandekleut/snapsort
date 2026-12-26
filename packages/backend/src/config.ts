@@ -18,6 +18,15 @@ const schema = z.object({
   S3_ENDPOINT: z.string().optional(),
   /** The S3 address the browser uploads to, if it differs from S3_ENDPOINT. */
   S3_PUBLIC_ENDPOINT: z.string().optional(),
+  /**
+   * Local dev only: a path on the site (such as /s3) that the dev server
+   * proxies to S3_ENDPOINT. Upload URLs become this path, so a phone that
+   * can't reach MinIO on localhost can still upload.
+   */
+  S3_PUBLIC_PATH: z
+    .string()
+    .regex(/^\/[A-Za-z0-9_-]+$/)
+    .optional(),
   S3_FORCE_PATH_STYLE: bool.default(false),
   MAIL_TRANSPORT: z.enum(['smtp', 'ses']).default('ses'),
   MAIL_FROM: z.string().min(3),
@@ -41,11 +50,22 @@ export function loadConfig(env: Record<string, string | undefined>) {
   }
   const c = parsed.data;
   const appOrigin = new URL(c.APP_URL).origin;
+  const secure = new URL(c.APP_URL).protocol === 'https:';
   return {
     ...c,
     appOrigin,
-    /** Cookies are Secure everywhere except plain-http (localhost). */
-    secureCookies: new URL(c.APP_URL).protocol === 'https:',
+    /**
+     * Cookies are Secure (and `__Host-`) whenever the site is https. A plain
+     * http APP_URL means local development, where the browser may use any
+     * address (localhost, or a LAN IP on a phone) and cookies must still stick.
+     */
+    secureCookies: secure,
+    /**
+     * Local development only (plain-http APP_URL): a change is also accepted
+     * when its `Origin` is the address the request itself was made to, so a
+     * phone using http://192.168.x.x:5183 works. Never on an https site.
+     */
+    allowRequestHost: !secure,
     allowedOrigins: new Set([
       appOrigin,
       ...c.ALLOWED_ORIGINS.split(',')

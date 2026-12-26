@@ -17,13 +17,17 @@ describe('lists', () => {
     const { list, items } = await newList(alice, {
       name: 'Lego',
       items: [
-        { label: 'Castle', copies: 3, details: 'The big one' },
+        {
+          label: 'Castle',
+          copies: 3,
+          details: { Set: '10', Category: 'Icons' },
+        },
         { label: 'Ship', image: 'https://example.test/ship.png' },
       ],
-      settings: { notInterestedPass: true },
+      settings: { offerNarrowDown: true },
     });
     expect(list.itemCount).toBe(2);
-    expect(list.settings).toEqual({ sidebar: true, notInterestedPass: true });
+    expect(list.settings).toEqual({ sidebar: true, offerNarrowDown: true });
     expect(items.map((i: any) => [i.label, i.copies])).toEqual([
       ['Castle', 3],
       ['Ship', 1],
@@ -36,7 +40,10 @@ describe('lists', () => {
       'Castle',
       'Ship',
     ]);
-    expect(read.body.items[0].details).toBe('The big one');
+    expect(read.body.items[0].details).toEqual({
+      Set: '10',
+      Category: 'Icons',
+    });
 
     const all = await alice.json('/api/lists');
     expect(all.body.lists.map((l: any) => l.id)).toContain(list.id);
@@ -51,7 +58,7 @@ describe('lists', () => {
     });
     expect(patched.body.list).toMatchObject({
       name: 'Bricks',
-      settings: { sidebar: false, notInterestedPass: false },
+      settings: { sidebar: false, offerNarrowDown: false },
     });
     const del = await alice.json(`/api/lists/${list.id}`, { method: 'DELETE' });
     expect(del.status).toBe(200);
@@ -72,12 +79,12 @@ describe('lists', () => {
 
     const edit = await alice.json(`/api/lists/${list.id}/items/${id}`, {
       method: 'PATCH',
-      json: { label: 'Renamed', copies: 5, details: 'hi' },
+      json: { label: 'Renamed', copies: 5, details: { a: 'hi' } },
     });
     expect(edit.body.item).toMatchObject({
       label: 'Renamed',
       copies: 5,
-      details: 'hi',
+      details: { a: 'hi' },
     });
     const cleared = await alice.json(`/api/lists/${list.id}/items/${id}`, {
       method: 'PATCH',

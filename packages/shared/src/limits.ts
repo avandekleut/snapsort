@@ -7,6 +7,9 @@ export const LIMITS = {
   listName: 120,
   itemLabel: 200,
   itemDetails: 2000,
+  detailsPerItem: 30,
+  detailKey: 100,
+  detailValue: 500,
   imageUrl: 2000,
   copiesPerItem: 1000,
   /** Each of the two uploaded files (full and thumb), in bytes. */

@@ -12,7 +12,16 @@ function stateOf(ids: string[], answers = 0): RankingState {
   let sort = start(ids, () => 0.5);
   for (let i = 0; i < answers && question(sort); i++)
     sort = answer(sort, 'current');
-  return { sort, notInterested: [], triage: null, sidebar: null };
+  return {
+    sort,
+    notInterested: [],
+    triage: null,
+    sidebar: null,
+    choice: null,
+    milestones: [],
+    again: null,
+    lastAgain: null,
+  };
 }
 
 describe('validateRankingState', () => {
@@ -41,6 +50,74 @@ describe('validateRankingState', () => {
   });
 });
 
+describe('rank again fields', () => {
+  const all = new Set(['a', 'b', 'c', 'd']);
+
+  function withRun(): RankingState {
+    const before = stateOf(['a', 'b', 'c']).sort;
+    const done = {
+      ...before,
+      sorted: ['a', 'b', 'c'],
+      pending: [],
+      lo: 0,
+      hi: 3,
+    };
+    return {
+      ...stateOf(['a', 'b', 'c']),
+      sort: { ...done, sorted: ['a', 'c'], pending: ['b'], lo: 0, hi: 2 },
+      again: {
+        ids: ['b'],
+        before: {
+          sort: done,
+          milestones: [50],
+          notInterested: [],
+          lastAgain: null,
+        },
+      },
+      lastAgain: { ids: ['a'] },
+      choice: 'all',
+      milestones: [50],
+    };
+  }
+
+  it('fills the new fields in for a state saved without them', () => {
+    const old = {
+      sort: stateOf(['a']).sort,
+      notInterested: [],
+      triage: null,
+      sidebar: null,
+    };
+    expect(rankingStateSchema.parse(old)).toMatchObject({
+      choice: null,
+      milestones: [],
+      again: null,
+      lastAgain: null,
+    });
+  });
+
+  it('accepts a run and rejects ids that are not in the list', () => {
+    const s = withRun();
+    expect(validateRankingState(s, all)).toBeNull();
+    expect(
+      validateRankingState({ ...s, again: { ...s.again!, ids: ['zz'] } }, all),
+    ).toMatch(/not in this list/);
+    expect(
+      validateRankingState({ ...s, lastAgain: { ids: ['zz'] } }, all),
+    ).toMatch(/not in this list/);
+    expect(
+      rankingStateSchema.safeParse({ ...s, milestones: [500] }).success,
+    ).toBe(false);
+  });
+
+  it('drops deleted items from the run too', () => {
+    const { state } = reconcileRankingState(withRun(), new Set(['a', 'c']));
+    expect(state.again!.ids).toEqual([]);
+    expect(state.again!.before.sort.sorted).toEqual(['a', 'c']);
+    expect(state.lastAgain).toEqual({ ids: ['a'] });
+    expect(validateRankingState(state, new Set(['a', 'c']))).toBeNull();
+  });
+});
+
 describe('reconcileRankingState', () => {
   it('drops deleted items and reports unplaced ones', () => {
     const s = stateOf(['a', 'b', 'c']);
@@ -58,7 +135,7 @@ describe('reconcileRankingState', () => {
 });
 
 describe('size', () => {
-  it('a worst-case state for a full list stays far below the 400 KB item limit', () => {
+  it('a deliberately oversized state for a full list (about 270 KB) stays below the 400 KB item limit', () => {
     const ids = Array.from(
       { length: LIMITS.itemsPerList },
       (_, i) => `Zx${String(i).padStart(10, '0')}`,
@@ -79,12 +156,31 @@ describe('size', () => {
         log: ids.map((id) => ({ id, keep: true })),
       },
       sidebar: true,
+      choice: 'all',
+      milestones: [50, 75],
+      // A "rank again" run with everything in it, and its before state.
+      again: {
+        ids,
+        before: {
+          sort: {
+            sorted: ids,
+            pending: [],
+            lo: 0,
+            hi: ids.length,
+            answered: 99999,
+          },
+          milestones: [50, 75],
+          notInterested: ids,
+          lastAgain: { ids },
+        },
+      },
+      lastAgain: { ids },
     };
     expect(rankingStateSchema.safeParse(state).success).toBe(true);
     expect(
       saveRankingSchema.safeParse({ expectedVersion: 1, state }).success,
     ).toBe(true);
     const bytes = new TextEncoder().encode(JSON.stringify(state)).length;
-    expect(bytes).toBeLessThan(200 * 1024);
+    expect(bytes).toBeLessThan(300 * 1024);
   });
 });

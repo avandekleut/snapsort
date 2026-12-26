@@ -38,7 +38,7 @@ function toItem(row: Row): Item {
     id: row.id as string,
     label: row.label as string,
     copies: row.copies as number,
-    details: row.details as string | undefined,
+    details: row.details as Record<string, string> | undefined,
     image: row.image as string | undefined,
     imageKey: row.imageKey as string | undefined,
     thumbhash: row.thumbhash as string | undefined,
@@ -292,7 +292,7 @@ export async function updateItem(
   patch: {
     label?: string | undefined;
     copies?: number | undefined;
-    details?: string | null | undefined;
+    details?: Record<string, string> | null | undefined;
     image?: string | null | undefined;
   },
 ): Promise<Item> {

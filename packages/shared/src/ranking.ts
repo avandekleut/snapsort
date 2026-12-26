@@ -45,6 +45,24 @@ export function validateRankingState(
   if (pending.length === 0 && (lo !== 0 || hi !== sorted.length)) {
     return 'a finished ranking has no search range';
   }
+  const before = state.again?.before;
+  const others = [
+    ...(state.again?.ids ?? []),
+    ...(state.lastAgain?.ids ?? []),
+    ...(before?.sort.sorted ?? []),
+    ...(before?.sort.pending ?? []),
+    ...(before?.notInterested ?? []),
+    ...(before?.lastAgain?.ids ?? []),
+  ];
+  for (const id of others) {
+    if (!itemIds.has(id)) return `item ${id} is not in this list`;
+  }
+  if (
+    before &&
+    (before.sort.lo > before.sort.hi ||
+      before.sort.hi > before.sort.sorted.length)
+  )
+    return 'search range is outside the list';
   return null;
 }
 
@@ -62,6 +80,22 @@ export function reconcileRankingState(
     if (!itemIds.has(id)) sort = removeItem(sort, id);
   }
   const keep = (id: string) => itemIds.has(id);
+  const run = state.again;
+  let before = run?.before;
+  if (before) {
+    let beforeSort = before.sort;
+    for (const id of [...beforeSort.sorted, ...beforeSort.pending]) {
+      if (!itemIds.has(id)) beforeSort = removeItem(beforeSort, id);
+    }
+    before = {
+      ...before,
+      sort: beforeSort,
+      notInterested: before.notInterested.filter(keep),
+      lastAgain: before.lastAgain && {
+        ids: before.lastAgain.ids.filter(keep),
+      },
+    };
+  }
   const next: RankingState = {
     ...state,
     sort,
@@ -71,6 +105,8 @@ export function reconcileRankingState(
       kept: state.triage.kept.filter(keep),
       log: state.triage.log.filter((l) => keep(l.id)),
     },
+    again: run && before ? { ids: run.ids.filter(keep), before } : null,
+    lastAgain: state.lastAgain && { ids: state.lastAgain.ids.filter(keep) },
   };
   const known = mentioned(next);
   return {

@@ -17,6 +17,13 @@ describe('loadConfig', () => {
     ).toBe(true);
   });
 
+  it('trusts the request host only for a plain-http (local) site', () => {
+    expect(loadConfig(base).allowRequestHost).toBe(true);
+    expect(
+      loadConfig({ ...base, APP_URL: 'https://snap.example' }).allowRequestHost,
+    ).toBe(false);
+  });
+
   it('allows the app origin plus any extra ones', () => {
     const c = loadConfig({
       ...base,

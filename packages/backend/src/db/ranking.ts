@@ -1,5 +1,5 @@
 import { GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import type { RankingState } from 'shared';
+import { rankingStateSchema, type RankingState } from 'shared';
 import { isConditionFailure, type Db } from './client';
 import { keys, rankingIndexKeys } from './keys';
 
@@ -24,7 +24,8 @@ export async function getRanking(
   return Item
     ? {
         version: Item.version as number,
-        state: Item.state as RankingState,
+        // Parsing fills in fields that rows saved earlier don't have.
+        state: rankingStateSchema.parse(Item.state),
         updatedAt: Item.updatedAt as string,
       }
     : null;

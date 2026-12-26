@@ -85,3 +85,63 @@ describe('anonymous identity', () => {
     expect(ok.status).toBe(200);
   });
 });
+
+describe('local development from another device on the network', () => {
+  const lan = 'http://192.168.1.4:5183';
+
+  it('sets a cookie that works over plain http from a LAN address', async () => {
+    const browser = new Browser();
+    const res = await browser.fetch('/api/me', {
+      headers: { host: '192.168.1.4:5183' },
+    });
+    expect(res.status).toBe(200);
+    const cookie = browser.rawSetCookies[0]!;
+    expect(cookie).toMatch(/^sid=/);
+    expect(cookie).not.toMatch(/Secure/i);
+    expect(cookie).not.toMatch(/Domain=/i);
+    expect(await browser.me()).toMatchObject({ email: null });
+  });
+
+  it("accepts a change whose Origin is the request's own Host", async () => {
+    const browser = new Browser();
+    const res = await browser.fetch('/api/lists', {
+      json: { name: 'From a phone', items: [] },
+      headers: { host: '192.168.1.4:5183', origin: lan },
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it('still refuses a foreign Origin, and one that is not the Host', async () => {
+    const browser = new Browser();
+    for (const [host, origin] of [
+      ['192.168.1.4:5183', 'https://evil.example'],
+      ['192.168.1.4:5183', 'http://192.168.1.9:5183'],
+      ['192.168.1.4:5183', 'http://192.168.1.4:9999'],
+      ['192.168.1.4:5183', 'https://192.168.1.4:5183'],
+    ] as const) {
+      const res = await browser.fetch('/api/lists', {
+        json: { name: 'x', items: [] },
+        headers: { host, origin },
+      });
+      expect(res.status, origin).toBe(403);
+    }
+  });
+
+  it('never trusts the Host on an https site', async () => {
+    const secure = createApp(makeDeps({ APP_URL: 'https://snapsort.example' }));
+    const browser = new Browser(secure);
+    const res = await browser.fetch('/api/lists', {
+      json: { name: 'x', items: [] },
+      headers: { host: 'evil.example', origin: 'http://evil.example' },
+    });
+    expect(res.status).toBe(403);
+    const same = await browser.fetch('/api/lists', {
+      json: { name: 'x', items: [] },
+      headers: {
+        host: 'snapsort.example',
+        origin: 'https://snapsort.example',
+      },
+    });
+    expect(same.status).toBe(201);
+  });
+});

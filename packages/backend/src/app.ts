@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import type { Config } from './config';
 import type { Deps } from './deps';
 import { ApiError } from './errors';
 import { ensureUser } from './db/users';
@@ -11,6 +12,22 @@ import { rankingRoutes } from './routes/ranking';
 import { sessionMiddleware, type SessionEnv } from './session';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** The app's own origins, plus (local development only) the host the request was made to. */
+export function originAllowed(
+  config: Config,
+  origin: string,
+  host: string | undefined,
+): boolean {
+  if (config.allowedOrigins.has(origin)) return true;
+  if (!config.allowRequestHost || !host) return false;
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'http:' && url.host === host;
+  } catch {
+    return false;
+  }
+}
 
 export function createApp(deps: Deps) {
   const { config } = deps;
@@ -45,7 +62,7 @@ export function createApp(deps: Deps) {
       if (
         !SAFE_METHODS.has(c.req.method) &&
         origin &&
-        !config.allowedOrigins.has(origin)
+        !originAllowed(config, origin, c.req.header('host'))
       ) {
         throw new ApiError(403, 'forbidden', 'Cross-site request refused');
       }

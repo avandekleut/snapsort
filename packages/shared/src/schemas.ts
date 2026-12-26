@@ -49,18 +49,28 @@ export type VerifyCode = z.infer<typeof verifyCodeSchema>;
 export const listSettingsSchema = z.object({
   /** Show the progress sidebar while ranking. */
   sidebar: z.boolean(),
-  /** Swipe through items first, throwing out the ones you don't want. */
-  notInterestedPass: z.boolean(),
+  /** Offer to swipe through new items first, throwing out the ones you don't want. */
+  offerNarrowDown: z.boolean(),
 });
 export type ListSettings = z.infer<typeof listSettingsSchema>;
 
 export const defaultListSettings: ListSettings = {
   sidebar: true,
-  notInterestedPass: false,
+  offerNarrowDown: false,
 };
 
 const label = z.string().trim().min(1).max(LIMITS.itemLabel);
-const details = z.string().max(LIMITS.itemDetails);
+/** Other facts about an item (a spreadsheet's other columns), in column order. */
+const details = z
+  .record(z.string().max(LIMITS.detailKey), z.string().max(LIMITS.detailValue))
+  .refine(
+    (d) => Object.keys(d).length <= LIMITS.detailsPerItem,
+    `at most ${LIMITS.detailsPerItem} details`,
+  )
+  .refine(
+    (d) => JSON.stringify(d).length <= LIMITS.itemDetails,
+    'details are too long',
+  );
 const imageUrl = z
   .string()
   .max(LIMITS.imageUrl)
@@ -88,7 +98,7 @@ export const itemSchema = z.object({
   id: idSchema,
   label: z.string(),
   copies: z.number().int(),
-  details: z.string().optional(),
+  details: z.record(z.string(), z.string()).optional(),
   image: z.string().optional(),
   /** An uploaded image: files at /img/lists/<listId>/<imageKey>/{full,thumb}. */
   imageKey: z.string().optional(),
@@ -152,6 +162,22 @@ export const triageSchema = z.object({
     .max(LIMITS.itemsPerList),
 });
 
+const itemIds = z.object({ ids });
+
+/**
+ * "Rank again" in progress: `ids` went back through the search. `before` is
+ * what cancelling restores (the run's own undo steps stay in the browser).
+ */
+export const rankAgainRunSchema = z.object({
+  ids,
+  before: z.object({
+    sort: sortStateSchema,
+    milestones: z.array(z.number().int().min(0).max(100)).max(10),
+    notInterested: ids,
+    lastAgain: itemIds.nullable(),
+  }),
+});
+
 export const rankingStateSchema = z.object({
   sort: sortStateSchema,
   /** Items thrown out in the pass: the shared bottom tier. */
@@ -159,6 +185,13 @@ export const rankingStateSchema = z.object({
   triage: triageSchema.nullable(),
   /** This person's choice; null follows the list's setting. */
   sidebar: z.boolean().nullable(),
+  /** The screen before ranking: swipe first, or rank all. Null until chosen. */
+  choice: z.enum(['narrow', 'all']).nullable().default(null),
+  /** Progress milestones (percent) already announced. */
+  milestones: z.array(z.number().int().min(0).max(100)).max(10).default([]),
+  again: rankAgainRunSchema.nullable().default(null),
+  /** Items a finished "rank again" run placed, for its one undo step. */
+  lastAgain: itemIds.nullable().default(null),
 });
 export type RankingState = z.infer<typeof rankingStateSchema>;
 

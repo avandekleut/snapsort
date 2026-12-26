@@ -110,10 +110,21 @@ export function createStorage(config: Config): Storage {
           }),
         ),
       );
+      // Local dev: upload through a path on the site, which the dev server proxies.
+      const viaPath = (post: {
+        url: string;
+        fields: Record<string, string>;
+      }) =>
+        config.S3_PUBLIC_PATH
+          ? {
+              ...post,
+              url: `${config.S3_PUBLIC_PATH}${new URL(post.url).pathname}`,
+            }
+          : post;
       return {
         uploadId,
-        full: full!,
-        thumb: thumb!,
+        full: viaPath(full!),
+        thumb: viaPath(thumb!),
         maxBytes: LIMITS.imageBytes,
         expiresInSeconds: UPLOAD_SECONDS,
       };

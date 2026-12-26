@@ -245,3 +245,28 @@ describe('image upload', () => {
     expect(res.status).toBe(422);
   });
 });
+
+describe('upload URLs for a phone on the network', () => {
+  it('are paths on the site when S3_PUBLIC_PATH is set, and still work with the same fields', async () => {
+    const { makeDeps } = await import('./helpers');
+    const local = makeDeps({ S3_PUBLIC_PATH: '/s3' });
+    const ticket = await local.storage.presignUpload('listx');
+    expect(ticket.full.url).toBe('/s3/snapsort-test');
+    expect(ticket.thumb.url).toBe('/s3/snapsort-test');
+    expect(ticket.full.fields.key).toBe(`tmp/listx/${ticket.uploadId}/full`);
+    // The dev server strips /s3 and forwards to MinIO: do the same here.
+    const direct = await upload(
+      {
+        ...ticket.full,
+        url: `http://127.0.0.1:9030${ticket.full.url.slice(3)}`,
+      },
+      webp(),
+    );
+    expect(direct.status).toBeLessThan(300);
+  });
+
+  it('are full S3 URLs without it', async () => {
+    const { ticket } = await setup();
+    expect(ticket.full.url).toMatch(/^https?:\/\//);
+  });
+});
