@@ -6,10 +6,24 @@ import {
   Outlet,
 } from '@tanstack/react-router';
 import { ToastHost } from './components/toast-host';
+import { useMe } from './lib/me';
+import { AccountPage } from './pages/account';
 import { HomePage } from './pages/home';
 import { NewListPage } from './pages/new-list';
 import { RankPage } from './pages/rank';
 import { ResultsPage } from './pages/results';
+
+function AccountLink() {
+  const me = useMe();
+  return (
+    <Link
+      to="/account"
+      className="ml-auto max-w-48 truncate text-sm text-muted-foreground hover:text-foreground"
+    >
+      {me.data?.email ?? 'Sign in'}
+    </Link>
+  );
+}
 
 const rootRoute = createRootRoute({
   component: () => (
@@ -18,6 +32,7 @@ const rootRoute = createRootRoute({
         <Link to="/" className="text-lg font-semibold tracking-tight">
           snap<span className="text-primary">sort</span>
         </Link>
+        <AccountLink />
       </header>
       <Outlet />
       <ToastHost />
@@ -40,6 +55,12 @@ const newListRoute = createRoute({
   component: NewListPage,
 });
 
+const accountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/account',
+  component: AccountPage,
+});
+
 export const listRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lists/$listId',
@@ -56,6 +77,7 @@ export const router = createRouter({
   routeTree: rootRoute.addChildren([
     homeRoute,
     newListRoute,
+    accountRoute,
     listRoute,
     rankRoute,
   ]),

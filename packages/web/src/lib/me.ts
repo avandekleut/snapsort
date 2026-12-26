@@ -1,0 +1,46 @@
+import { useQuery } from '@tanstack/react-query';
+import { api, failure } from './api';
+import { resetSession, saveAll } from './lists';
+import { meKey, queryClient } from './query';
+
+/** Who this browser is signed in as (an anonymous user has no email). */
+export function useMe() {
+  return useQuery({
+    queryKey: meKey,
+    queryFn: async () => {
+      const res = await api.me.$get();
+      if (!res.ok) throw await failure(res);
+      return (await res.json()).user;
+    },
+    // Sign-in can finish in another tab (the link in the email), so look again on return.
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** Ask for a sign-in email. */
+export async function requestSignIn(email: string) {
+  const res = await api.auth.email.$post({ json: { email } });
+  if (!res.ok) throw await failure(res);
+}
+
+/** Sign in with the 8-digit code from the email. Lists now belong to whoever signed in. */
+export async function signInWithCode(code: string) {
+  await saveAll();
+  const res = await api.auth.code.$post({ json: { code } });
+  if (!res.ok) throw await failure(res);
+  afterIdentityChange();
+}
+
+export async function signOut() {
+  await saveAll();
+  const res = await api.auth.signout.$post();
+  if (!res.ok) throw await failure(res);
+  afterIdentityChange();
+}
+
+/** Everything held here belongs to the old identity: drop it and load again. */
+export function afterIdentityChange() {
+  resetSession();
+  void queryClient.invalidateQueries({ queryKey: meKey });
+}
