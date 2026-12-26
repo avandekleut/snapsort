@@ -1,23 +1,20 @@
 import { CopiesPill } from '@/components/copies-pill';
 import {
-  closestCenter,
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
+  DragHint,
+  GripCue,
+  hintMoved,
+  onLift,
+  rowClass,
+  useRowSensors,
+  useSortableRow,
+} from '@/components/sortable-row';
+import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core';
 import {
   SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, GripVertical, Plus, Undo2, X } from 'lucide-react';
+import { ChevronRight, Plus, Undo2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ItemEntry } from '@/components/item-entry';
 import { SettingsSheet } from '@/components/settings-sheet';
@@ -47,15 +44,7 @@ export function ResultsPage() {
   const [showOut, setShowOut] = useState(false);
   const [newItems, setNewItems] = useState<NewItem[]>([]);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 150, tolerance: 6 },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  const sensors = useRowSensors();
 
   if (!list) return <Navigate to="/" />;
 
@@ -67,8 +56,10 @@ export function ResultsPage() {
     .filter(Boolean);
   const total = list.sort.sorted.length + list.sort.pending.length;
 
-  const moveTo = (id: string, index: number) =>
+  const moveTo = (id: string, index: number) => {
     setSort(list.id, move(list.sort, id, index));
+    hintMoved();
+  };
 
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return;
@@ -91,7 +82,7 @@ export function ResultsPage() {
           </h1>
           <p className="text-sm text-muted-foreground">
             {done
-              ? 'Drag to adjust, or tap a number to move an item.'
+              ? 'Drag a row to adjust, or tap a number to move an item.'
               : 'Ranked so far.'}
           </p>
         </div>
@@ -148,9 +139,12 @@ export function ResultsPage() {
         </div>
       )}
 
+      <DragHint shown={done && ranked.length > 1} />
+
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
+        onDragStart={onLift}
         onDragEnd={onDragEnd}
       >
         <SortableContext
@@ -243,17 +237,7 @@ function Row({
   onRemove: () => void;
   onImage: (file: File) => Promise<void>;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: item.id,
-    disabled: !editable,
-  });
+  const { isDragging, rowProps } = useSortableRow(item.id, !editable);
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -274,11 +258,10 @@ function Row({
 
   return (
     <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      {...rowProps}
       className={cn(
-        'flex items-center gap-3 rounded-lg border bg-card p-2 pr-1',
-        isDragging && 'relative z-10 shadow-lg',
+        'group flex items-center gap-3 rounded-lg border bg-card p-2 pr-1',
+        rowClass(editable, isDragging),
       )}
     >
       {editing ? (
@@ -344,16 +327,7 @@ function Row({
       >
         <X />
       </Button>
-      {editable && (
-        <span
-          {...attributes}
-          {...listeners}
-          className="flex size-8 cursor-grab touch-none items-center justify-center text-muted-foreground active:cursor-grabbing"
-          aria-label={`Drag ${item.label}`}
-        >
-          <GripVertical className="size-4" />
-        </span>
-      )}
+      {editable && <GripCue />}
     </li>
   );
 }

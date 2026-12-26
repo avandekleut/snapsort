@@ -1,22 +1,18 @@
 import { CopiesPill } from '@/components/copies-pill';
-import {
-  closestCenter,
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
+import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core';
 import {
   SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import { GripVertical } from 'lucide-react';
+import {
+  DragHint,
+  GripCue,
+  hintMoved,
+  onLift,
+  rowClass,
+  useRowSensors,
+  useSortableRow,
+} from '@/components/sortable-row';
 import { useEffect, useRef } from 'react';
 import { Thumb } from '@/components/thumb';
 import { question, type SortState } from '@/lib/insertion';
@@ -48,15 +44,7 @@ export function RankedList({ listId, sort, byId, landed }: SidebarProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const q = question(sort);
   const opponentIndex = q ? sort.sorted.indexOf(q.opponent) : -1;
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 150, tolerance: 6 },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
+  const sensors = useRowSensors();
 
   // Keep the bracket in view: centre the item being compared with.
   useEffect(() => {
@@ -74,6 +62,7 @@ export function RankedList({ listId, sort, byId, landed }: SidebarProps) {
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return;
     moveRanked(listId, String(active.id), sort.sorted.indexOf(String(over.id)));
+    hintMoved();
   }
 
   const landedLabel = landed ? byId.get(landed.id)?.label : undefined;
@@ -104,6 +93,9 @@ export function RankedList({ listId, sort, byId, landed }: SidebarProps) {
           {landedLabel && landed ? `${landedLabel} → #${landed.index + 1}` : ''}
         </div>
       </div>
+      <div className="px-2 pt-2 empty:hidden">
+        <DragHint shown={sort.sorted.length > 1} />
+      </div>
       <div
         ref={scroller}
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
@@ -111,6 +103,7 @@ export function RankedList({ listId, sort, byId, landed }: SidebarProps) {
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          onDragStart={onLift}
           onDragEnd={onDragEnd}
         >
           <SortableContext
@@ -160,28 +153,21 @@ function Row({
   opponent: boolean;
   landed: number | null;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: item.id });
+  const { isDragging, rowProps } = useSortableRow(item.id);
 
   return (
     <li
-      ref={setNodeRef}
+      {...rowProps}
       data-row={index}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'flex items-center gap-2 border-l-2 border-transparent py-1 pr-1 pl-2 text-sm transition-colors duration-700',
+        'group flex items-center gap-2 border-l-2 border-transparent py-1 pr-1 pl-2 text-sm transition-colors duration-700',
         inRange && 'border-primary bg-primary/10',
         first && 'rounded-tl-md',
         last && 'rounded-bl-md',
         opponent && 'bg-primary/25 font-medium',
         landed !== null && 'bg-primary/30 ring-2 ring-primary ring-inset',
-        isDragging && 'relative z-10 rounded-md bg-card shadow-lg',
+        rowClass(true, isDragging),
+        isDragging && 'rounded-md bg-card',
       )}
     >
       <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
@@ -195,14 +181,7 @@ function Row({
           vs
         </span>
       )}
-      <span
-        {...attributes}
-        {...listeners}
-        className="flex size-7 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground active:cursor-grabbing"
-        aria-label={`Drag ${item.label}`}
-      >
-        <GripVertical className="size-4" />
-      </span>
+      <GripCue />
     </li>
   );
 }

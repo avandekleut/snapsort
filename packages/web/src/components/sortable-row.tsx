@@ -1,0 +1,139 @@
+import {
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import { sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { GripVertical, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { hintDone, hintText, markHintDone } from '@/lib/drag-hint';
+import { useMediaQuery } from '@/lib/use-media-query';
+import { cn } from '@/lib/utils';
+
+/** Text fields inside a row keep their own mouse and touch handling. */
+function fromField(event: Event): boolean {
+  const el = event.target as HTMLElement | null;
+  return !!el?.closest('input, textarea, select');
+}
+
+class RowMouseSensor extends MouseSensor {
+  static activators = [
+    {
+      eventName: 'onMouseDown' as const,
+      handler: ({ nativeEvent }: { nativeEvent: MouseEvent }) =>
+        nativeEvent.button === 0 && !fromField(nativeEvent),
+    },
+  ];
+}
+
+class RowTouchSensor extends TouchSensor {
+  static activators = [
+    {
+      eventName: 'onTouchStart' as const,
+      handler: ({ nativeEvent }: { nativeEvent: TouchEvent }) =>
+        nativeEvent.touches.length === 1 && !fromField(nativeEvent),
+    },
+  ];
+}
+
+/**
+ * Whole-row dragging: mouse after 5px of movement, touch after a 300ms hold
+ * (a normal swipe still scrolls), keyboard with space and arrows.
+ */
+export function useRowSensors() {
+  return useSensors(
+    useSensor(RowMouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(RowTouchSensor, {
+      activationConstraint: { delay: 300, tolerance: 5 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+}
+
+/** A small buzz when a touch drag lifts a row, where the device supports it. */
+export function onLift({ activatorEvent }: DragStartEvent) {
+  if (typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent)
+    navigator.vibrate?.(10);
+}
+
+/** Props that make an <li> a sortable row that is its own drag handle. */
+export function useSortableRow(id: string, disabled = false) {
+  const s = useSortable({ id, disabled });
+  const transform = s.transform
+    ? CSS.Transform.toString(
+        s.isDragging ? { ...s.transform, scaleX: 1.02, scaleY: 1.02 } : s.transform,
+      )
+    : undefined;
+  return {
+    isDragging: s.isDragging,
+    rowProps: {
+      ref: (node: HTMLElement | null) => {
+        s.setNodeRef(node);
+        s.setActivatorNodeRef(node);
+      },
+      style: { transform, transition: s.transition },
+      ...(disabled ? {} : { ...s.attributes, ...s.listeners }),
+    },
+  };
+}
+
+/** Classes for a draggable row: no callout or text selection, lifted look. */
+export function rowClass(editable: boolean, isDragging: boolean) {
+  return cn(
+    editable &&
+      'cursor-grab select-none [-webkit-touch-callout:none] [&_input]:select-text',
+    isDragging && 'relative z-10 cursor-grabbing shadow-lg',
+  );
+}
+
+/** A faint grip cue, only on hover with a mouse; not shown on touch. */
+export function GripCue() {
+  return (
+    <span
+      aria-hidden
+      className="hidden size-7 shrink-0 items-center justify-center text-muted-foreground opacity-0 transition-opacity group-hover:opacity-50 [@media(pointer:fine)]:flex"
+    >
+      <GripVertical className="size-4" />
+    </span>
+  );
+}
+
+/** One-time hint above a list, until the first move or a dismissal. */
+export function DragHint({ shown }: { shown: boolean }) {
+  const touch = useMediaQuery('(pointer: coarse)');
+  const [done, setDone] = useState(hintDone);
+  useEffect(() => {
+    const onDone = () => setDone(true);
+    window.addEventListener('snapsort:hint-done', onDone);
+    return () => window.removeEventListener('snapsort:hint-done', onDone);
+  }, []);
+  if (!shown || done) return null;
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-md bg-accent px-3 py-1.5 text-xs">
+      <span>{hintText(touch)}</span>
+      <button
+        type="button"
+        aria-label="Dismiss hint"
+        className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground"
+        onClick={() => {
+          markHintDone();
+          setDone(true);
+        }}
+      >
+        <X className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+/** Mark the hint done when a move succeeds (it disappears on next render of the hint). */
+export function hintMoved() {
+  markHintDone();
+  window.dispatchEvent(new Event('snapsort:hint-done'));
+}
