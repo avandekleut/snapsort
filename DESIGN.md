@@ -149,9 +149,29 @@ and details only.
 
 ### Speed over flourish
 
-Ranking takes hundreds of comparisons, so answers apply instantly: the next
-pair shows within ~100ms (an 80ms opacity fade, no movement), the tapped card
-presses to 0.97 for feedback, and rapid taps or keys each register in order.
+Ranking takes hundreds of comparisons, so answers apply at once and motion
+never blocks input: the new question is answerable immediately (~20–30ms),
+the card being replaced is `pointer-events: none` while it leaves, the tapped
+card presses to 0.97, and rapid taps or keys each register in order (`choose`
+reads the stored state). Transform and opacity only.
+
+- **Side chosen per item.** Binary insertion asks about the same item (the
+  current one) 4–6 times in a row, so its side (top/bottom, left/right) is
+  fixed per item by a hash of its id (`sideOf` in `lib/transition.ts`), not per
+  question. Reload and undo give the same side. The current card keeps its DOM
+  node and slot through its whole run and does not animate between questions.
+- **Same current item, new opponent:** the old opponent slides out left and
+  the new one in from the right (40px, ~160–170ms, ease-out); same direction
+  stacked or side by side. Undo within a run reverses it (previous opponent
+  comes back from the left). × on the opponent looks the same.
+- **Current item placed** (new current item): the placed card shrinks to 0.3
+  and fades (200ms) toward the "N ranked" button on phones or the sidebar on
+  wide screens, while the new pair fades in (150ms). × on the current item
+  just fades and shrinks slightly (120ms). Undo across a placement fades the
+  pair in. `transitionKind` classifies each change.
+- Reduced motion: the app-wide `reducedMotion="user"` drops the movement and
+  keeps the opacity fades.
+
 Pass cards fly off in 0.18s. Motion respects `prefers-reduced-motion`.
 
 ### Copies pill
