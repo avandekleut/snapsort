@@ -70,6 +70,18 @@ abstract than the bar.
    those two items restarts it. Moving any other item keeps both answers true,
    so the range follows them (it grows or shrinks if the item was dragged into
    or out of it). Same result, fewer questions. See `moveMidSort`.
+   **Dragging** (here and on the results page, `components/sortable-row.tsx`):
+   the whole row is the handle. Touch: press and hold 300ms (moving over 5px
+   first cancels it, so a normal swipe scrolls the list and the sheet); the
+   row lifts with a shadow and slight scale, and the phone buzzes 10ms where
+   supported. Mouse: drag from anywhere on the row after 5px, so the buttons in
+   rows still click (text fields in rows are left alone). Grip dots show
+   faintly on hover only with a fine pointer, never on touch. Keyboard: rows are
+   focusable; space picks up, arrows move, space drops, Escape cancels
+   (dnd-kit announcements). Rows disable the iOS long-press callout and text
+   selection. A one-time hint above the list ("Hold a row to move it" on touch,
+   "Drag a row to move it" with a mouse) stays until the first move or a
+   dismissal, remembered in localStorage (`lib/drag-hint.ts`).
 4. A setting: people can turn it on or off for their own lists, and a round's
    organiser can turn it off for everyone in the round, for blind answers.
 
