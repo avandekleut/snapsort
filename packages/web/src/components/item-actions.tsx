@@ -3,14 +3,13 @@ import {
   Check,
   ImagePlus,
   ImageUp,
+  ListPlus,
   ListRestart,
+  ThumbsDown,
   Trash2,
-  Undo2,
-  X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import { parseMoveTo } from '@/lib/move-to';
 
 /** A 2×2 grid of 48px buttons, then a small Remove, for the results page's item sheet. */
@@ -23,6 +22,7 @@ export function ItemActions({
   onImage,
   onOut,
   onBack,
+  keepLabel,
   onRemove,
 }: {
   /** 1-based rank, for a ranked item that can be moved and ranked again. */
@@ -33,8 +33,10 @@ export function ItemActions({
   onMove?: (index: number) => void;
   onImage: (file: File) => Promise<void>;
   onOut?: () => void;
-  /** For items in "Not interested": put it back in the ranking. */
+  /** For items in "Not interested": put it back, to be ranked. */
   onBack?: () => void;
+  /** True while a narrow-down pass is running: the item is kept, not queued to rank. */
+  keepLabel?: boolean;
   onRemove: () => void;
 }) {
   const [moveError, setMoveError] = useState('');
@@ -56,13 +58,14 @@ export function ItemActions({
         )}
         {onBack && (
           <Button variant="outline" size="lg" className={CELL} onClick={onBack}>
-            <Undo2 /> Move back
+            {keepLabel ? <Check /> : <ListPlus />}
+            {keepLabel ? 'Keep' : 'Rank it'}
           </Button>
         )}
         <ImageButton hasImage={hasImage} onImage={onImage} />
         {onOut && (
           <Button variant="outline" size="lg" className={CELL} onClick={onOut}>
-            <X /> Not interested
+            <ThumbsDown /> Not interested
           </Button>
         )}
       </div>
@@ -71,7 +74,13 @@ export function ItemActions({
           {moveError}
         </p>
       )}
-      <SureButton label="Remove" onConfirm={onRemove} />
+      <Button
+        variant="destructive"
+        className="mx-auto mt-4 h-10 px-4 text-sm"
+        onClick={onRemove}
+      >
+        <Trash2 /> Remove
+      </Button>
     </>
   );
 }
@@ -211,33 +220,5 @@ function ImageButton({
         }}
       />
     </>
-  );
-}
-
-/** Two taps: the first asks "Sure?", the second does it. Resets after a few seconds. */
-function SureButton({
-  label,
-  onConfirm,
-}: {
-  label: string;
-  onConfirm: () => void;
-}) {
-  const [sure, setSure] = useState(false);
-  useEffect(() => {
-    if (!sure) return;
-    const timer = setTimeout(() => setSure(false), 3000);
-    return () => clearTimeout(timer);
-  }, [sure]);
-  return (
-    <Button
-      variant="destructive"
-      className={cn(
-        'mx-auto mt-4 h-10 px-4 text-sm',
-        sure && 'bg-destructive/10',
-      )}
-      onClick={() => (sure ? onConfirm() : setSure(true))}
-    >
-      <Trash2 /> {sure ? 'Sure?' : label}
-    </Button>
   );
 }

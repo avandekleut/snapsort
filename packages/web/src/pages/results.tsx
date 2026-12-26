@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, ListRestart, Plus, Undo2, X } from 'lucide-react';
+import { ChevronRight, ListRestart, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ItemActions } from '@/components/item-actions';
@@ -29,9 +29,12 @@ import { isDone, move, progress } from '@/lib/insertion';
 import {
   addToList,
   cancelRankAgain,
+  discardImages,
   dismiss,
+  getList,
   removeFromList,
   restoreItem,
+  restoreSnapshot,
   setItemImage,
   setSort,
   startRankAgain,
@@ -45,6 +48,7 @@ import {
   resultsTapBlocked,
   tapBlocked,
 } from '@/lib/tap-guard';
+import { showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { listRoute } from '@/router';
 
@@ -59,13 +63,10 @@ export function ResultsPage() {
   const sensors = useRowSensors({ enterOpens: true });
   const dragEnded = useRef<number | null>(null);
   const opener = useRef<Element | null>(null);
-  // The item just moved to Not interested, for the Undo banner.
-  const [outId, setOutId] = useState<string | null>(null);
   const detail = useItemDetail();
   const [selecting, setSelecting] = useState(false);
   // In the order they were ticked.
   const [selected, setSelected] = useState<string[]>([]);
-  const [bannerGone, setBannerGone] = useState(false);
   // Rows a finished "rank again" run just placed get a brief highlight.
   const [flash, setFlash] = useState<string[]>(list?.lastAgain?.ids ?? []);
   useEffect(() => {
@@ -76,6 +77,25 @@ export function ResultsPage() {
     const timer = setTimeout(() => setFlash([]), 2500);
     return () => clearTimeout(timer);
   }, [flash]);
+
+  // A finished "rank again" run, shown once as an Undo toast.
+  const againIds = list?.lastAgain?.ids;
+  const againDone = list ? isDone(list.sort) : false;
+  useEffect(() => {
+    if (!list || !againIds || !againDone) return;
+    const names = againIds.map(
+      (id) => list.items.find((i) => i.id === id)?.label ?? 'item',
+    );
+    showToast({
+      message:
+        names.length === 1
+          ? `Ranked ${names[0]} again`
+          : `Ranked ${names.length} items again`,
+      undo: () => undo(list.id),
+    });
+    // once per run, not on each render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [againIds, againDone]);
 
   const drag = useDragRanks(
     list?.sort.sorted ?? [],
@@ -204,55 +224,6 @@ export function ResultsPage() {
           <Link to="/lists/$listId/rank" params={{ listId }}>
             <Button>Continue</Button>
           </Link>
-        </div>
-      )}
-
-      {done && list.lastAgain && !bannerGone && (
-        <div className="flex items-center gap-2 rounded-lg border bg-accent p-2 pl-4 text-sm">
-          <span className="min-w-0 flex-1 truncate">
-            {list.lastAgain.ids.length === 1
-              ? `Ranked ${byId.get(list.lastAgain.ids[0]!)?.label ?? 'item'} again`
-              : `Ranked ${list.lastAgain.ids.length} items again`}
-          </span>
-          <Button variant="ghost" size="sm" onClick={() => undo(list.id)}>
-            <Undo2 /> Undo
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8"
-            aria-label="Dismiss"
-            onClick={() => setBannerGone(true)}
-          >
-            <X />
-          </Button>
-        </div>
-      )}
-
-      {outId && list.history.at(-1)?.removed === outId && (
-        <div className="flex items-center gap-2 rounded-lg border bg-accent p-2 pl-4 text-sm">
-          <span className="min-w-0 flex-1 truncate">
-            Moved {byId.get(outId)?.label ?? 'item'} to Not interested
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              undo(list.id);
-              setOutId(null);
-            }}
-          >
-            <Undo2 /> Undo
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8"
-            aria-label="Dismiss"
-            onClick={() => setOutId(null)}
-          >
-            <X />
-          </Button>
         </div>
       )}
 
@@ -406,8 +377,16 @@ export function ResultsPage() {
               onOut={
                 sheetRanked
                   ? () => {
-                      dismiss(list.id, sheetItem.id);
-                      setOutId(sheetItem.id);
+                      const { id: itemId, label } = sheetItem;
+                      dismiss(list.id, itemId);
+                      showToast({
+                        message: `Moved ${label} to Not interested`,
+                        undo: () => {
+                          const now = getList(list.id);
+                          if (now?.history.at(-1)?.removed === itemId)
+                            undo(list.id);
+                        },
+                      });
                       closeSheet();
                     }
                   : undefined
@@ -425,9 +404,17 @@ export function ResultsPage() {
                         });
                     }
               }
+              keepLabel={list.triage !== null}
               onRemove={() => {
-                removeFromList(list.id, sheetItem.id);
+                const removed = sheetItem;
+                const before = removeFromList(list.id, removed.id);
                 closeSheet();
+                if (before)
+                  showToast({
+                    message: `Removed ${removed.label}`,
+                    undo: () => restoreSnapshot(before),
+                    onDone: () => discardImages([removed]),
+                  });
               }}
             />
           )

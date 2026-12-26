@@ -380,7 +380,38 @@ export function dismiss(id: string, itemId: string) {
   });
 }
 
-export function resort(id: string) {
+/**
+ * A list as it was, with its place on the home page, for undoing a re-sort, a
+ * removal or a delete. Lists are never mutated, so keeping the object is enough.
+ */
+export interface ListSnapshot {
+  list: List;
+  index: number;
+}
+
+function snapshot(id: string): ListSnapshot | undefined {
+  const lists = read();
+  const index = lists.findIndex((l) => l.id === id);
+  return index < 0 ? undefined : { list: lists[index]!, index };
+}
+
+/** The lists with a snapshot put back: replaces that list, or re-inserts it where it was. */
+export function restoredLists(lists: List[], snap: ListSnapshot): List[] {
+  if (lists.some((l) => l.id === snap.list.id))
+    return lists.map((l) => (l.id === snap.list.id ? snap.list : l));
+  const next = [...lists];
+  next.splice(Math.min(snap.index, next.length), 0, snap.list);
+  return next;
+}
+
+/** Undo a re-sort, a removal or a delete: the list goes back exactly as it was. */
+export function restoreSnapshot(snap: ListSnapshot) {
+  write(restoredLists(read(), snap));
+}
+
+/** Start the ranking again. Returns how the list was, for Undo. */
+export function resort(id: string): ListSnapshot | undefined {
+  const before = snapshot(id);
   update(id, (list) => ({
     ...list,
     sort: start(rankable(list)),
@@ -389,6 +420,7 @@ export function resort(id: string) {
     again: null,
     lastAgain: null,
   }));
+  return before;
 }
 
 /** Items that take part in ranking: not thrown out and not waiting in a pass. */
@@ -547,11 +579,15 @@ export function setItemImage(id: string, itemId: string, imageKey: string) {
   if (old) void deleteImages([old]);
 }
 
-export function removeFromList(id: string, itemId: string) {
-  const item = read()
-    .find((list) => list.id === id)
-    ?.items.find((i) => i.id === itemId);
-  if (item) void deleteImages(imageKeys([item]));
+/**
+ * Take an item off the list. Returns how the list was, for Undo. Its image is
+ * kept: call `discardImages` once the removal can no longer be undone.
+ */
+export function removeFromList(
+  id: string,
+  itemId: string,
+): ListSnapshot | undefined {
+  const before = snapshot(id);
   update(id, (list) => ({
     ...list,
     items: list.items.filter((item) => item.id !== itemId),
@@ -566,16 +602,26 @@ export function removeFromList(id: string, itemId: string) {
     again: null,
     lastAgain: null,
   }));
+  return before;
 }
 
 export function renameList(id: string, name: string) {
   update(id, (list) => ({ ...list, name }));
 }
 
-export function deleteList(id: string) {
-  const list = read().find((l) => l.id === id);
-  if (list) void deleteImages(imageKeys(list.items));
+/**
+ * Delete a list. Returns it with its place, for Undo. Its images stay in the
+ * image store: call `discardImages` once the delete can no longer be undone.
+ */
+export function deleteList(id: string): ListSnapshot | undefined {
+  const before = snapshot(id);
   write(read().filter((l) => l.id !== id));
+  return before;
+}
+
+/** Delete the stored images of these items. Called when an undo window ends. */
+export function discardImages(items: Item[]) {
+  void deleteImages(imageKeys(items));
 }
 
 /** Remove stored images no list uses, such as ones from an abandoned new list. */

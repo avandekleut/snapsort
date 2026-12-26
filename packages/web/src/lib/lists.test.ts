@@ -399,4 +399,76 @@ describe('lists', () => {
       expect(api.startRankAgain(list.id, [api.get(list.id).items[0]!.id])).toBe(false);
     });
   });
+
+  describe('undoable destructive actions', () => {
+    it('removing an item returns the list as it was, and restoring puts it back exactly', async () => {
+      const api = await load();
+      const list = api.createList('l', items(22));
+      const [a] = list.triage!.queue as [string];
+      api.swipe(list.id, false);
+      const out = list.triage!.queue[0]!;
+      api.swipe(list.id, true);
+      for (const id of [a, out]) {
+        const before = api.getList(list.id)!;
+        const snap = api.removeFromList(list.id, id)!;
+        expect(snap.list).toBe(before);
+        expect(api.get(list.id).items.map((i) => i.id)).not.toContain(id);
+        api.restoreSnapshot(snap);
+        expect(api.get(list.id)).toEqual(JSON.parse(JSON.stringify(before)));
+      }
+    });
+
+    it('restores a removed ranked item at its rank', async () => {
+      const api = await load();
+      const list = api.createList('l', items(5), { offerNarrowDown: false });
+      let sort = list.sort;
+      while (!isDone(sort)) sort = answer(sort, 'current');
+      api.setSort(list.id, sort);
+      const victim = sort.sorted[2]!;
+      const snap = api.removeFromList(list.id, victim)!;
+      expect(api.get(list.id).sort.sorted).not.toContain(victim);
+      api.restoreSnapshot(snap);
+      expect(api.get(list.id).sort.sorted).toEqual(sort.sorted);
+    });
+
+    it('delete returns the list and its place; restore puts it back there', async () => {
+      const api = await load();
+      const a = api.createList('a', items(2));
+      const b = api.createList('b', items(2));
+      const c = api.createList('c', items(2));
+      // newest first: c, b, a
+      const snap = api.deleteList(b.id)!;
+      expect(snap.index).toBe(1);
+      expect(api.getList(b.id)).toBeUndefined();
+      api.restoreSnapshot(snap);
+      const order = ['c', 'b', 'a'];
+      const ids = [c.id, b.id, a.id];
+      expect(ids.map((id) => api.get(id).name)).toEqual(order);
+      expect(api.getList(b.id)).toBe(snap.list);
+    });
+
+    it('re-sort returns the earlier state; restoring brings back ranking and history', async () => {
+      const api = await load();
+      const list = api.createList('l', items(6), { offerNarrowDown: false });
+      let sort = list.sort;
+      for (let i = 0; i < 3; i++) {
+        sort = answer(sort, 'current');
+        api.setSort(list.id, sort);
+      }
+      const before = api.getList(list.id)!;
+      const snap = api.resort(list.id)!;
+      expect(api.get(list.id).history).toEqual([]);
+      api.restoreSnapshot(snap);
+      expect(api.get(list.id)).toEqual(JSON.parse(JSON.stringify(before)));
+    });
+
+    it('restoring over an existing list replaces it', async () => {
+      const api = await load();
+      const list = api.createList('l', items(3));
+      const snap = api.resort(list.id)!;
+      api.renameList(list.id, 'renamed');
+      api.restoreSnapshot(snap);
+      expect(api.get(list.id).name).toBe('l');
+    });
+  });
 });

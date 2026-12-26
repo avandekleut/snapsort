@@ -38,8 +38,7 @@ this is the backlog. Remove an item in the same commit that does it.
 14. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
 - Keyboard reorder: space, arrow, space sent in one burst does nothing (one at a
   time works). Check whether the key queue drops the pickup.
-- Untested in a browser: image upload from the item sheet, Remove's "Sure?",
-  Move back re-ranking, Undo from the Not interested banner, reduced motion.
+- Untested in a browser: image upload from the item sheet, reduced motion.
 
 ## Images
 15. Remove a single image from the new-list box before creating the list.

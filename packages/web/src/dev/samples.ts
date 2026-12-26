@@ -1,4 +1,4 @@
-import { createList, deleteList, type NewItem } from '@/lib/lists';
+import { createList, deleteList, discardImages, type NewItem } from '@/lib/lists';
 import legoDraft from './lego-draft-2023.json';
 
 export interface SampleList {
@@ -33,7 +33,11 @@ export const sampleLists: SampleList[] = [
  */
 export function loadSampleLists(existing: { id: string; name: string }[]) {
   const names = new Set(sampleLists.map((s) => s.name));
-  for (const list of existing) if (names.has(list.name)) deleteList(list.id);
+  for (const list of existing)
+    if (names.has(list.name)) {
+      const gone = deleteList(list.id);
+      if (gone) discardImages(gone.list.items);
+    }
   // Newest first in the home list, so create in reverse to keep this order.
   for (const s of [...sampleLists].reverse())
     createList(s.name, s.items, { offerNarrowDown: s.offerNarrowDown });

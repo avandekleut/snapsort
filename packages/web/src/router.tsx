@@ -5,6 +5,7 @@ import {
   Link,
   Outlet,
 } from '@tanstack/react-router';
+import { ToastHost } from './components/toast-host';
 import { HomePage } from './pages/home';
 import { NewListPage } from './pages/new-list';
 import { RankPage } from './pages/rank';
@@ -19,6 +20,7 @@ const rootRoute = createRootRoute({
         </Link>
       </header>
       <Outlet />
+      <ToastHost />
     </div>
   ),
   notFoundComponent: () => (

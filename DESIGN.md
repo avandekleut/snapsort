@@ -29,7 +29,7 @@ and turns them into a result: an allocation (who gets what) or a vote.
    label shows. Each fires once per list: the fired ones are stored on the list
    (`milestones`), so undoing past one and crossing it again is silent; re-sort
    clears them. A jump over two announces only the higher and marks both. The
-   total is re-estimated on each change, so × or added items change which
+   total is re-estimated on each change, so Not interested or added items change which
    milestones exist, and one only fires when progress actually crosses it.
 5. **After ranking**, drag to reorder or "move to #…" edits the list directly.
    It doesn't record new comparisons.
@@ -49,11 +49,11 @@ and turns them into a result: an allocation (who gets what) or a vote.
      about 18 questions"), the worst case left, counting down. No milestones
      for these runs. A Cancel button sits in the header. On finishing, it
      returns to the results page, scrolls to and briefly rings the new
-     positions, and shows "Ranked … again" with Undo.
+     positions, and shows a "Ranked … again" undo toast.
    - **Undo and cancel:** answers undo as usual; the run keeps its own history.
      Cancel, or undoing past the first answer, restores the whole list as it
      was (positions, not interested, milestones, history). A finished run is one
-     undo step on the results page. × during a run works as usual (on the item
+     undo step on the results page. Not interested during a run works as usual (on the item
      being re-ranked it goes to Not interested; undo brings it back). Adding,
      removing or re-sorting items, or moving one back from Not interested,
      ends the run's cancel/undo ability (history is cleared, as it already is
@@ -170,7 +170,7 @@ not interested on each, then rank only the keepers.
   a card; drag, rotation, stamps and tints run on motion values only, and
   cards sit on their own compositor layers (`will-change: transform`).
   Linked images are downloaded and decoded a few cards ahead (`lib/preload.ts`).
-- **× while ranking.** Each card on the compare screen has a small × (a 40px
+- **Not interested while ranking.** Each card on the compare screen has a small thumbs-down (a 40px
   target that does not pick the card). It acts at once, with no confirmation:
   on the item being placed it drops it and moves to the next; on the opponent
   it removes the ranked item and shifts the current search range
@@ -179,8 +179,11 @@ not interested on each, then rank only the keepers.
   `removed` id). The card shrinks and fades, and the Undo button pulses; no
   toast.
 - Thrown-out items stay on the list, are left out of ranking, and appear in a
-  collapsed "Not interested (N)" section on the results page, where "Move
-  back" adds one to the ranking like any added item.
+  collapsed "Not interested (N)" section on the results page. Tapping one
+  opens the item sheet, where **"Rank it"** (no pass in progress) puts the item
+  in the queue to be placed by comparisons like any added item, and **"Keep"**
+  (while the narrow-down pass is in progress) puts it with the kept items.
+  Same action (`restoreItem`), named for what happens next.
 - Unwanted items form **one shared bottom tier**, below every wanted item of
   every person. So throwing items out never changes the ranks of the items you
   kept, and nobody gets an unwanted item while someone else could get a wanted
@@ -214,16 +217,16 @@ small). The whole row is the target.
   grid, never widening the cell); Escape or tapping elsewhere (blur) goes back
   to the button. ✓ keeps the field focused on press so it doesn't count as a
   blur.
-- **Remove** is centred below the grid, small red text with extra space above;
-  two taps, the first reads "Sure?".
+- **Remove** is centred below the grid, small red text with extra space above.
+  It acts at once and shows an undo toast (see "Icons and undo toasts").
 - A bottom sheet on phones, a centred dialog on desktop, with the same layout.
-  Close with ×, the backdrop, swipe down (from the top of its scroll), Escape
+  Close with X, the backdrop, swipe down (from the top of its scroll), Escape
   or back; focus returns to the row. Actions that leave the page (Rank again,
-  Move back) use `hide()` so closing doesn't undo the navigation.
-- **Not interested** from the sheet shows a "Moved X to Not interested" banner
-  with Undo (the dismiss is one undo step).
-- **Not interested rows** open the same sheet: [ Move back ] [ Replace image ]
-  in one row, Remove below.
+  Rank it / Keep) use `hide()` so closing doesn't undo the navigation.
+- **Not interested** from the sheet shows a "Moved X to Not interested" undo
+  toast (the dismiss is one undo step).
+- **Not interested rows** open the same sheet: [ Rank it ] or [ Keep ], and
+  [ Replace image ], in one row, Remove below.
 - **Tap guard** (`lib/tap-guard.ts`): when the ranking screen goes away (end of
   a ranking or a rank-again run), clicks and Enter on the results page are
   ignored for 400ms, so quick extra taps from the last answer don't open
@@ -231,6 +234,31 @@ small). The whole row is the target.
 - **Keyboard:** rows are focusable. Enter opens the sheet; space picks up for
   keyboard reorder, arrows move, space or Enter drops (Enter only picks up in
   the ranking sidebar's list).
+
+### Icons and undo toasts
+
+- **One meaning per icon.** X means only close or dismiss (sheets, dialogs,
+  toasts, the drag hint). Thumbs-down (`ThumbsDown`) means Not interested
+  everywhere: compare card corner, the pass, the item sheet and detail view.
+  Trash (`Trash2`) means real deletion only: Remove item, Delete list. Icons
+  come from lucide-react, not emoji.
+- **No "Sure?" two-tap buttons, no button that turns into another button.**
+  Destructive actions happen at once and show an undo toast: Remove item
+  ("Removed X"), Delete list ("Deleted X", shown on the home page after
+  navigating there), Re-sort ("Ranking cleared"), Not interested from the
+  sheet, and a finished Rank again. Undo restores the exact earlier state
+  (a snapshot of the list: `removeFromList`, `deleteList` and `resort` return
+  one, `restoreSnapshot` puts it back, a deleted list in its old place).
+- **One toast** (`lib/toast.ts`, `components/toast-host.tsx`, mounted at the
+  root): bottom of the screen, 5rem above the safe area so it clears the
+  compare screen's bottom bar and the thumb area, about 6s, message, Undo and
+  X. A new toast replaces the old one (the old change becomes final). Slides up
+  with opacity; reduced motion fades only.
+- **Images outlive the toast.** Removing an item or deleting a list keeps its
+  images in IndexedDB; they are deleted (`discardImages`) when the toast closes
+  without Undo, including when it is replaced. If the tab closes mid-toast the
+  startup cleanup (`cleanUpImages`) deletes them next time. Undo is only
+  possible while the toast shows, and cleanup runs only at startup.
 
 ### Item detail view
 
@@ -268,10 +296,10 @@ reads the stored state). Transform and opacity only.
 - **Same current item, new opponent:** the old opponent slides out left and
   the new one in from the right (40px, ~160–170ms, ease-out); same direction
   stacked or side by side. Undo within a run reverses it (previous opponent
-  comes back from the left). × on the opponent looks the same.
+  comes back from the left). Not interested on the opponent looks the same.
 - **Current item placed** (new current item): the placed card shrinks to 0.3
   and fades (200ms) toward the "N ranked" button on phones or the sidebar on
-  wide screens, while the new pair fades in (150ms). × on the current item
+  wide screens, while the new pair fades in (150ms). Not interested on the current item
   just fades and shrinks slightly (120ms). Undo across a placement fades the
   pair in. `transitionKind` classifies each change.
 - Reduced motion: the app-wide `reducedMotion="user"` drops the movement and

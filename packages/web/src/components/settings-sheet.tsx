@@ -6,11 +6,14 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import {
   deleteList,
+  discardImages,
   resort,
+  restoreSnapshot,
   updateSettings,
   type List,
   type ListSettings,
 } from '@/lib/lists';
+import { showToast } from '@/lib/toast';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
 
@@ -146,25 +149,33 @@ function SettingsBody({
   onDone: () => void;
 }) {
   const navigate = useNavigate();
-  const [confirming, setConfirming] = useState<'resort' | 'delete' | null>(
-    null,
-  );
 
-  function confirm(action: 'resort' | 'delete') {
-    if (confirming !== action) {
-      setConfirming(action);
-      setTimeout(() => setConfirming((c) => (c === action ? null : c)), 3000);
-      return;
-    }
-    setConfirming(null);
+  /** Starts at once; the toast's Undo puts the earlier ranking back. */
+  function doResort() {
     onDone();
-    if (action === 'delete') {
-      deleteList(list.id);
-      void navigate({ to: '/' });
-    } else {
-      resort(list.id);
-      void navigate({ to: '/lists/$listId/rank', params: { listId: list.id } });
-    }
+    const before = resort(list.id);
+    void navigate({ to: '/lists/$listId/rank', params: { listId: list.id } });
+    if (before)
+      showToast({
+        message: 'Ranking cleared',
+        undo: () => {
+          restoreSnapshot(before);
+          void navigate({ to: '/lists/$listId', params: { listId: list.id } });
+        },
+      });
+  }
+
+  /** Deleted at once; its images wait until the toast can no longer undo it. */
+  function doDelete() {
+    onDone();
+    const before = deleteList(list.id);
+    void navigate({ to: '/' });
+    if (before)
+      showToast({
+        message: `Deleted ${before.list.name}`,
+        undo: () => restoreSnapshot(before),
+        onDone: () => discardImages(before.list.items),
+      });
   }
 
   return (
@@ -190,16 +201,16 @@ function SettingsBody({
         <Button
           variant="outline"
           className="flex-1"
-          onClick={() => confirm('resort')}
+          onClick={doResort}
         >
-          <RotateCcw /> {confirming === 'resort' ? 'Sure?' : 'Re-sort'}
+          <RotateCcw /> Re-sort
         </Button>
         <Button
           variant="destructive"
           className="flex-1 border"
-          onClick={() => confirm('delete')}
+          onClick={doDelete}
         >
-          <Trash2 /> {confirming === 'delete' ? 'Sure?' : 'Delete'}
+          <Trash2 /> Delete
         </Button>
       </div>
     </div>
