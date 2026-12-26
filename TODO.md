@@ -36,6 +36,10 @@ this is the backlog. Remove an item in the same commit that does it.
 ## Ranking screen
 13. "Restart the pass" action; turning the narrow-down setting off mid-pass should end it.
 14. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
+- Keyboard reorder: space, arrow, space sent in one burst does nothing (one at a
+  time works). Check whether the key queue drops the pickup.
+- Untested in a browser: image upload from the item sheet, Remove's "Sure?",
+  Move back re-ranking, Undo from the Not interested banner, reduced motion.
 
 ## Images
 15. Remove a single image from the new-list box before creating the list.
