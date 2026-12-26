@@ -26,6 +26,12 @@
   `yarn type-check` need nothing.
 - `yarn synth` runs `cdk synth` (offline, no AWS access). Never deploy from here.
 - Shared types and zod schemas: `packages/shared`. It holds a copy of
-  `insertion.ts`; the web app still has its own until it moves to the API.
+  `insertion.ts`, used by both the backend and the web app.
+- Phone testing over Wi-Fi: run `yarn dev` (or `yarn workspace web build` then
+  `vite preview`, port 4183) with `--host`, and open `http://<this machine's
+  LAN address>:5183`. Vite proxies `/api`, `/img` and `/s3`, so one origin
+  works from the phone, including picture uploads. Vite config changes need a
+  restart. Sign in on the phone by typing the 8-digit code from Mailpit
+  (`http://localhost:8046`).
 - Esbuild (used by `yarn synth`) trips over a stray `~/.pnp.cjs`; the infra
   bundler resolves imports with Node's algorithm to avoid it.

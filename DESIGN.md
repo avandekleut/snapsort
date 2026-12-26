@@ -14,7 +14,7 @@ and turns them into a result: an allocation (who gets what) or a vote.
 1. **Binary insertion.** Items are placed one at a time into a ranked list,
    best first. Each question halves the range of places the item can go, so
    placing an item into k ranked items takes about log2(k + 1) questions:
-   about 530 in total for 100 items. Code: `packages/web/src/lib/insertion.ts`.
+   about 530 in total for 100 items. Code: `packages/shared/src/insertion.ts`.
 2. **Random order.** Items are placed in a random order, so the order of an
    uploaded list doesn't bias the questions.
 3. **Can't decide** places the item right above the one it was compared with.
@@ -151,15 +151,13 @@ not interested on each, then rank only the keepers.
   rename): "Narrow it down first" (subtitle: swipe keep or skip on each of the
   N, then rank only the keepers) and "Rank all N" (subtitle: "About C
   comparisons", the worst-case bound from `estimateQuestions` in
-  `insertion.ts`). The primary (filled) choice is "Narrow it down first" above
+  `packages/shared/src/insertion.ts`). The primary (filled) choice is "Narrow it down first" above
   `PASS_THRESHOLD` (20) items, "Rank all" otherwise. The choice is remembered
   (`list.choice`), so the screen shows once per list. Rounds will not get
   organiser overrides for this yet.
 - **Setting:** "Offer to narrow down before ranking" (`settings.offerNarrowDown`,
   on by default for lists over 20 items). Items added later follow it: with it
-  on they go through the swipe pass, as before. Saved lists with the old
-  `settings.notInterestedPass` are migrated on load (the value is copied, and a
-  pass already under way counts as chosen).
+  on they go through the swipe pass, as before.
 - **The pass** (`triage`) shows one item at a time: swipe right to keep, left
   for not interested, or use the buttons. Keep and Not interested are equal
   halves of the bottom bar: Keep is the filled primary button, Not interested
@@ -254,11 +252,16 @@ small). The whole row is the target.
   compare screen's bottom bar and the thumb area, about 6s, message, Undo and
   X. A new toast replaces the old one (the old change becomes final). Slides up
   with opacity; reduced motion fades only.
-- **Images outlive the toast.** Removing an item or deleting a list keeps its
-  images in IndexedDB; they are deleted (`discardImages`) when the toast closes
-  without Undo, including when it is replaced. If the tab closes mid-toast the
-  startup cleanup (`cleanUpImages`) deletes them next time. Undo is only
-  possible while the toast shows, and cleanup runs only at startup.
+- **The server delete outlives the toast.** Removing an item or deleting a list
+  hides it here at once, but the server still has it (and its images) until the
+  toast closes without Undo, including when it is replaced (`finishRemove`,
+  `finishDelete` in `lists.ts`). If the page is hidden or closed mid-toast, the
+  `pagehide` handler closes the toast, which sends the delete (with `keepalive`).
+  Re-sort is only a ranking-state change, so its Undo restores the saved state.
+- **Errors use the same toast** (`showError`, red ring, no Undo). One that
+  arrives while an undo toast is up waits until it closes, so it never makes a
+  change final early. `showNote` is a plain message with no Undo ("Updated from
+  another tab or device").
 
 ### Item detail view
 
@@ -480,8 +483,45 @@ than instant-runoff.
   Local, MinIO and Mailpit in Docker. See Data model and API below.
 - Not used: NestJS, Kysely and Postgres (cost of an always-on database), and
   ts-rest (archived in October 2026).
-- The web app still keeps lists in localStorage (`packages/web/src/lib/lists.ts`)
-  and its own copy of `insertion.ts`; switching it to the API is a later task.
+- **Where things live in the web app.** `lib/api.ts` is the Hono RPC client
+  (`hc<App>`) and `ApiFailure`; `lib/query.ts` the one TanStack Query client
+  (no refetch by itself, so a refetch can't overwrite unsaved answers);
+  `lib/lists.ts` the app's `List` model, built from the server's list, items and
+  ranking (`buildList`) and all the changes to it; `lib/ranking-sync.ts` the
+  background saver; `lib/undo-store.ts` undo history in this browser;
+  `lib/images.ts` resizing and uploads; `lib/me.ts` and `pages/account.tsx`
+  sign-in. The insertion code is shared with the backend in `packages/shared`.
+- **Saved on the server** (ranking state, per list and person): `sort`,
+  `notInterested`, `triage`, `choice`, `milestones`, `again` (a "rank again" run
+  with the state it came from, without history) and `lastAgain`. **List
+  settings** (`sidebar`, `offerNarrowDown`) are saved with `PATCH /lists/:id`.
+  **Browser only:** the undo `history` (and the history inside an `again` run),
+  in localStorage `snapsort.undo.<listId>`, used on load only if its sort state
+  equals the saved one (otherwise another device changed it and the old steps no
+  longer fit). Lists and images are no longer kept in the browser; the old
+  `snapsort.lists.v1` key and `snapsort` IndexedDB are deleted on startup, not
+  migrated.
+- **Saving answers.** An answer changes the app's copy at once and marks the
+  list dirty; the saver sends the whole state about 0.4 s later (at most 3 s
+  while answers keep coming), one request at a time, with `expectedVersion`.
+  The next question never waits on the network. Offline or a 5xx: the answers are
+  kept, one error toast, retry with backoff. A 409 (`version_conflict`) adopts
+  the server's ranking and items, clears undo history and shows "Updated from
+  another tab or device". A 422 shows an error and waits for the next change.
+  On `pagehide`/hidden, unsaved state under 60 KB is sent with `keepalive`.
+  When the page becomes visible again, lists with nothing unsaved are refetched.
+  Items the server has but the ranking doesn't mention (`unplacedItemIds`) are
+  placed like added items.
+- **Running it over Wi-Fi (phone testing).** `yarn dev` (web 5183) or
+  `vite preview` (4183, with a production build) serve one origin on the LAN
+  address: both proxy `/api` and `/img` to the backend and `/s3` to MinIO. The
+  backend runs with a plain-http `APP_URL`, so the session cookie is not
+  `Secure` (it works from `http://192.168.x.x`), and `allowRequestHost` accepts
+  an `http:` Origin equal to the request's own Host (the proxy passes the
+  original in `X-Forwarded-Host`; never on https). Upload URLs would point at
+  MinIO on `localhost:9030`, which a phone can't reach, so `S3_PUBLIC_PATH=/s3`
+  makes them relative and Vite forwards `/s3` to MinIO. Magic-link emails point
+  at `APP_URL`; on a phone type the code from Mailpit instead.
 
 ## Data model
 
@@ -551,8 +591,12 @@ code pages through). The design keeps every item far below it:
 - The biggest single item is a ranking state: ids are 12 characters, and each
   item id appears in at most one of `sorted`, `pending` and `notInterested`,
   plus at most once each in the pass's `kept` and `log`. For a list of 500 items
-  that is about 20 KB; for the cap of 2000 it is under 150 KB (a unit test
-  checks a deliberately oversized case stays under 200 KB). Lists are capped at
+  that is about 20 KB; for the cap of 2000 it is under 150 KB with the extra
+  saved fields too (`choice`, `milestones`, a rank-again run). A rank-again run
+  keeps the sort state it started from (`before`, without history), which at
+  most doubles the sort part. A unit test checks a deliberately oversized case
+  (every list at its cap, a full run, a full pass log; about 270 KB) stays
+  under 300 KB. Lists are capped at
   2000 items and 100 lists per user so these numbers hold.
 - History for undo is not stored on the server: snapshots of the whole state
   would grow with the square of the list size. Undo stays in the browser.
@@ -624,11 +668,15 @@ the uploaded image first, then the link, then the label's first letter.
 - Not base64 in DynamoDB: 400 KB item limit, reads billed per 4 KB, and no CDN
   caching.
 
-**Until the backend exists**, images are resized the same way and kept in the
-browser's IndexedDB (`packages/web/src/lib/images.ts`), keyed `<key>/full` and
-`<key>/thumb`. Images no list uses (such as from an abandoned new list) are
-deleted at startup. Deleting an item or list deletes its images; replacing an
-item's image deletes the old one.
+**In the web app** (`lib/images.ts`): the browser resizes a picture to two WebP
+files (1200 and 200 px), asks `POST /lists/:id/images` for presigned POSTs,
+uploads both straight to storage, then attaches them with
+`PUT /lists/:id/items/:itemId/image`. On the new-list and add-items screens the
+resized files wait in the form (shown from object URLs) and upload in the
+background (three at a time) once the items exist; a failed one shows an error
+and can be retried from the item. Nothing is kept in the browser afterwards:
+pictures are shown from `/img/...`. Deleting an item or list deletes its images
+on the server; replacing an item's image deletes the old one.
 
 **In the app:** the new-list and add-items boxes take several images at once
 (each becomes an item named after the file) or a spreadsheet; on the results
@@ -640,7 +688,8 @@ page, tap an item's thumbnail to add or replace its image.
    cookie that keeps a person's lists and rankings theirs, which is strictly
    necessary for the service they asked for (exempt from consent under the
    EU and UK ePrivacy rules; implied consent under PIPEDA). The same goes for
-   the browser storage the app uses (localStorage, IndexedDB).
+   the browser storage the app uses (localStorage for undo history and small
+   preferences).
 2. **No third-party trackers,** advertising or tracking embeds. Analytics, if
    any, are cookieless (Plausible or CloudFront logs). Adding anything that
    tracks would need a consent banner, so it is a design change, not a tweak.
