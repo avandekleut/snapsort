@@ -2,6 +2,7 @@ import { Undo2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { closeToast, TOAST_MS, undoToast, useToast } from '@/lib/toast';
 
 /** Ghost buttons on the inverted toast: same text colour, a faint hover. */
@@ -31,21 +32,33 @@ export function ToastHost() {
             key={toast.id}
             role={toast.tone === 'error' ? 'alert' : 'status'}
             data-toast
-            className="pointer-events-auto flex w-full max-w-md items-center gap-1 rounded-lg bg-foreground p-2 pl-4 text-sm text-background shadow-lg"
+            className={cn(
+              'pointer-events-auto flex w-full max-w-md items-center gap-1 rounded-lg bg-foreground p-2 pl-4 text-sm text-background shadow-lg',
+              toast.tone === 'error' && 'ring-2 ring-destructive',
+            )}
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16, transition: { duration: 0.12 } }}
             transition={{ duration: 0.18, ease: [0.2, 0.7, 0.2, 1] }}
           >
-            <span className="min-w-0 flex-1 truncate">{toast.message}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={ON_TOAST}
-              onClick={undoToast}
+            <span
+              className={cn(
+                'min-w-0 flex-1',
+                toast.tone === 'error' ? 'py-1' : 'truncate',
+              )}
             >
-              <Undo2 /> Undo
-            </Button>
+              {toast.message}
+            </span>
+            {toast.undo && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className={ON_TOAST}
+                onClick={undoToast}
+              >
+                <Undo2 /> Undo
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
