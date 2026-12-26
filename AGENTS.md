@@ -29,7 +29,7 @@
   `insertion.ts`, used by both the backend and the web app.
 - Phone testing over Wi-Fi: run `yarn dev` (or `yarn workspace web build` then
   `vite preview`, port 4183) with `--host`, and open `http://<this machine's
-  LAN address>:5183`. Vite proxies `/api`, `/img` and `/s3`, so one origin
+LAN address>:5183`. Vite proxies `/api`, `/img` and `/s3`, so one origin
   works from the phone, including picture uploads. Vite config changes need a
   restart. Sign in on the phone by typing the 8-digit code from Mailpit
   (`http://localhost:8046`).
