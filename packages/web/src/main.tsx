@@ -3,7 +3,7 @@ import { MotionConfig } from 'motion/react';
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { saveAll } from './lib/lists';
+import { refreshAll } from './lib/lists';
 import { queryClient } from './lib/query';
 import { saveOnLeave } from './lib/ranking-sync';
 import { closeToast } from './lib/toast';
@@ -26,9 +26,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     saveOnLeave();
     flushUndo();
+  } else {
+    // Back from another tab or app: pick up changes made elsewhere.
+    refreshAll();
   }
 });
-void saveAll;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
