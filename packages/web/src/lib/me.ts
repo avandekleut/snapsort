@@ -44,3 +44,15 @@ export function afterIdentityChange() {
   resetSession();
   void queryClient.invalidateQueries({ queryKey: meKey });
 }
+
+/**
+ * Deletes the account and everything it owns, for good. Pending saves go out
+ * first so none arrives after the account is gone. The next request makes a
+ * fresh anonymous user.
+ */
+export async function deleteAccount() {
+  await saveAll();
+  const res = await api.me.$delete();
+  if (!res.ok) throw await failure(res);
+  afterIdentityChange();
+}
