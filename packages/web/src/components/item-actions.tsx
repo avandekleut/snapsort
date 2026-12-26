@@ -1,5 +1,6 @@
 import {
   ArrowUpDown,
+  Check,
   ImagePlus,
   ImageUp,
   ListRestart,
@@ -9,9 +10,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { parseMoveTo } from '@/lib/move-to';
 
-/** Full-width (48px) buttons for the results page's item sheet. */
+/** A 2×2 grid of 48px buttons, then a small Remove, for the results page's item sheet. */
 export function ItemActions({
   rank,
   count,
@@ -35,88 +37,127 @@ export function ItemActions({
   onBack?: () => void;
   onRemove: () => void;
 }) {
+  const [moveError, setMoveError] = useState('');
   return (
     <>
-      {onRankAgain && (
-        <Button variant="secondary" size="lg" onClick={onRankAgain}>
-          <ListRestart /> Rank again
-        </Button>
-      )}
-      {onMove && rank !== undefined && (
-        <MoveTo rank={rank} count={count} onMove={onMove} />
-      )}
-      {onBack && (
-        <Button variant="secondary" size="lg" onClick={onBack}>
-          <Undo2 /> Move back
-        </Button>
-      )}
-      <ImageButton hasImage={hasImage} onImage={onImage} />
-      {onOut && (
-        <Button variant="secondary" size="lg" onClick={onOut}>
-          <X /> Not interested
-        </Button>
+      <div className="grid grid-cols-2 gap-2">
+        {onRankAgain && (
+          <Button size="lg" className={CELL} onClick={onRankAgain}>
+            <ListRestart /> Rank again
+          </Button>
+        )}
+        {onMove && rank !== undefined && (
+          <MoveTo
+            count={count}
+            onMove={onMove}
+            error={moveError}
+            setError={setMoveError}
+          />
+        )}
+        {onBack && (
+          <Button variant="outline" size="lg" className={CELL} onClick={onBack}>
+            <Undo2 /> Move back
+          </Button>
+        )}
+        <ImageButton hasImage={hasImage} onImage={onImage} />
+        {onOut && (
+          <Button variant="outline" size="lg" className={CELL} onClick={onOut}>
+            <X /> Not interested
+          </Button>
+        )}
+      </div>
+      {moveError && (
+        <p role="alert" className="text-center text-sm text-destructive">
+          {moveError}
+        </p>
       )}
       <SureButton label="Remove" onConfirm={onRemove} />
     </>
   );
 }
 
+/** A grid cell: 48px tall, text may wrap on a narrow phone. */
+const CELL = 'min-w-0 whitespace-normal px-2 text-center leading-tight';
+
+/** "Move to…" is a button until tapped, then the same cell becomes a number field and a ✓. */
 function MoveTo({
-  rank,
   count,
   onMove,
+  error,
+  setError,
 }: {
-  rank: number;
   count: number;
   onMove: (index: number) => void;
+  error: string;
+  setError: (error: string) => void;
 }) {
-  const [text, setText] = useState(String(rank));
-  const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  function close() {
+    setOpen(false);
+    setText('');
+    setError('');
+  }
   function go() {
     const result = parseMoveTo(text, count);
     if (!result.ok) return setError(result.error);
     setError('');
     onMove(result.index);
   }
+  if (!open)
+    return (
+      <Button
+        variant="outline"
+        size="lg"
+        className={CELL}
+        onClick={() => setOpen(true)}
+      >
+        <ArrowUpDown /> Move to…
+      </Button>
+    );
   return (
     <form
       noValidate
-      className="flex flex-col gap-1"
+      className="flex h-12 min-w-0 gap-1"
       onSubmit={(e) => {
         e.preventDefault();
         go();
       }}
     >
-      <div className="flex items-center gap-2">
-        <label
-          htmlFor="move-to"
-          className="flex shrink-0 items-center gap-2 text-base font-medium"
-        >
-          <ArrowUpDown className="size-4" /> Move to #
-        </label>
-        <input
-          id="move-to"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={count}
-          value={text}
-          aria-invalid={error ? true : undefined}
-          onChange={(e) => {
-            setText(e.target.value);
-            setError('');
-          }}
-          className="h-12 min-w-0 flex-1 rounded-md border bg-card px-3 text-center text-base tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        />
-        <Button type="submit" size="lg" variant="secondary">
-          Go
-        </Button>
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <input
+        autoFocus
+        data-own-escape
+        aria-label={`Move to rank (1 to ${count})`}
+        inputMode="numeric"
+        pattern="[0-9]*"
+        placeholder={`1–${count}`}
+        value={text}
+        aria-invalid={error ? true : undefined}
+        onChange={(e) => {
+          setText(e.target.value);
+          setError('');
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            close();
+          }
+        }}
+        onBlur={close}
+        className="h-12 min-w-0 flex-1 rounded-md border bg-card px-2 text-center text-base tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      />
+      <Button
+        type="submit"
+        size="icon"
+        className="size-12 shrink-0"
+        aria-label="Move"
+        // keep the field focused so tapping ✓ doesn't blur (and close) it
+        onPointerDown={(e) => e.preventDefault()}
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        <Check />
+      </Button>
     </form>
   );
 }
@@ -146,8 +187,9 @@ function ImageButton({
   return (
     <>
       <Button
-        variant="secondary"
+        variant="outline"
         size="lg"
+        className={CELL}
         disabled={busy}
         onClick={() => picker.current?.click()}
       >
@@ -189,8 +231,10 @@ function SureButton({
   return (
     <Button
       variant="destructive"
-      size="lg"
-      className={sure ? 'bg-destructive/10' : undefined}
+      className={cn(
+        'mx-auto mt-4 h-10 px-4 text-sm',
+        sure && 'bg-destructive/10',
+      )}
       onClick={() => (sure ? onConfirm() : setSure(true))}
     >
       <Trash2 /> {sure ? 'Sure?' : label}

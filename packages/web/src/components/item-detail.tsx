@@ -73,6 +73,8 @@ export function ItemDetail({
     if (!item) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // a control that handles Escape itself (the Move to field)
+      if ((e.target as HTMLElement).closest?.('[data-own-escape]')) return;
       e.preventDefault();
       e.stopPropagation();
       onClose();

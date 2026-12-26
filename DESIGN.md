@@ -189,18 +189,33 @@ small). The whole row is the target.
   ending is ignored, so a drag never opens the sheet. In select mode a tap
   toggles the checkbox instead.
 - **The sheet** is `ItemDetail` with `sheet` and `actions`: picture, name,
-  details, then full-width 48px buttons (`components/item-actions.tsx`): Rank
-  again; "Move to #" with a number field and Go (`parseMoveTo` in
-  `lib/move-to.ts`; 1 to the list size, otherwise an inline error); Replace or
-  Add image; Not interested; Remove (two taps, the first reads "Sure?").
-  Rank again and Move to only show once ranking is finished; Not interested
-  and Remove always. A bottom sheet on phones, a centred dialog on desktop.
+  details, then the actions (`components/item-actions.tsx`): a 2×2 grid of
+  equal 48px buttons with 8px gaps, and a small Remove below.
+  ```
+  [ Rank again     ] [ Move to…       ]
+  [ Replace image  ] [ Not interested ]
+              Remove
+  ```
+  Rank again is the filled primary button; the others are outline. Rank again
+  and Move to only show once ranking is finished, so before that the grid is
+  just Replace or Add image and Not interested (one row).
+- **Move to…** is a normal button until tapped; then that same grid cell
+  becomes a compact number field (focused at once, `inputMode="numeric"`,
+  placeholder "1–8") and a ✓ button. Enter or ✓ moves (`parseMoveTo` in
+  `lib/move-to.ts`; 1 to the list size, otherwise a compact error under the
+  grid, never widening the cell); Escape or tapping elsewhere (blur) goes back
+  to the button. ✓ keeps the field focused on press so it doesn't count as a
+  blur.
+- **Remove** is centred below the grid, small red text with extra space above;
+  two taps, the first reads "Sure?".
+- A bottom sheet on phones, a centred dialog on desktop, with the same layout.
   Close with ×, the backdrop, swipe down (from the top of its scroll), Escape
   or back; focus returns to the row. Actions that leave the page (Rank again,
   Move back) use `hide()` so closing doesn't undo the navigation.
 - **Not interested** from the sheet shows a "Moved X to Not interested" banner
   with Undo (the dismiss is one undo step).
-- **Not interested rows** open the same sheet with Move back, image and Remove.
+- **Not interested rows** open the same sheet: [ Move back ] [ Replace image ]
+  in one row, Remove below.
 - **Tap guard** (`lib/tap-guard.ts`): when the ranking screen goes away (end of
   a ranking or a rank-again run), clicks and Enter on the results page are
   ignored for 400ms, so quick extra taps from the last answer don't open
