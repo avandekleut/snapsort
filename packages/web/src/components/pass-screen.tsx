@@ -7,6 +7,7 @@ import {
   useTransform,
   type MotionValue,
   type PanInfo,
+  useReducedMotion,
 } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CopiesPill } from '@/components/copies-pill';
@@ -235,6 +236,7 @@ function SwipeCard({
   const outOpacity = useTransform(x, [-DISTANCE, -20], [1, 0]);
   const press = useRef<{ x: number; y: number; t: number } | null>(null);
   const current = role === 'current';
+  const reduced = useReducedMotion();
 
   // Share the drag position with the page, for the background tint.
   useEffect(() => {
@@ -251,7 +253,7 @@ function SwipeCard({
   useEffect(() => {
     if (role === 'exit') {
       const controls = animate(x, keep ? 700 : -700, {
-        duration: 0.22,
+        duration: reduced ? 0.01 : 0.18,
         ease: 'easeIn',
         onComplete: onGone,
       });

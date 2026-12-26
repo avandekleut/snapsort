@@ -146,6 +146,11 @@ export function useLists(): List[] {
   return useSyncExternalStore(subscribe, read);
 }
 
+/** The current list, read straight from the store (never a stale render). */
+export function getList(id: string): List | undefined {
+  return read().find((list) => list.id === id);
+}
+
 export function useList(id: string): List | undefined {
   return useLists().find((list) => list.id === id);
 }

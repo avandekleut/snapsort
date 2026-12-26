@@ -27,6 +27,7 @@ import {
 } from '@/lib/insertion';
 import {
   dismiss,
+  getList,
   needsChoice,
   setSort,
   undo,
@@ -75,9 +76,9 @@ export function RankPage() {
 
 function ComparePage({ listId }: { listId: string }) {
   const list = useList(listId);
-  const [picked, setPicked] = useState<number | null>(null);
   // The side whose item is being marked not interested, while its card fades.
   const [dismissing, setDismissing] = useState<number | null>(null);
+  const dismissingRef = useRef(false);
   const [pulse, setPulse] = useState(0);
   const stacked = useMediaQuery(STACKED);
   const compact = useMediaQuery(COMPACT);
@@ -90,9 +91,6 @@ function ComparePage({ listId }: { listId: string }) {
   const sort = list?.sort;
   const q = sort ? question(sort) : null;
   const flip = q ? !currentFirst(q.current, q.opponent) : false;
-  const sides: Answer[] = flip
-    ? ['opponent', 'current']
-    : ['current', 'opponent'];
 
   // No pull-to-refresh or rubber-banding on this screen.
   useEffect(() => {
@@ -136,29 +134,35 @@ function ComparePage({ listId }: { listId: string }) {
     for (const id of nextItems(sort)) preload(byId.get(id));
   }, [sort, items]);
 
+  // Answers apply at once, against the latest stored question, so several
+  // quick taps or keys each land in order even before React re-renders.
   const choose = useCallback(
-    (choice: Answer, side: number | null) => {
-      if (!list || picked !== null || dismissing !== null) return;
-      setPicked(side ?? -1);
-      setTimeout(() => {
-        setSort(list.id, answer(list.sort, choice));
-        setPicked(null);
-      }, 160);
+    (side: 0 | 1 | null) => {
+      const latest = getList(listId);
+      if (!latest || dismissingRef.current) return;
+      const next = question(latest.sort);
+      if (!next) return;
+      const first = currentFirst(next.current, next.opponent);
+      const choice: Answer =
+        side === null ? 'tie' : (side === 0) === first ? 'current' : 'opponent';
+      setSort(latest.id, answer(latest.sort, choice));
     },
-    [list, picked, dismissing],
+    [listId],
   );
 
   const dismissSide = useCallback(
     (itemId: string, side: number) => {
-      if (!list || picked !== null || dismissing !== null) return;
+      if (!list || dismissingRef.current) return;
+      dismissingRef.current = true;
       setDismissing(side);
       setTimeout(() => {
         dismiss(list.id, itemId);
+        dismissingRef.current = false;
         setDismissing(null);
         setPulse((p) => p + 1);
-      }, 140);
+      }, 120);
     },
-    [list, picked, dismissing],
+    [list],
   );
 
   useEffect(() => {
@@ -170,17 +174,17 @@ function ComparePage({ listId }: { listId: string }) {
         return;
       if (e.key === ' ' && target?.closest('button, a')) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === '1')
-        choose(sides[0]!, 0);
+        choose(0);
       else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === '2')
-        choose(sides[1]!, 1);
-      else if (e.key === ' ' || e.key === '=') choose('tie', null);
+        choose(1);
+      else if (e.key === ' ' || e.key === '=') choose(null);
       else if (e.key === 'Backspace' || e.key === 'z') undo(list.id);
       else return;
       e.preventDefault();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [list, choose, sides, detail.item]);
+  }, [list, choose, detail.item]);
 
   if (!list) return <Navigate to="/" />;
   if (isDone(list.sort) || !q) {
@@ -254,34 +258,30 @@ function ComparePage({ listId }: { listId: string }) {
             stacked ? 'grid-rows-2' : 'grid-cols-2',
           )}
         >
-          <AnimatePresence mode="popLayout" initial={false}>
-            {pair.map((id, side) => (
-              <motion.div
-                key={`${q.current}:${q.opponent}:${list.sort.answered}:${side}`}
-                className="h-full min-h-0 min-w-0 will-change-transform"
-                initial={{ opacity: 0, y: 12 }}
-                animate={
-                  dismissing === side
-                    ? { opacity: 0, y: 0, scale: 0.85 }
-                    : {
-                        opacity: picked !== null && picked !== side ? 0.4 : 1,
-                        y: 0,
-                        scale: picked === side ? 1.02 : 1,
-                      }
-                }
-                exit={{ opacity: 0, transition: { duration: 0.1 } }}
-                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-              >
-                <Choice
-                  item={byId.get(id)!}
-                  keyHint={stacked ? null : side === 0 ? '←' : '→'}
-                  onClick={() => choose(sides[side]!, side)}
-                  onDismiss={() => dismissSide(id, side)}
-                  onInfo={() => detail.open(byId.get(id)!)}
-                />
-              </motion.div>
-            ))}
-          </AnimatePresence>
+          {pair.map((id, side) => (
+            <motion.div
+              // A new pair appears at once (a very short fade, no movement);
+              // the old one is dropped immediately so it can't catch a tap.
+              key={`${q.current}:${q.opponent}:${list.sort.answered}:${side}`}
+              className="h-full min-h-0 min-w-0"
+              initial={{ opacity: 0 }}
+              animate={
+                dismissing === side
+                  ? { opacity: 0, scale: 0.85 }
+                  : { opacity: 1, scale: 1 }
+              }
+              whileTap={dismissing === null ? { scale: 0.97 } : undefined}
+              transition={{ duration: dismissing === side ? 0.12 : 0.08 }}
+            >
+              <Choice
+                item={byId.get(id)!}
+                keyHint={stacked ? null : side === 0 ? '←' : '→'}
+                onClick={() => choose(side as 0 | 1)}
+                onDismiss={() => dismissSide(id, side)}
+                onInfo={() => detail.open(byId.get(id)!)}
+              />
+            </motion.div>
+          ))}
         </main>
 
         {showSidebar && !compact && (
@@ -325,7 +325,7 @@ function ComparePage({ listId }: { listId: string }) {
           variant="outline"
           size="lg"
           className="min-h-12 w-1/2 min-w-40"
-          onClick={() => choose('tie', null)}
+          onClick={() => choose(null)}
         >
           <Equal /> Can’t decide
         </Button>

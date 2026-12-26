@@ -147,6 +147,13 @@ and details only.
   a history entry (`useItemDetail`), so the phone's back gesture closes the
   view instead of leaving the page.
 
+### Speed over flourish
+
+Ranking takes hundreds of comparisons, so answers apply instantly: the next
+pair shows within ~100ms (an 80ms opacity fade, no movement), the tapped card
+presses to 0.97 for feedback, and rapid taps or keys each register in order.
+Pass cards fly off in 0.18s. Motion respects `prefers-reduced-motion`.
+
 ### Copies pill
 
 An item with more than one copy shows a small muted "×3" pill, right-aligned in
