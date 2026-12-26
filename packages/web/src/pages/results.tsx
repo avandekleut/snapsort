@@ -325,7 +325,7 @@ export function ResultsPage() {
             ? () => {
                 const item = detail.item;
                 if (!item) return;
-                detail.close();
+                detail.hide();
                 rankAgain([item.id]);
               }
             : undefined

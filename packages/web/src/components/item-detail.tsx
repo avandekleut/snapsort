@@ -33,7 +33,10 @@ export function useItemDetail() {
     if (window.history.state?.[MARK]) window.history.back();
   }, []);
 
-  return { item, open, close };
+  /** Hide the view without touching history, for when the page navigates on. */
+  const hide = useCallback(() => setItem(null), []);
+
+  return { item, open, close, hide };
 }
 
 /**
