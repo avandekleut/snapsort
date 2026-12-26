@@ -89,7 +89,7 @@ type Handler = { handleKeyDown: (event: Event) => void };
  * Whole-row dragging: mouse after 5px of movement, touch after a 300ms hold
  * (a normal swipe still scrolls), keyboard with space and arrows.
  */
-export function useRowSensors() {
+export function useRowSensors({ enterOpens = false } = {}) {
   return useSensors(
     useSensor(RowMouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(RowTouchSensor, {
@@ -97,6 +97,14 @@ export function useRowSensors() {
     }),
     useSensor(RowKeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
+      // Where Enter opens the row, only space picks it up (Enter still drops).
+      keyboardCodes: enterOpens
+        ? { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] }
+        : {
+            start: ['Space', 'Enter'],
+            cancel: ['Escape'],
+            end: ['Space', 'Enter'],
+          },
     }),
   );
 }

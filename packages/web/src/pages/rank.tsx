@@ -42,6 +42,7 @@ import {
   type Item,
 } from '@/lib/lists';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
+import { markRankScreenLeft } from '@/lib/tap-guard';
 import { ChoiceScreen } from '@/components/choice-screen';
 import { PassScreen } from '@/components/pass-screen';
 import { againText } from '@/lib/again';
@@ -87,6 +88,8 @@ function ComparePage({ listId }: { listId: string }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
   const detail = useItemDetail();
+  // Taps still landing as the results page appears must not act there.
+  useEffect(() => () => markRankScreenLeft(), []);
   const [landed, setLanded] = useState<Landed | null>(null);
   const placedBefore = useRef<string[] | null>(null);
   // The milestone just reached: glows the bar and shows its label briefly.

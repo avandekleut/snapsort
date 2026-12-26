@@ -14,16 +14,10 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
-import {
-  ChevronRight,
-  Ellipsis,
-  ListRestart,
-  Plus,
-  Undo2,
-  X,
-} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, ListRestart, Plus, Undo2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
+import { ItemActions } from '@/components/item-actions';
 import { ItemEntry } from '@/components/item-entry';
 import { SettingsSheet } from '@/components/settings-sheet';
 import { hasImage, Thumb } from '@/components/thumb';
@@ -34,6 +28,7 @@ import { isDone, move, progress } from '@/lib/insertion';
 import {
   addToList,
   cancelRankAgain,
+  dismiss,
   removeFromList,
   restoreItem,
   setItemImage,
@@ -44,6 +39,11 @@ import {
   type Item,
   type NewItem,
 } from '@/lib/lists';
+import {
+  DRAG_RELEASE_MS,
+  resultsTapBlocked,
+  tapBlocked,
+} from '@/lib/tap-guard';
 import { cn } from '@/lib/utils';
 import { listRoute } from '@/router';
 
@@ -55,7 +55,11 @@ export function ResultsPage() {
   const [showOut, setShowOut] = useState(false);
   const [newItems, setNewItems] = useState<NewItem[]>([]);
 
-  const sensors = useRowSensors();
+  const sensors = useRowSensors({ enterOpens: true });
+  const dragEnded = useRef<number | null>(null);
+  const opener = useRef<Element | null>(null);
+  // The item just moved to Not interested, for the Undo banner.
+  const [outId, setOutId] = useState<string | null>(null);
   const detail = useItemDetail();
   const [selecting, setSelecting] = useState(false);
   // In the order they were ticked.
@@ -81,6 +85,12 @@ export function ResultsPage() {
     .map((id) => byId.get(id)!)
     .filter(Boolean);
   const total = list.sort.sorted.length + list.sort.pending.length;
+  // The open sheet's item, read fresh so a new image shows at once.
+  const sheetItem = detail.item ? (byId.get(detail.item.id) ?? null) : null;
+  const sheetRanked = sheetItem
+    ? !list.notInterested.includes(sheetItem.id)
+    : false;
+  const rankOf = sheetItem ? list.sort.sorted.indexOf(sheetItem.id) + 1 : 0;
 
   const moveTo = (id: string, index: number) => {
     setSort(list.id, move(list.sort, id, index));
@@ -92,6 +102,21 @@ export function ResultsPage() {
     moveTo(String(active.id), list!.sort.sorted.indexOf(String(over.id)));
   }
 
+  /** A row was tapped or Entered: open its sheet, unless a drag just ended. */
+  function open(item: Item) {
+    if (tapBlocked(performance.now(), dragEnded.current, DRAG_RELEASE_MS))
+      return;
+    opener.current = document.activeElement;
+    detail.open(item);
+  }
+
+  function closeSheet() {
+    detail.close();
+    const el = opener.current;
+    opener.current = null;
+    if (el instanceof HTMLElement) setTimeout(() => el.focus(), 0);
+  }
+
   function rankAgain(ids: string[]) {
     if (!startRankAgain(list!.id, ids)) return;
     setSelecting(false);
@@ -100,7 +125,9 @@ export function ResultsPage() {
   }
 
   function toggle(id: string) {
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+    setSelected((s) =>
+      s.includes(id) ? s.filter((x) => x !== id) : [...s, id],
+    );
   }
 
   function add() {
@@ -111,7 +138,16 @@ export function ResultsPage() {
   }
 
   return (
-    <main className="flex flex-col gap-5 py-4">
+    <main
+      className="flex flex-col gap-5 py-4"
+      // Right after the ranking screen hands over, extra taps from the last
+      // answers must not open sheets or start things.
+      onClickCapture={(e) => {
+        if (!resultsTapBlocked()) return;
+        e.stopPropagation();
+        e.preventDefault();
+      }}
+    >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-semibold tracking-tight">
@@ -121,7 +157,7 @@ export function ResultsPage() {
             {done
               ? selecting
                 ? 'Tick the items to rank again.'
-                : 'Drag a row to adjust, or tap a number to move an item.'
+                : 'Tap an item for options, or hold and drag to reorder.'
               : 'Ranked so far.'}
           </p>
         </div>
@@ -184,6 +220,33 @@ export function ResultsPage() {
         </div>
       )}
 
+      {outId && list.history.at(-1)?.removed === outId && (
+        <div className="flex items-center gap-2 rounded-lg border bg-accent p-2 pl-4 text-sm">
+          <span className="min-w-0 flex-1 truncate">
+            Moved {byId.get(outId)?.label ?? 'item'} to Not interested
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              undo(list.id);
+              setOutId(null);
+            }}
+          >
+            <Undo2 /> Undo
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            aria-label="Dismiss"
+            onClick={() => setOutId(null)}
+          >
+            <X />
+          </Button>
+        </div>
+      )}
+
       {!done && !list.triage && (
         <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">
           <div className="flex flex-1 flex-col gap-2">
@@ -225,7 +288,13 @@ export function ResultsPage() {
         sensors={sensors}
         collisionDetection={closestCenter}
         onDragStart={onLift}
-        onDragEnd={onDragEnd}
+        onDragEnd={(e) => {
+          dragEnded.current = performance.now();
+          onDragEnd(e);
+        }}
+        onDragCancel={() => {
+          dragEnded.current = performance.now();
+        }}
       >
         <SortableContext
           items={list.sort.sorted}
@@ -237,19 +306,12 @@ export function ResultsPage() {
                 key={item.id}
                 item={item}
                 index={index}
-                count={ranked.length}
                 editable={done && !selecting}
                 selecting={selecting}
                 checked={selected.includes(item.id)}
                 onToggle={() => toggle(item.id)}
                 flash={flash.includes(item.id)}
-                onOpen={() => detail.open(item)}
-                onRankAgain={() => rankAgain([item.id])}
-                onMove={(to) => moveTo(item.id, to)}
-                onRemove={() => removeFromList(list.id, item.id)}
-                onImage={async (file) =>
-                  setItemImage(list.id, item.id, await saveImage(file))
-                }
+                onOpen={() => open(item)}
               />
             ))}
           </ol>
@@ -277,25 +339,16 @@ export function ResultsPage() {
               {thrownOut.map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-center gap-3 rounded-lg border bg-card p-2 pr-1 text-muted-foreground"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${item.label}, not interested, open`}
+                  onClick={() => open(item)}
+                  onKeyDown={(e) => openOnKey(e, () => open(item), true)}
+                  className="flex cursor-pointer items-center gap-3 rounded-lg border bg-card p-2 text-muted-foreground hover:bg-muted/50"
                 >
                   <Thumb item={item} className="size-10" />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   <CopiesPill copies={item.copies} />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      restoreItem(list.id, item.id);
-                      if (!list.triage)
-                        void navigate({
-                          to: '/lists/$listId/rank',
-                          params: { listId },
-                        });
-                    }}
-                  >
-                    <Undo2 /> Move back
-                  </Button>
                 </li>
               ))}
             </ul>
@@ -318,80 +371,119 @@ export function ResultsPage() {
       )}
 
       <ItemDetail
-        item={detail.item}
-        onClose={detail.close}
-        onRankAgain={
-          done && !selecting
-            ? () => {
-                const item = detail.item;
-                if (!item) return;
-                detail.hide();
-                rankAgain([item.id]);
+        sheet
+        item={sheetItem}
+        onClose={closeSheet}
+        actions={
+          sheetItem && (
+            <ItemActions
+              rank={rankOf}
+              count={ranked.length}
+              hasImage={hasImage(sheetItem)}
+              onRankAgain={
+                sheetRanked && done
+                  ? () => {
+                      detail.hide();
+                      rankAgain([sheetItem.id]);
+                    }
+                  : undefined
               }
-            : undefined
+              onMove={
+                sheetRanked && done
+                  ? (to) => {
+                      moveTo(sheetItem.id, to);
+                      closeSheet();
+                    }
+                  : undefined
+              }
+              onImage={async (file) => {
+                if (!isImageFile(file)) throw new Error('not an image');
+                setItemImage(list.id, sheetItem.id, await saveImage(file));
+              }}
+              onOut={
+                sheetRanked
+                  ? () => {
+                      dismiss(list.id, sheetItem.id);
+                      setOutId(sheetItem.id);
+                      closeSheet();
+                    }
+                  : undefined
+              }
+              onBack={
+                sheetRanked
+                  ? undefined
+                  : () => {
+                      detail.hide();
+                      restoreItem(list.id, sheetItem.id);
+                      if (!list.triage)
+                        void navigate({
+                          to: '/lists/$listId/rank',
+                          params: { listId },
+                        });
+                    }
+              }
+              onRemove={() => {
+                removeFromList(list.id, sheetItem.id);
+                closeSheet();
+              }}
+            />
+          )
         }
       />
     </main>
   );
 }
 
+/** Enter opens (space too, on rows that aren't draggable), unless the tap guard is up. */
+function openOnKey(e: KeyboardEvent, open: () => void, space = false) {
+  if (e.target !== e.currentTarget) return;
+  if (e.key !== 'Enter' && !(space && e.key === ' ')) return;
+  e.preventDefault();
+  if (!resultsTapBlocked()) open();
+}
+
 function Row({
   item,
   index,
-  count,
   editable,
   selecting,
   checked,
   onToggle,
   flash,
   onOpen,
-  onRankAgain,
-  onMove,
-  onRemove,
-  onImage,
 }: {
   item: Item;
   index: number;
-  count: number;
   editable: boolean;
   selecting: boolean;
   checked: boolean;
   onToggle: () => void;
   flash: boolean;
   onOpen: () => void;
-  onRankAgain: () => void;
-  onMove: (index: number) => void;
-  onRemove: () => void;
-  onImage: (file: File) => Promise<void>;
 }) {
   const { isDragging, rowProps } = useSortableRow(item.id, !editable);
-  const [editing, setEditing] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
-
-  async function pick(file: File | undefined) {
-    if (!file || !isImageFile(file)) return;
-    setUploading(true);
-    setFailed(false);
-    try {
-      await onImage(file);
-    } catch {
-      setFailed(true);
-    } finally {
-      setUploading(false);
-    }
-  }
+  const { onKeyDown: dragKey, ...rest } = rowProps as typeof rowProps & {
+    onKeyDown?: (e: KeyboardEvent) => void;
+  };
 
   return (
     <li
-      {...rowProps}
+      {...rest}
+      // Rows that can't be dragged (select mode, mid-ranking) get the button
+      // role and tab stop dnd-kit would otherwise add.
+      {...(!editable && !selecting ? { role: 'button', tabIndex: 0 } : {})}
+      aria-label={selecting ? undefined : `${index + 1}. ${item.label}, open`}
       data-item={item.id}
-      onClick={selecting ? onToggle : undefined}
+      onClick={selecting ? onToggle : onOpen}
+      onKeyDown={(e) => {
+        dragKey?.(e);
+        if (selecting || isDragging) return;
+        openOnKey(e, onOpen, !editable);
+      }}
       className={cn(
-        'group relative flex items-center gap-3 rounded-lg border bg-card p-2 pr-1 transition-shadow duration-700',
+        'group relative flex items-center gap-3 rounded-lg border bg-card p-2 pr-3 transition-shadow duration-700',
         rowClass(editable, isDragging),
-        selecting && 'cursor-pointer',
+        !isDragging && 'cursor-pointer',
         checked && 'border-primary bg-primary/10',
         flash && 'ring-2 ring-primary',
       )}
@@ -406,155 +498,13 @@ function Row({
           className="ml-1 size-5 shrink-0 cursor-pointer accent-primary"
         />
       )}
-      {editing ? (
-        <input
-          autoFocus
-          type="number"
-          min={1}
-          max={count}
-          defaultValue={index + 1}
-          className="h-8 w-12 rounded-md border bg-background text-center text-sm tabular-nums"
-          onBlur={() => setEditing(false)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setEditing(false);
-            if (e.key === 'Enter') {
-              const to = Number(e.currentTarget.value);
-              if (Number.isInteger(to)) onMove(to - 1);
-              setEditing(false);
-            }
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          disabled={!editable}
-          onClick={() => setEditing(true)}
-          className="h-8 w-12 shrink-0 cursor-pointer rounded-md text-sm font-semibold text-muted-foreground tabular-nums hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent"
-          aria-label={`Rank ${index + 1}, move`}
-        >
-          {index + 1}
-        </button>
-      )}
-      <button
-        type="button"
-        disabled={uploading || selecting}
-        onClick={() => picker.current?.click()}
-        className={cn(
-          'shrink-0 cursor-pointer rounded-md hover:opacity-80 disabled:cursor-wait disabled:opacity-50',
-          selecting && 'disabled:cursor-pointer disabled:opacity-100',
-          failed && 'ring-2 ring-destructive',
-        )}
-        aria-label={`${hasImage(item) ? 'Replace' : 'Add'} image for ${item.label}`}
-        title={failed ? 'Could not read that image' : 'Add or replace image'}
-      >
-        <Thumb item={item} className="size-10" />
-      </button>
-      <input
-        ref={picker}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          void pick(e.target.files?.[0]);
-          e.target.value = '';
-        }}
-      />
-      {selecting ? (
-        <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      ) : (
-        <button
-          type="button"
-          onClick={onOpen}
-          title="Details"
-          className="min-w-0 flex-1 cursor-pointer truncate text-left hover:underline"
-        >
-          {item.label}
-        </button>
-      )}
+      <span className="w-8 shrink-0 text-center text-sm font-semibold text-muted-foreground tabular-nums">
+        {index + 1}
+      </span>
+      <Thumb item={item} className="size-10 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
       <CopiesPill copies={item.copies} />
-      {!selecting && (
-        <>
-          <RowMenu label={item.label} onRankAgain={onRankAgain} />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8 text-muted-foreground"
-            onClick={onRemove}
-            aria-label={`Remove ${item.label}`}
-          >
-            <X />
-          </Button>
-        </>
-      )}
       {editable && <GripCue />}
     </li>
-  );
-}
-
-/** Row actions. Its button must not start a drag, so it keeps pointer events to itself. */
-function RowMenu({
-  label,
-  onRankAgain,
-}: {
-  label: string;
-  onRankAgain: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
-      if (e instanceof PointerEvent && box.current?.contains(e.target as Node))
-        return;
-      setOpen(false);
-    };
-    window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', close);
-    return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', close);
-    };
-  }, [open]);
-  const own = (e: React.SyntheticEvent) => e.stopPropagation();
-  return (
-    <div
-      ref={box}
-      className="relative"
-      onMouseDown={own}
-      onTouchStart={own}
-      onKeyDown={own}
-    >
-      <Button
-        variant="ghost"
-        size="icon"
-        className="size-8 text-muted-foreground"
-        aria-label={`More actions for ${label}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <Ellipsis />
-      </Button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute top-full right-0 z-30 mt-1 min-w-36 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
-        >
-          <button
-            type="button"
-            role="menuitem"
-            autoFocus
-            className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-            onClick={() => {
-              setOpen(false);
-              onRankAgain();
-            }}
-          >
-            <ListRestart className="size-4" /> Rank again
-          </button>
-        </div>
-      )}
-    </div>
   );
 }

@@ -35,10 +35,9 @@ and turns them into a result: an allocation (who gets what) or a vote.
    It doesn't record new comparisons.
 6. **Re-sort** starts the comparisons again from scratch.
 7. **Rank again** sends ranked items back through the search from scratch.
-   - **Entry points** (results page): a "…" menu on each row, a "Rank again"
-     button in the item detail view (opened by tapping a row's name), and a
-     "Select" mode (checkboxes, drag off) with "Rank N again". The row menu
-     button doesn't start a drag.
+   - **Entry points** (results page): tap a row to open its item sheet
+     (see "Results rows and the item sheet" below) and press "Rank again",
+     or use "Select" mode (checkboxes, drag off) with "Rank N again".
    - **Mechanics** (`rankAgain` in `insertion.ts`, `startRankAgain` in
      `lists.ts`): the items leave the sorted list and wait as pending, in
      random order (like normal insertion, not selection order), and are placed
@@ -178,6 +177,37 @@ not interested on each, then rank only the keepers.
   every person. So throwing items out never changes the ranks of the items you
   kept, and nobody gets an unwanted item while someone else could get a wanted
   one instead.
+
+### Results rows and the item sheet
+
+Rows on the results page are just rank number, thumbnail, name and copies
+pill (no "…" menu, number button or image picker: their touch targets were too
+small). The whole row is the target.
+
+- **Tap opens the item sheet; hold drags.** The 300ms touch delay and 5px mouse
+  distance stay, so a tap never starts a drag. A click within 300ms of a drag
+  ending is ignored, so a drag never opens the sheet. In select mode a tap
+  toggles the checkbox instead.
+- **The sheet** is `ItemDetail` with `sheet` and `actions`: picture, name,
+  details, then full-width 48px buttons (`components/item-actions.tsx`): Rank
+  again; "Move to #" with a number field and Go (`parseMoveTo` in
+  `lib/move-to.ts`; 1 to the list size, otherwise an inline error); Replace or
+  Add image; Not interested; Remove (two taps, the first reads "Sure?").
+  Rank again and Move to only show once ranking is finished; Not interested
+  and Remove always. A bottom sheet on phones, a centred dialog on desktop.
+  Close with ×, the backdrop, swipe down (from the top of its scroll), Escape
+  or back; focus returns to the row. Actions that leave the page (Rank again,
+  Move back) use `hide()` so closing doesn't undo the navigation.
+- **Not interested** from the sheet shows a "Moved X to Not interested" banner
+  with Undo (the dismiss is one undo step).
+- **Not interested rows** open the same sheet with Move back, image and Remove.
+- **Tap guard** (`lib/tap-guard.ts`): when the ranking screen goes away (end of
+  a ranking or a rank-again run), clicks and Enter on the results page are
+  ignored for 400ms, so quick extra taps from the last answer don't open
+  sheets or start things.
+- **Keyboard:** rows are focusable. Enter opens the sheet; space picks up for
+  keyboard reorder, arrows move, space or Enter drops (Enter only picks up in
+  the ranking sidebar's list).
 
 ### Item detail view
 
