@@ -45,24 +45,32 @@ export function HomePage() {
         </div>
       ) : lists.length === 0 && !incomplete ? (
         <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-          No lists yet. Paste some items or upload a spreadsheet to start.
+          No lists yet. Create one to start.
         </div>
       ) : (
         <ul className="flex flex-col gap-2">
           {lists.map((list) => {
             const done = !needsWork(list);
+            const empty = list.items.length === 0;
             return (
               <li key={list.id}>
                 <Link
-                  to={done ? '/lists/$listId' : '/lists/$listId/rank'}
+                  to={
+                    list.items.length < 2
+                      ? '/lists/$listId/edit'
+                      : done
+                        ? '/lists/$listId'
+                        : '/lists/$listId/rank'
+                  }
                   params={{ listId: list.id }}
                   className="flex items-center gap-4 rounded-lg border bg-card p-4 transition-colors hover:bg-muted"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{list.name}</div>
                     <div className="text-xs text-muted-foreground">
-                      {list.items.length - list.notInterested.length} items ·{' '}
-                      {done ? 'ranked' : 'in progress'}
+                      {empty
+                        ? 'No items yet'
+                        : `${list.items.length - list.notInterested.length} items · ${done ? 'ranked' : 'in progress'}`}
                     </div>
                   </div>
                   {!done && !list.triage && (

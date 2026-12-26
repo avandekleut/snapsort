@@ -8,6 +8,7 @@ import {
 import { ToastHost } from './components/toast-host';
 import { useMe } from './lib/me';
 import { AccountPage } from './pages/account';
+import { EditListPage } from './pages/edit-list';
 import { HomePage } from './pages/home';
 import { NewListPage } from './pages/new-list';
 import { RankPage } from './pages/rank';
@@ -67,6 +68,12 @@ export const listRoute = createRoute({
   component: ResultsPage,
 });
 
+export const editRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/lists/$listId/edit',
+  component: EditListPage,
+});
+
 export const rankRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lists/$listId/rank',
@@ -80,6 +87,7 @@ export const router = createRouter({
     accountRoute,
     listRoute,
     rankRoute,
+    editRoute,
   ]),
   defaultPreload: 'intent',
 });
