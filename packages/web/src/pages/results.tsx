@@ -14,43 +14,38 @@ import {
   SortableContext,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, ListRestart, Plus } from 'lucide-react';
+import { Link, Navigate, useNavigate } from '@tanstack/react-router';
+import { ChevronRight, ListRestart, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ItemActions } from '@/components/item-actions';
-import { ItemEntry } from '@/components/item-entry';
 import { SettingsSheet } from '@/components/settings-sheet';
-import { hasImage, Thumb } from '@/components/thumb';
+import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { LoadGate } from '@/components/load-gate';
-import { isImageFile, prepareImage } from '@/lib/images';
+import { useMe } from '@/lib/me';
 import { isDone, move, progress } from 'shared';
 import {
-  addToList,
   cancelRankAgain,
   dismiss,
   getList,
-  removeFromList,
+  hasStarted,
+  placeUnplaced,
   restoreItem,
-  restoreSnapshot,
-  setItemImage,
   setSort,
+  unplacedIds,
   startRankAgain,
   undo,
   useListState,
-  finishRemove,
   type Item,
-  type NewItem,
 } from '@/lib/lists';
 import {
   DRAG_RELEASE_MS,
   resultsTapBlocked,
   tapBlocked,
 } from '@/lib/tap-guard';
-import { messageOf } from '@/lib/api';
-import { showError, showToast } from '@/lib/toast';
+import { showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { listRoute } from '@/router';
 
@@ -58,10 +53,8 @@ export function ResultsPage() {
   const { listId } = listRoute.useParams();
   const { list, status, retry } = useListState(listId);
   const navigate = useNavigate();
-  const [adding, setAdding] = useState(false);
-  const [addingNow, setAddingNow] = useState(false);
+  const me = useMe();
   const [showOut, setShowOut] = useState(false);
-  const [newItems, setNewItems] = useState<NewItem[]>([]);
 
   const sensors = useRowSensors({ enterOpens: true });
   const dragEnded = useRef<number | null>(null);
@@ -114,7 +107,16 @@ export function ResultsPage() {
   );
 
   if (!list) return <LoadGate status={status} retry={retry} />;
+  // A new list has nothing to show yet: start ranking, or add items first.
+  if (!hasStarted(list))
+    return list.items.length >= 2 ? (
+      <Navigate to="/lists/$listId/rank" params={{ listId }} />
+    ) : (
+      <Navigate to="/lists/$listId/edit" params={{ listId }} />
+    );
 
+  const isOwner = me.data?.id === list.ownerId;
+  const unplaced = unplacedIds(list);
   const done = isDone(list.sort);
   const byId = new Map(list.items.map((item) => [item.id, item]));
   const ranked = list.sort.sorted.map((id) => byId.get(id)!).filter(Boolean);
@@ -162,20 +164,6 @@ export function ResultsPage() {
     );
   }
 
-  async function add() {
-    setAddingNow(true);
-    try {
-      await addToList(list!.id, newItems);
-      setAdding(false);
-      setNewItems([]);
-      void navigate({ to: '/lists/$listId/rank', params: { listId } });
-    } catch (e) {
-      showError(messageOf(e));
-    } finally {
-      setAddingNow(false);
-    }
-  }
-
   return (
     <main
       className="flex flex-col gap-5 py-4"
@@ -213,14 +201,17 @@ export function ResultsPage() {
               {selecting ? 'Done' : 'Select'}
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setAdding((a) => !a)}
-          >
-            <Plus /> Add
-          </Button>
-          <SettingsSheet list={list} className="size-8" popoverSide="bottom" />
+          {isOwner && (
+            <Link
+              to="/lists/$listId/edit"
+              params={{ listId }}
+              aria-label="Edit list"
+              className="inline-flex size-11 items-center justify-center rounded-md hover:bg-muted"
+            >
+              <Pencil className="size-4" />
+            </Link>
+          )}
+          <SettingsSheet list={list} className="size-11" popoverSide="bottom" />
         </div>
       </div>
 
@@ -258,22 +249,22 @@ export function ResultsPage() {
         </div>
       )}
 
-      {adding && (
-        <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-          <ItemEntry onChange={setNewItems} />
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setAdding(false)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={newItems.length === 0 || addingNow}
-              onClick={() => void add()}
-            >
-              {addingNow
-                ? 'Adding…'
-                : `Add ${newItems.length || ''} and rank them`}
-            </Button>
-          </div>
+      {unplaced.length > 0 && !list.triage && !list.again && (
+        <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">
+          <span className="flex-1 text-sm">
+            {unplaced.length === 1
+              ? '1 new item to place'
+              : `${unplaced.length} new items to place`}
+          </span>
+          <Button
+            size="lg"
+            onClick={() => {
+              placeUnplaced(list.id);
+              void navigate({ to: '/lists/$listId/rank', params: { listId } });
+            }}
+          >
+            Place {unplaced.length === 1 ? 'it' : 'them'}
+          </Button>
         </div>
       )}
 
@@ -368,7 +359,6 @@ export function ResultsPage() {
             <ItemActions
               rank={rankOf}
               count={ranked.length}
-              hasImage={hasImage(sheetItem)}
               onRankAgain={
                 sheetRanked && done
                   ? () => {
@@ -385,14 +375,6 @@ export function ResultsPage() {
                     }
                   : undefined
               }
-              onImage={async (file) => {
-                if (!isImageFile(file)) throw new Error('not an image');
-                await setItemImage(
-                  list.id,
-                  sheetItem.id,
-                  await prepareImage(file),
-                );
-              }}
               onOut={
                 sheetRanked
                   ? () => {
@@ -424,17 +406,6 @@ export function ResultsPage() {
                     }
               }
               keepLabel={list.triage !== null}
-              onRemove={() => {
-                const removed = sheetItem;
-                const before = removeFromList(list.id, removed.id);
-                closeSheet();
-                if (before)
-                  showToast({
-                    message: `Removed ${removed.label}`,
-                    undo: () => restoreSnapshot(before),
-                    onDone: () => void finishRemove(list.id, removed),
-                  });
-              }}
             />
           )
         }

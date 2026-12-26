@@ -1,48 +1,42 @@
 import {
   ArrowUpDown,
   Check,
-  ImagePlus,
-  ImageUp,
   ListPlus,
   ListRestart,
   ThumbsDown,
-  Trash2,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { parseMoveTo } from '@/lib/move-to';
 
-/** A 2×2 grid of 48px buttons, then a small Remove, for the results page's item sheet. */
+/**
+ * A grid of 48px buttons for the results page's item sheet. They only change
+ * this person's own ranking; editing the item itself is on the edit screen.
+ */
 export function ItemActions({
   rank,
   count,
-  hasImage,
   onRankAgain,
   onMove,
-  onImage,
   onOut,
   onBack,
   keepLabel,
-  onRemove,
 }: {
   /** 1-based rank, for a ranked item that can be moved and ranked again. */
   rank?: number;
   count: number;
-  hasImage: boolean;
   onRankAgain?: () => void;
   onMove?: (index: number) => void;
-  onImage: (file: File) => Promise<void>;
   onOut?: () => void;
   /** For items in "Not interested": put it back, to be ranked. */
   onBack?: () => void;
   /** True while a narrow-down pass is running: the item is kept, not queued to rank. */
   keepLabel?: boolean;
-  onRemove: () => void;
 }) {
   const [moveError, setMoveError] = useState('');
   return (
     <>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
         {onRankAgain && (
           <Button size="lg" className={CELL} onClick={onRankAgain}>
             <ListRestart /> Rank again
@@ -62,7 +56,6 @@ export function ItemActions({
             {keepLabel ? 'Keep' : 'Rank it'}
           </Button>
         )}
-        <ImageButton hasImage={hasImage} onImage={onImage} />
         {onOut && (
           <Button variant="outline" size="lg" className={CELL} onClick={onOut}>
             <ThumbsDown /> Not interested
@@ -74,13 +67,6 @@ export function ItemActions({
           {moveError}
         </p>
       )}
-      <Button
-        variant="destructive"
-        className="mx-auto mt-4 h-10 px-4 text-sm"
-        onClick={onRemove}
-      >
-        <Trash2 /> Remove
-      </Button>
     </>
   );
 }
@@ -168,57 +154,5 @@ function MoveTo({
         <Check />
       </Button>
     </form>
-  );
-}
-
-function ImageButton({
-  hasImage,
-  onImage,
-}: {
-  hasImage: boolean;
-  onImage: (file: File) => Promise<void>;
-}) {
-  const picker = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      await onImage(file);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <>
-      <Button
-        variant="outline"
-        size="lg"
-        className={CELL}
-        disabled={busy}
-        onClick={() => picker.current?.click()}
-      >
-        {hasImage ? <ImageUp /> : <ImagePlus />}
-        {failed
-          ? 'Could not read that image'
-          : hasImage
-            ? 'Replace image'
-            : 'Add image'}
-      </Button>
-      <input
-        ref={picker}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          void pick(e.target.files?.[0]);
-          e.target.value = '';
-        }}
-      />
-    </>
   );
 }
