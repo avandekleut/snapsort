@@ -34,10 +34,35 @@ and turns them into a result: an allocation (who gets what) or a vote.
 5. **After ranking**, drag to reorder or "move to #…" edits the list directly.
    It doesn't record new comparisons.
 6. **Re-sort** starts the comparisons again from scratch.
-7. **Adding items later** places only the new ones, about 7 questions each for
+7. **Rank again** sends ranked items back through the search from scratch.
+   - **Entry points** (results page): a "…" menu on each row, a "Rank again"
+     button in the item detail view (opened by tapping a row's name), and a
+     "Select" mode (checkboxes, drag off) with "Rank N again". The row menu
+     button doesn't start a drag.
+   - **Mechanics** (`rankAgain` in `insertion.ts`, `startRankAgain` in
+     `lists.ts`): the items leave the sorted list and wait as pending, in
+     random order (like normal insertion, not selection order), and are placed
+     one after another by ordinary binary insertion over everything that
+     remains, with no head start near the old position. One item takes about
+     log2(n) questions.
+   - **Screen:** the normal compare screen. The overall progress bar is
+     replaced by "Ranking Cherry again: about 6 questions" (or "Ranking 3 again:
+     about 18 questions"), the worst case left, counting down. No milestones
+     for these runs. A Cancel button sits in the header. On finishing, it
+     returns to the results page, scrolls to and briefly rings the new
+     positions, and shows "Ranked … again" with Undo.
+   - **Undo and cancel:** answers undo as usual; the run keeps its own history.
+     Cancel, or undoing past the first answer, restores the whole list as it
+     was (positions, not interested, milestones, history). A finished run is one
+     undo step on the results page. × during a run works as usual (on the item
+     being re-ranked it goes to Not interested; undo brings it back). Adding,
+     removing or re-sorting items, or moving one back from Not interested,
+     ends the run's cancel/undo ability (history is cleared, as it already is
+     for those).
+8. **Adding items later** places only the new ones, about 7 questions each for
    100 items. In a round, someone who already finished gets a short task for
    the new items, and their ranking counts as incomplete until they do it.
-8. Not doing: a score model (Elo, Bradley–Terry) or "keep refining" mode.
+9. Not doing: a score model (Elo, Bradley–Terry) or "keep refining" mode.
 
 ### Compare screen on phones
 
