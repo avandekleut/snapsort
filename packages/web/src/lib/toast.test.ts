@@ -39,4 +39,24 @@ describe('toast', () => {
     closeToast(a);
     expect(second).not.toHaveBeenCalled();
   });
+
+  it('an error toast has no Undo and is not repeated while showing', async () => {
+    const { showError, getToast } = await load();
+    showError('Offline');
+    showError('Offline');
+    const t = getToast();
+    expect(t?.tone).toBe('error');
+    expect(t?.undo).toBeUndefined();
+  });
+
+  it('an error waits for an undo toast to finish instead of replacing it', async () => {
+    const { showToast, showError, closeToast, getToast } = await load();
+    const onDone = vi.fn();
+    const id = showToast({ message: 'Deleted', undo: vi.fn(), onDone });
+    showError('Offline');
+    expect(getToast()?.message).toBe('Deleted');
+    closeToast(id);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(getToast()?.message).toBe('Offline');
+  });
 });

@@ -1,13 +1,17 @@
 import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
 import { FlaskConical, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { loadSampleLists } from '@/dev/samples';
 import { progress } from 'shared';
+import { messageOf } from '@/lib/api';
 import { needsWork, useLists } from '@/lib/lists';
+import { showError } from '@/lib/toast';
 
 export function HomePage() {
-  const lists = useLists();
+  const { lists, status, incomplete, retry } = useLists();
+  const [loadingSamples, setLoadingSamples] = useState(false);
 
   return (
     <main className="flex flex-col gap-6 py-4">
@@ -25,7 +29,21 @@ export function HomePage() {
         </Link>
       </div>
 
-      {lists.length === 0 ? (
+      {status === 'loading' ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          Loading…
+        </p>
+      ) : status === 'error' ? (
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-10 text-center text-muted-foreground"
+        >
+          Can’t reach the server. Check your connection.
+          <Button variant="outline" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      ) : lists.length === 0 && !incomplete ? (
         <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
           No lists yet. Paste some items or upload a spreadsheet to start.
         </div>
@@ -57,11 +75,26 @@ export function HomePage() {
         </ul>
       )}
 
+      {incomplete && status === 'ready' && (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Some lists didn’t load.{' '}
+          <button type="button" className="underline" onClick={retry}>
+            Try again
+          </button>
+        </p>
+      )}
+
       {(import.meta.env.DEV || import.meta.env.VITE_SAMPLES === '1') && (
         <Button
           variant="outline"
           className="self-start"
-          onClick={() => loadSampleLists(lists)}
+          disabled={loadingSamples}
+          onClick={() => {
+            setLoadingSamples(true);
+            loadSampleLists(lists)
+              .catch((e: unknown) => showError(messageOf(e)))
+              .finally(() => setLoadingSamples(false));
+          }}
         >
           <FlaskConical /> Load sample lists
         </Button>

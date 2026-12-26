@@ -29,7 +29,7 @@ export function ToastHost() {
         {toast && (
           <motion.div
             key={toast.id}
-            role="status"
+            role={toast.tone === 'error' ? 'alert' : 'status'}
             data-toast
             className="pointer-events-auto flex w-full max-w-md items-center gap-1 rounded-lg bg-foreground p-2 pl-4 text-sm text-background shadow-lg"
             initial={{ opacity: 0, y: 16 }}

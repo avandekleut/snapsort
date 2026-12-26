@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import {
   deleteList,
-  discardImages,
+  finishDelete,
   resort,
   restoreSnapshot,
   updateSettings,
@@ -165,7 +165,7 @@ function SettingsBody({
       });
   }
 
-  /** Deleted at once; its images wait until the toast can no longer undo it. */
+  /** Deleted at once; the server's copy waits until the toast can no longer undo it. */
   function doDelete() {
     onDone();
     const before = deleteList(list.id);
@@ -174,7 +174,7 @@ function SettingsBody({
       showToast({
         message: `Deleted ${before.list.name}`,
         undo: () => restoreSnapshot(before),
-        onDone: () => discardImages(before.list.items),
+        onDone: () => void finishDelete(before),
       });
   }
 
@@ -198,11 +198,7 @@ function SettingsBody({
         }
       />
       <div className="flex gap-2 border-t pt-3">
-        <Button
-          variant="outline"
-          className="flex-1"
-          onClick={doResort}
-        >
+        <Button variant="outline" className="flex-1" onClick={doResort}>
           <RotateCcw /> Re-sort
         </Button>
         <Button

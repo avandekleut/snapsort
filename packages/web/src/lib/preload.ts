@@ -1,4 +1,4 @@
-import type { NewItem } from './lists';
+import type { Pictured } from './lists';
 
 /** Images already asked for, kept so they stay in the decoded-image cache. */
 const loaded = new Map<string, HTMLImageElement>();
@@ -9,8 +9,8 @@ const LIMIT = 12;
  * once when its card appears (downloading alone still leaves a decode, which
  * shows up as a stutter on phones).
  */
-export function preload(item: NewItem | undefined) {
-  const src = item?.image && !item.imageKey ? item.image : null;
+export function preload(item: Pictured | undefined) {
+  const src = item?.image && !item.photo ? item.image : null;
   if (!src || loaded.has(src)) return;
   const img = new Image();
   img.decoding = 'async';

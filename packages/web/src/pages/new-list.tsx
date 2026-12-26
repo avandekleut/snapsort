@@ -4,6 +4,7 @@ import { ItemEntry } from '@/components/item-entry';
 import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { messageOf } from '@/lib/api';
 import { createList, PASS_THRESHOLD, type NewItem } from '@/lib/lists';
 
 export function NewListPage() {
@@ -13,11 +14,21 @@ export function NewListPage() {
   const [pass, setPass] = useState<boolean | null>(null);
   const passOn = pass ?? items.length > PASS_THRESHOLD;
 
-  function create() {
-    const list = createList(name.trim() || 'Untitled list', items, {
-      offerNarrowDown: passOn,
-    });
-    void navigate({ to: '/lists/$listId/rank', params: { listId: list.id } });
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create() {
+    setCreating(true);
+    setError(null);
+    try {
+      const list = await createList(name.trim() || 'Untitled list', items, {
+        offerNarrowDown: passOn,
+      });
+      void navigate({ to: '/lists/$listId/rank', params: { listId: list.id } });
+    } catch (e) {
+      setError(messageOf(e));
+      setCreating(false);
+    }
   }
 
   return (
@@ -68,9 +79,18 @@ export function NewListPage() {
         </label>
       )}
 
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <div className="flex justify-end">
-        <Button size="lg" disabled={items.length < 2} onClick={create}>
-          Start ranking
+        <Button
+          size="lg"
+          disabled={items.length < 2 || creating}
+          onClick={() => void create()}
+        >
+          {creating ? 'Creating…' : 'Start ranking'}
         </Button>
       </div>
     </main>

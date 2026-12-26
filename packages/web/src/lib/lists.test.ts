@@ -1,27 +1,96 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { answer, isDone, question } from 'shared';
+import type { Item as ServerItem, List as ServerList, Ranking } from 'shared';
 
-/** A tiny in-memory localStorage, and a fresh copy of the module per test. */
-async function load(saved?: unknown) {
-  const store = new Map<string, string>();
-  if (saved) store.set('snapsort.lists.v1', JSON.stringify(saved));
+/** A fresh copy of the module per test, with saving to the server switched off. */
+async function load() {
   vi.stubGlobal('localStorage', {
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => void store.set(k, v),
+    getItem: () => null,
+    setItem() {},
+    removeItem() {},
   });
-  vi.stubGlobal('window', {
-    addEventListener() {},
-    removeEventListener() {},
-  });
+  // Anything that does reach the network finds nothing there.
+  let made = 0;
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      // Adding items: the server numbers them.
+      if (init?.method === 'POST' && url.endsWith('/items')) {
+        const body = JSON.parse(String(init.body)) as {
+          items: { label: string }[];
+        };
+        const items = body.items.map((it) => ({
+          id: `added-${++made}`,
+          label: it.label,
+          position: 1000 + made,
+          copies: 1,
+        }));
+        return new Response(JSON.stringify({ items }), { status: 201 });
+      }
+      // Anything else finds nothing there.
+      return new Response(
+        JSON.stringify({ error: { code: 'not_found', message: 'x' } }),
+        { status: 404 },
+      );
+    },
+  );
   vi.resetModules();
+  vi.doMock('./ranking-sync', () => ({
+    configureSync() {},
+    markDirty() {},
+    setVersion() {},
+    versionOf: () => 0,
+    isUnsaved: () => false,
+    flush: async () => {},
+    forget() {},
+    forgetAll() {},
+    saveOnLeave() {},
+  }));
   const lists = await import('./lists');
-  const get = (id: string) =>
-    (
-      JSON.parse(store.get('snapsort.lists.v1')!) as ReturnType<
-        typeof lists.createList
-      >[]
-    ).find((l) => l.id === id)!;
-  return { ...lists, get };
+  let n = 0;
+  /** A new list as the server would give it: every item still unplaced. */
+  const createList = (
+    name: string,
+    newItems: { label: string }[],
+    settings: Partial<import('./lists').ListSettings> = {},
+  ) => {
+    const id = `list-${++n}`;
+    const offer =
+      settings.offerNarrowDown ?? newItems.length > lists.PASS_THRESHOLD;
+    const now = new Date(1_700_000_000_000 + n * 1000).toISOString();
+    const row = {
+      id,
+      ownerId: 'u',
+      name,
+      settings: {
+        ...lists.defaultSettings,
+        ...settings,
+        offerNarrowDown: offer,
+      },
+      itemCount: newItems.length,
+      createdAt: now,
+      updatedAt: now,
+    } as ServerList;
+    const server = newItems.map(
+      (it, i) =>
+        ({
+          id: `${id}-i${i}`,
+          label: it.label,
+          position: i,
+          copies: 1,
+        }) as ServerItem,
+    );
+    const ranking = {
+      version: 0,
+      state: null,
+      unplacedItemIds: server.map((x) => x.id),
+      updatedAt: null,
+    } as Ranking;
+    return lists.seedList(lists.buildList(row, server, ranking).list);
+  };
+  const get = (id: string) => lists.getList(id)!;
+  return { ...lists, createList, get };
 }
 
 const items = (n: number) =>
@@ -30,46 +99,27 @@ const items = (n: number) =>
 beforeEach(() => vi.unstubAllGlobals());
 
 describe('lists', () => {
-  it('loads a list saved before settings and the pass existed', async () => {
-    const old = {
-      id: 'old',
-      name: 'Old',
-      items: [{ id: 'a', label: 'a' }],
-      sort: { sorted: ['a'], pending: [], lo: 0, hi: 1, answered: 0 },
-      history: [],
-      createdAt: '',
-      updatedAt: '',
-    };
-    const { needsWork, get, updateSettings } = await load([old]);
-    // read through the exported store
-    updateSettings('old', {});
-    const list = get('old');
+  it('builds a list from the server: unplaced items are placed like added ones', async () => {
+    const { createList } = await load();
+    const list = createList('l', items(5), { offerNarrowDown: false });
     expect(list.settings).toEqual({ sidebar: true, offerNarrowDown: false });
+    expect(list.sort.pending.length + list.sort.sorted.length).toBe(5);
     expect(list.notInterested).toEqual([]);
     expect(list.triage).toBeNull();
     expect(list.choice).toBeNull();
     expect(list.milestones).toEqual([]);
-    expect(needsWork(list)).toBe(false);
+    expect(list.history).toEqual([]);
   });
 
-  it('migrates the old notInterestedPass setting and counts a started pass as chosen', async () => {
-    const old = {
-      id: 'old',
-      name: 'Old',
-      items: [{ id: 'a', label: 'a' }],
-      settings: { sidebar: false, notInterestedPass: true },
-      notInterested: [],
-      triage: { queue: ['a'], kept: [], log: [] },
-      sort: { sorted: [], pending: [], lo: 0, hi: 0, answered: 0 },
-      history: [],
-      createdAt: '',
-      updatedAt: '',
-    };
-    const { get, updateSettings } = await load([old]);
-    updateSettings('old', {});
-    const list = get('old');
-    expect(list.settings).toEqual({ sidebar: false, offerNarrowDown: true });
-    expect(list.choice).toBe('narrow');
+  it('saves everything but undo history', async () => {
+    const api = await load();
+    const list = api.createList('l', items(6), { offerNarrowDown: false });
+    api.setSort(list.id, answer(list.sort, 'current'));
+    const now = api.getList(list.id)!;
+    expect(now.history).toHaveLength(1);
+    const saved = api.toRankingState(now);
+    expect(saved.sort).toBe(now.sort);
+    expect(JSON.stringify(saved)).not.toContain('history');
   });
 
   it('records milestones once: undo past one and re-cross adds nothing; re-sort clears', async () => {
@@ -171,10 +221,10 @@ describe('lists', () => {
     const { createList, addToList, get, updateSettings } = await load();
     const list = createList('l', items(3));
     expect(isDone(get(list.id).sort)).toBe(false);
-    addToList(list.id, items(2));
+    await addToList(list.id, items(2));
     expect(get(list.id).triage).toBeNull();
     updateSettings(list.id, { offerNarrowDown: true });
-    addToList(list.id, items(2));
+    await addToList(list.id, items(2));
     const after = get(list.id);
     expect(after.triage!.queue).toHaveLength(2);
     expect(after.sort.sorted.length + after.sort.pending.length).toBe(5);
@@ -281,7 +331,12 @@ describe('lists', () => {
         if (!q) break;
         api.setSort(
           list.id,
-          answer(sort, rank.get(q.current)! < rank.get(q.opponent)! ? 'current' : 'opponent'),
+          answer(
+            sort,
+            rank.get(q.current)! < rank.get(q.opponent)!
+              ? 'current'
+              : 'opponent',
+          ),
         );
       }
       const order = api.get(list.id).sort.sorted;
@@ -291,7 +346,9 @@ describe('lists', () => {
           list.id,
           answer(
             api.get(list.id).sort,
-            rank.get(q.current)! < rank.get(q.opponent)! ? 'current' : 'opponent',
+            rank.get(q.current)! < rank.get(q.opponent)!
+              ? 'current'
+              : 'opponent',
           ),
         );
       };
@@ -299,7 +356,8 @@ describe('lists', () => {
     }
 
     it('re-ranks one item into its true place and is one undo step', async () => {
-      const { id, order, get, startRankAgain, answerTrue, undo } = await finished();
+      const { id, order, get, startRankAgain, answerTrue, undo } =
+        await finished();
       const before = get(id);
       const pick = order[4]!;
       expect(startRankAgain(id, [pick])).toBe(true);
@@ -343,7 +401,8 @@ describe('lists', () => {
     });
 
     it('undoing past the first answer cancels; undoing an answer steps back', async () => {
-      const { id, order, get, startRankAgain, answerTrue, undo } = await finished();
+      const { id, order, get, startRankAgain, answerTrue, undo } =
+        await finished();
       const before = get(id);
       startRankAgain(id, [order[3]!]);
       const start = get(id).sort;
@@ -355,7 +414,7 @@ describe('lists', () => {
       expect(get(id)).toEqual({ ...before, updatedAt: expect.any(String) });
     });
 
-    it('has no milestones for the run and keeps the list\'s own', async () => {
+    it("has no milestones for the run and keeps the list's own", async () => {
       const { id, order, get, startRankAgain, answerTrue } = await finished(12);
       const before = get(id).milestones;
       startRankAgain(id, order.slice(0, 5));
@@ -364,8 +423,16 @@ describe('lists', () => {
     });
 
     it('works with × during the run: the item being re-ranked goes to not interested, and one undo restores all', async () => {
-      const { id, order, get, startRankAgain, answerTrue, dismiss, undo, cancelRankAgain } =
-        await finished();
+      const {
+        id,
+        order,
+        get,
+        startRankAgain,
+        answerTrue,
+        dismiss,
+        undo,
+        cancelRankAgain,
+      } = await finished();
       const before = get(id);
       const [a, b] = [order[2]!, order[6]!];
       startRankAgain(id, [a, b]);
@@ -396,7 +463,9 @@ describe('lists', () => {
     it('refuses while ranking is unfinished or the run is already going', async () => {
       const api = await load();
       const list = api.createList('l', items(5));
-      expect(api.startRankAgain(list.id, [api.get(list.id).items[0]!.id])).toBe(false);
+      expect(api.startRankAgain(list.id, [api.get(list.id).items[0]!.id])).toBe(
+        false,
+      );
     });
   });
 

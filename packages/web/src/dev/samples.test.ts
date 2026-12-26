@@ -24,34 +24,21 @@ describe('sample lists', () => {
     expect(new Set(sampleLists.map((s) => s.name)).size).toBe(2);
   });
 
-  it('loading twice does not duplicate lists', async () => {
-    const store = new Map<string, string>();
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-    });
-    vi.stubGlobal('window', {
-      addEventListener() {},
-      removeEventListener() {},
-    });
+  it('loading replaces existing samples by name and creates them newest-first', async () => {
     vi.resetModules();
+    const created: string[] = [];
+    const deleted: string[] = [];
+    vi.doMock('@/lib/lists', () => ({
+      createList: async (name: string) => void created.push(name),
+      deleteListNow: async (id: string) => void deleted.push(id),
+    }));
     const { loadSampleLists } = await import('./samples');
-    const saved = () =>
-      JSON.parse(store.get('snapsort.lists.v1')!) as {
-        id: string;
-        name: string;
-        items: unknown[];
-        triage: unknown;
-      }[];
-    loadSampleLists([]);
-    loadSampleLists(saved());
-    expect(saved().map((l) => l.name)).toEqual([
-      'Lego draft (2023)',
-      'Weekend plans (sample)',
+    await loadSampleLists([
+      { id: 'x', name: 'Lego draft (2023)' },
+      { id: 'y', name: 'My own list' },
     ]);
-    expect(saved()[0]!.items).toHaveLength(60);
-    expect(saved()[0]!.triage).not.toBeNull();
-    expect(saved()[1]!.triage).toBeNull();
-    vi.unstubAllGlobals();
+    expect(deleted).toEqual(['x']);
+    expect(created).toEqual(['Weekend plans (sample)', 'Lego draft (2023)']);
+    vi.doUnmock('@/lib/lists');
   });
 });

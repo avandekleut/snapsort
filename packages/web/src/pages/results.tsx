@@ -14,7 +14,7 @@ import {
   SortableContext,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { Link, Navigate, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronRight, ListRestart, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
@@ -24,12 +24,12 @@ import { SettingsSheet } from '@/components/settings-sheet';
 import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { isImageFile, saveImage } from '@/lib/images';
+import { LoadGate } from '@/components/load-gate';
+import { isImageFile, prepareImage } from '@/lib/images';
 import { isDone, move, progress } from 'shared';
 import {
   addToList,
   cancelRankAgain,
-  discardImages,
   dismiss,
   getList,
   removeFromList,
@@ -39,7 +39,8 @@ import {
   setSort,
   startRankAgain,
   undo,
-  useList,
+  useListState,
+  finishRemove,
   type Item,
   type NewItem,
 } from '@/lib/lists';
@@ -48,15 +49,17 @@ import {
   resultsTapBlocked,
   tapBlocked,
 } from '@/lib/tap-guard';
-import { showToast } from '@/lib/toast';
+import { messageOf } from '@/lib/api';
+import { showError, showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { listRoute } from '@/router';
 
 export function ResultsPage() {
   const { listId } = listRoute.useParams();
-  const list = useList(listId);
+  const { list, status, retry } = useListState(listId);
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
+  const [addingNow, setAddingNow] = useState(false);
   const [showOut, setShowOut] = useState(false);
   const [newItems, setNewItems] = useState<NewItem[]>([]);
 
@@ -110,7 +113,7 @@ export function ResultsPage() {
     },
   );
 
-  if (!list) return <Navigate to="/" />;
+  if (!list) return <LoadGate status={status} retry={retry} />;
 
   const done = isDone(list.sort);
   const byId = new Map(list.items.map((item) => [item.id, item]));
@@ -159,11 +162,18 @@ export function ResultsPage() {
     );
   }
 
-  function add() {
-    addToList(list!.id, newItems);
-    setAdding(false);
-    setNewItems([]);
-    void navigate({ to: '/lists/$listId/rank', params: { listId } });
+  async function add() {
+    setAddingNow(true);
+    try {
+      await addToList(list!.id, newItems);
+      setAdding(false);
+      setNewItems([]);
+      void navigate({ to: '/lists/$listId/rank', params: { listId } });
+    } catch (e) {
+      showError(messageOf(e));
+    } finally {
+      setAddingNow(false);
+    }
   }
 
   return (
@@ -255,8 +265,13 @@ export function ResultsPage() {
             <Button variant="ghost" onClick={() => setAdding(false)}>
               Cancel
             </Button>
-            <Button disabled={newItems.length === 0} onClick={add}>
-              Add {newItems.length || ''} and rank them
+            <Button
+              disabled={newItems.length === 0 || addingNow}
+              onClick={() => void add()}
+            >
+              {addingNow
+                ? 'Adding…'
+                : `Add ${newItems.length || ''} and rank them`}
             </Button>
           </div>
         </div>
@@ -372,7 +387,11 @@ export function ResultsPage() {
               }
               onImage={async (file) => {
                 if (!isImageFile(file)) throw new Error('not an image');
-                setItemImage(list.id, sheetItem.id, await saveImage(file));
+                await setItemImage(
+                  list.id,
+                  sheetItem.id,
+                  await prepareImage(file),
+                );
               }}
               onOut={
                 sheetRanked
@@ -413,7 +432,7 @@ export function ResultsPage() {
                   showToast({
                     message: `Removed ${removed.label}`,
                     undo: () => restoreSnapshot(before),
-                    onDone: () => discardImages([removed]),
+                    onDone: () => void finishRemove(list.id, removed),
                   });
               }}
             />

@@ -17,6 +17,7 @@ import {
   type Variants,
 } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { LoadGate } from '@/components/load-gate';
 import { CopiesPill } from '@/components/copies-pill';
 import { RankedList, type Landed } from '@/components/ranked-list';
 import { SettingsSheet } from '@/components/settings-sheet';
@@ -40,6 +41,7 @@ import {
   setSort,
   undo,
   useList,
+  useListState,
   type Item,
 } from '@/lib/lists';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
@@ -69,8 +71,9 @@ function nextItems(sort: SortState): string[] {
 
 export function RankPage() {
   const { listId } = rankRoute.useParams();
-  const list = useList(listId);
-  if (list?.triage)
+  const { list, status, retry } = useListState(listId);
+  if (!list) return <LoadGate status={status} retry={retry} />;
+  if (list.triage)
     return needsChoice(list) ? (
       <ChoiceScreen list={list} />
     ) : (
@@ -310,10 +313,7 @@ function ComparePage({ listId }: { listId: string }) {
                 )}
               </div>
             ) : (
-              <Progress
-                value={progress(list.sort)}
-                glow={reached?.key ?? 0}
-              />
+              <Progress value={progress(list.sort)} glow={reached?.key ?? 0} />
             )}
             <AnimatePresence>
               {reached && (
@@ -498,9 +498,17 @@ const variants: Variants = {
   }),
   exitOpponent: ({ kind }: MoveCtx) =>
     kind === 'slide'
-      ? { opacity: 0, x: -OFFSET, transition: { duration: 0.16, ease: EASE_OUT } }
+      ? {
+          opacity: 0,
+          x: -OFFSET,
+          transition: { duration: 0.16, ease: EASE_OUT },
+        }
       : kind === 'slide-back'
-        ? { opacity: 0, x: OFFSET, transition: { duration: 0.16, ease: EASE_OUT } }
+        ? {
+            opacity: 0,
+            x: OFFSET,
+            transition: { duration: 0.16, ease: EASE_OUT },
+          }
         : { opacity: 0, transition: { duration: 0.12 } },
   exitCurrent: ({ kind, compact }: MoveCtx) =>
     kind === 'placed'

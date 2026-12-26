@@ -10,7 +10,6 @@ import {
 import { hasImage } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { detailRows } from '@/lib/details';
-import { useStoredImage } from '@/lib/images';
 import type { Item } from '@/lib/lists';
 import { cn } from '@/lib/utils';
 
@@ -158,8 +157,7 @@ function DetailBody({
   actions?: ReactNode;
   sheet: boolean;
 }) {
-  const stored = useStoredImage(item.imageKey, 'full');
-  const src = item.imageKey ? stored : item.image;
+  const src = item.photo?.full ?? item.image;
   const rows = detailRows(item);
   const decide = onKeep && onOut;
   const startY = useRef<number | null>(null);

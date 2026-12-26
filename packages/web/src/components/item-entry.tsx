@@ -1,7 +1,12 @@
 import { ImagePlus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Textarea } from '@/components/ui/input';
-import { isImageFile, nameFromFile, saveImage } from '@/lib/images';
+import {
+  isImageFile,
+  nameFromFile,
+  prepareImage,
+  previewUrls,
+} from '@/lib/images';
 import { parseFile, parseLines } from '@/lib/import';
 import type { NewItem } from '@/lib/lists';
 import { cn } from '@/lib/utils';
@@ -54,9 +59,11 @@ export function ItemEntry({
         setSaving(imageFiles.length);
         const added: NewItem[] = [];
         for (const file of imageFiles) {
+          const upload = await prepareImage(file);
           added.push({
             label: nameFromFile(file),
-            imageKey: await saveImage(file),
+            upload,
+            photo: previewUrls(upload),
           });
           setSaving((n) => n - 1);
         }
@@ -109,7 +116,7 @@ export function ItemEntry({
         <ImagePlus className="size-4 shrink-0" />
         <span>
           {saving > 0
-            ? `Saving ${saving} image${saving === 1 ? '' : 's'}…`
+            ? `Preparing ${saving} image${saving === 1 ? '' : 's'}…`
             : summary.length > 0
               ? `${summary.join(' · ')} · add more`
               : 'Upload images, or an Excel, CSV or text file'}

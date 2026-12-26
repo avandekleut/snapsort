@@ -1,4 +1,4 @@
-import { createList, deleteList, discardImages, type NewItem } from '@/lib/lists';
+import { createList, deleteListNow, type NewItem } from '@/lib/lists';
 import legoDraft from './lego-draft-2023.json';
 
 export interface SampleList {
@@ -31,14 +31,13 @@ export const sampleLists: SampleList[] = [
  * Create the sample lists. Samples that already exist (same name) are deleted
  * and created again, so pressing the button twice never duplicates them.
  */
-export function loadSampleLists(existing: { id: string; name: string }[]) {
+export async function loadSampleLists(
+  existing: { id: string; name: string }[],
+) {
   const names = new Set(sampleLists.map((s) => s.name));
   for (const list of existing)
-    if (names.has(list.name)) {
-      const gone = deleteList(list.id);
-      if (gone) discardImages(gone.list.items);
-    }
+    if (names.has(list.name)) await deleteListNow(list.id);
   // Newest first in the home list, so create in reverse to keep this order.
   for (const s of [...sampleLists].reverse())
-    createList(s.name, s.items, { offerNarrowDown: s.offerNarrowDown });
+    await createList(s.name, s.items, { offerNarrowDown: s.offerNarrowDown });
 }

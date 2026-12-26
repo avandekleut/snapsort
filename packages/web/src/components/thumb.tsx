@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { useStoredImage, type ImageSize } from '@/lib/images';
-import type { NewItem } from '@/lib/lists';
+import type { ImageSize } from '@/lib/images';
+import type { Pictured } from '@/lib/lists';
 import { cn } from '@/lib/utils';
 
-export const hasImage = (item: NewItem) => Boolean(item.imageKey || item.image);
+export const hasImage = (item: Pictured) => Boolean(item.photo || item.image);
 
 /** Pictures wider than 2.2:1 or taller than 1:2.2 are cropped to those limits. */
 const MIN_RATIO = 1 / 2.2;
@@ -20,22 +20,20 @@ export function FittedImage({
   size = 'full',
   className,
 }: {
-  item: NewItem;
+  item: Pictured;
   size?: ImageSize;
   className?: string;
 }) {
-  const stored = useStoredImage(item.imageKey, size);
+  const stored = item.photo?.[size];
   // The blurred backdrop only needs a small copy of an uploaded image.
-  const storedSmall = useStoredImage(item.imageKey, 'thumb');
+  const storedSmall = item.photo?.thumb;
   const [broken, setBroken] = useState<string | null>(null);
   const [ratio, setRatio] = useState(4 / 3);
-  const src = item.imageKey ? stored : item.image;
+  const src = stored ?? item.image;
 
-  if (!src || broken === src) return (
-      <Thumb
-        item={item}
-        className={cn('size-auto rounded-none', className)}
-      />
+  if (!src || broken === src)
+    return (
+      <Thumb item={item} className={cn('size-auto rounded-none', className)} />
     );
   const box = Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
   return (
@@ -46,7 +44,7 @@ export function FittedImage({
       )}
     >
       <img
-        src={item.imageKey ? (storedSmall ?? src) : src}
+        src={storedSmall ?? src}
         alt=""
         aria-hidden
         draggable={false}
@@ -82,13 +80,13 @@ export function Thumb({
   size = 'thumb',
   className,
 }: {
-  item: NewItem;
+  item: Pictured;
   size?: ImageSize;
   className?: string;
 }) {
-  const stored = useStoredImage(item.imageKey, size);
+  const stored = item.photo?.[size];
   const [broken, setBroken] = useState<string | null>(null);
-  const src = item.imageKey ? stored : item.image;
+  const src = stored ?? item.image;
   const base = 'size-8 shrink-0 rounded-md bg-muted';
 
   if (src && broken !== src) {
@@ -111,7 +109,7 @@ export function Thumb({
         className,
       )}
     >
-      {item.imageKey && !stored ? null : item.label.slice(0, 1).toUpperCase()}
+      {item.label.slice(0, 1).toUpperCase()}
     </div>
   );
 }
