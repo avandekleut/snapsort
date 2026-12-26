@@ -53,19 +53,27 @@ export function endSession(c: Context, config: Config): void {
   });
 }
 
+/** The user id in the browser's session cookie, if it has a valid one. */
+export async function readSessionUserId(
+  c: Context,
+  config: Config,
+): Promise<string | null> {
+  const value = await getSignedCookie(
+    c,
+    config.SESSION_SECRET,
+    COOKIE,
+    config.secureCookies ? 'host' : undefined,
+  );
+  return typeof value === 'string' && value ? value : null;
+}
+
 /** Reads the session cookie, or makes an anonymous user and sets one. */
 export function sessionMiddleware(
   config: Config,
   db: Db,
 ): MiddlewareHandler<SessionEnv> {
   return async (c, next) => {
-    const value = await getSignedCookie(
-      c,
-      config.SESSION_SECRET,
-      COOKIE,
-      config.secureCookies ? 'host' : undefined,
-    );
-    let userId = typeof value === 'string' && value ? value : null;
+    let userId = await readSessionUserId(c, config);
     if (!userId) {
       userId = (await createUser(db)).id;
       await startSession(c, config, userId);

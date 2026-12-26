@@ -14,9 +14,7 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Accounts
 
-3. Merge anonymous data on sign-in: signing in on a second device currently
-   replaces that device's anonymous lists instead of merging them.
-4. "Delete my account" (and its lists, rankings, images), needed before going live.
+3. "Delete my account" (and its lists, rankings, images), needed before going live.
 
 ## Backend
 

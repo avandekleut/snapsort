@@ -380,9 +380,51 @@ strips (`FittedImage` in `thumb.tsx`).
   make us email a link and code to any address (limited to 5 an hour per
   address), and someone could talk a victim into reading the code out (the mail
   warns against it); a user who opens the link in a different browser than they
-  asked from must type the code; signing in on a second device does not merge
-  the lists of the anonymous user it replaces (not built); state-changing
-  requests with a foreign `Origin` are refused.
+  asked from must type the code; lists that don't fit under the cap when
+  merging stay with an anonymous user nobody can sign in as any more (see
+  Merging); state-changing requests with a foreign `Origin` are refused.
+- **Merging on sign-in.** When the browser signs in as an existing account
+  (the address was already owned) and its session user (the `sid` cookie) is
+  anonymous (no email) and not that account, its lists and rankings move to the
+  account (`db/merge.ts`). A browser whose user already has an email moves
+  nothing, and it keeps its old account untouched. Attaching a new address to
+  the requester needs no merge (same user).
+  - Lists: most recently changed first, as many as fit under the account's cap
+    of 100 (its own lists count). Each is one conditional update of the META
+    row (`ownerId = from`) that sets `ownerId` and `GSI1PK`. **Cap:** the
+    sign-in is never refused; lists that don't fit stay with the anonymous
+    user, whose row is kept, and the response says how many (`merged.left`).
+    They are not reachable from the browser any more (it is signed in as the
+    account now), so the toast tells the person. Cap checks are not atomic: two
+    simultaneous merges into one account could exceed 100 by a few.
+  - Rankings by the anonymous user (found through GSI1) move to the account,
+    except on lists the anonymous user still owns (they stay with their list).
+    Each moves in one transaction (put `RANK#to` if absent, delete `RANK#from`).
+    If the account already has a ranking on that list, the account's is kept
+    and the anonymous one deleted. Later, rankings on other people's lists
+    (rounds) follow the same rule.
+  - **Order and retries:** merge, then use up the link, then start the session.
+    A merge that fails part way leaves the link unused, so the same code or
+    link can be tried again; a rerun re-reads what is left, so it finishes the
+    first run (lists move before rankings, and each step is conditional, so
+    nothing is in neither place and nothing is moved twice). The anonymous user
+    row is deleted last, only when no lists are left behind and it has no email.
+    If the link is used by a parallel request first, the merge has still
+    happened: same person, same credential, harmless.
+  - **Safety:** the merge runs only inside a completed sign-in: the bound
+    browser holding the link or the 8-digit code, and its own signed `sid`.
+    An attacker who controls the requesting browser could plant lists into a
+    victim's account only by finishing the flow for the victim's address, which
+    needs the victim's code, the same trust as signing in as them (and then
+    they could do anything anyway). Another browser can't trigger a merge, and
+    nobody can name a source user: it is always the signed cookie of the
+    browser completing the flow, never a request field. An attacker can't pull
+    someone else's lists out either, since the source must be the anonymous
+    user in their own cookie.
+  - The web app refetches everything after sign-in (the code path reads
+    `merged` from the response; the emailed button redirects with
+    `?signed_in=1&merged=N&left=M`) and shows a note: "Added 3 lists from this
+    device".
 
 ## Round mode: allocation
 
