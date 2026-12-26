@@ -87,7 +87,10 @@ async function load() {
       unplacedItemIds: server.map((x) => x.id),
       updatedAt: null,
     } as Ranking;
-    return lists.seedList(lists.buildList(row, server, ranking).list);
+    const built = lists.seedList(lists.buildList(row, server, ranking).list);
+    // what Start ranking does on a new list
+    lists.placeUnplaced(built.id);
+    return lists.getList(built.id)!;
   };
   const get = (id: string) => lists.getList(id)!;
   return { ...lists, createList, get };
@@ -217,17 +220,92 @@ describe('lists', () => {
     expect(isDone(after.sort)).toBe(false);
   });
 
-  it('sends items added later through the pass when it is on', async () => {
-    const { createList, addToList, get, updateSettings } = await load();
+  it('items added to a ranked list wait to be placed; a running pass takes them at once', async () => {
+    const {
+      createList,
+      addToList,
+      get,
+      unplacedIds,
+      placeUnplaced,
+      updateSettings,
+      hasStarted,
+    } = await load();
     const list = createList('l', items(3));
-    expect(isDone(get(list.id).sort)).toBe(false);
+    expect(hasStarted(get(list.id))).toBe(true);
     await addToList(list.id, items(2));
-    expect(get(list.id).triage).toBeNull();
+    expect(unplacedIds(get(list.id))).toHaveLength(2);
+    expect(
+      get(list.id).sort.pending.length + get(list.id).sort.sorted.length,
+    ).toBe(3);
+    placeUnplaced(list.id);
+    expect(unplacedIds(get(list.id))).toHaveLength(0);
+    expect(
+      get(list.id).sort.pending.length + get(list.id).sort.sorted.length,
+    ).toBe(5);
+
+    // With the pass on, placing sends them to the swipe queue.
     updateSettings(list.id, { offerNarrowDown: true });
     await addToList(list.id, items(2));
-    const after = get(list.id);
-    expect(after.triage!.queue).toHaveLength(2);
-    expect(after.sort.sorted.length + after.sort.pending.length).toBe(5);
+    placeUnplaced(list.id);
+    expect(get(list.id).triage!.queue).toHaveLength(2);
+    // Items added during that pass join it at once.
+    await addToList(list.id, items(1));
+    expect(unplacedIds(get(list.id))).toHaveLength(0);
+    expect(get(list.id).triage!.queue).toHaveLength(3);
+  });
+
+  it('a new list is not started until its items are placed', async () => {
+    const lists = await load();
+    const raw = lists.buildList(
+      {
+        id: 'x',
+        ownerId: 'u',
+        name: 'n',
+        settings: { sidebar: true, offerNarrowDown: false },
+        itemCount: 3,
+        createdAt: '2024-01-01T00:00:00.000Z',
+        updatedAt: '2024-01-01T00:00:00.000Z',
+      } as ServerList,
+      [0, 1, 2].map(
+        (i) =>
+          ({
+            id: `x${i}`,
+            label: `i${i}`,
+            position: i,
+            copies: 1,
+          }) as ServerItem,
+      ),
+      {
+        version: 0,
+        state: null,
+        unplacedItemIds: ['x0', 'x1', 'x2'],
+        updatedAt: null,
+      } as Ranking,
+    ).list;
+    expect(lists.hasStarted(raw)).toBe(false);
+    expect(lists.unplacedIds(raw)).toHaveLength(3);
+    expect(lists.needsWork(raw)).toBe(true);
+  });
+
+  it('edits an item and takes its picture away', async () => {
+    const { createList, updateItem, get } = await load();
+    const list = createList('l', items(2), { offerNarrowDown: false });
+    const id = list.items[0]!.id;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () => new Response(JSON.stringify({ item: {} }), { status: 200 }),
+      ),
+    );
+    updateItem(list.id, id, { label: 'new', copies: 3, details: { a: 'b' } });
+    const item = get(list.id).items[0]!;
+    expect([item.label, item.copies, item.details]).toEqual([
+      'new',
+      3,
+      { a: 'b' },
+    ]);
+    updateItem(list.id, id, { details: null });
+    expect(get(list.id).items[0]!.details).toBeUndefined();
   });
 
   it('forgets a removed item everywhere', async () => {
