@@ -147,6 +147,13 @@ and details only.
   a history entry (`useItemDetail`), so the phone's back gesture closes the
   view instead of leaving the page.
 
+### Copies pill
+
+An item with more than one copy shows a small muted "×3" pill, right-aligned in
+its name bar: on pass and compare cards, and in list rows (results and the
+ranking sidebar). Nothing shows for 1 copy or none. Rounds may later let an
+organiser hide it (so people don't rank by scarcity). Code: `copies-pill.tsx`.
+
 ### Images on ranking screens
 
 Pass and compare cards show the whole image (never cropped to fill), fitted

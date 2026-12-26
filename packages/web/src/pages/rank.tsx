@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CopiesPill } from '@/components/copies-pill';
 import { RankedList, type Landed } from '@/components/ranked-list';
 import { SettingsSheet } from '@/components/settings-sheet';
 import { FittedImage, hasImage } from '@/components/thumb';
@@ -399,14 +400,21 @@ function Choice({
         {hasImage(item) ? (
           <>
             <FittedImage item={item} className="min-h-0 flex-1" />
-            <div className="shrink-0 truncate p-3 pr-12 font-medium">
-              {item.label}
+            <div className="flex shrink-0 items-center gap-2 p-3 pr-12 font-medium">
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              <CopiesPill copies={item.copies} />
             </div>
           </>
         ) : (
-          <div className="flex flex-1 items-center justify-center p-6 text-center text-2xl font-semibold text-balance">
-            {item.label}
-          </div>
+          <>
+            <div className="flex flex-1 items-center justify-center p-6 text-center text-2xl font-semibold text-balance">
+              {item.label}
+            </div>
+            <CopiesPill
+              copies={item.copies}
+              className="absolute bottom-3 left-3"
+            />
+          </>
         )}
       </button>
       {keyHint && (

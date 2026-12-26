@@ -1,3 +1,4 @@
+import { CopiesPill } from '@/components/copies-pill';
 import {
   closestCenter,
   DndContext,
@@ -188,6 +189,7 @@ function Row({
       </span>
       <Thumb item={item} className="size-6 rounded text-[10px]" />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      <CopiesPill copies={item.copies} className="px-1.5 text-[10px]" />
       {opponent && (
         <span className="shrink-0 rounded bg-primary px-1 text-[10px] font-medium text-primary-foreground">
           vs

@@ -9,6 +9,7 @@ import {
   type PanInfo,
 } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CopiesPill } from '@/components/copies-pill';
 import { SettingsSheet } from '@/components/settings-sheet';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { FittedImage, hasImage } from '@/components/thumb';
@@ -333,14 +334,21 @@ function CardFace({
       {hasImage(item) ? (
         <>
           <FittedImage item={item} className="min-h-0 flex-1" />
-          <div className="shrink-0 truncate p-3 text-lg font-medium">
-            {item.label}
+          <div className="flex shrink-0 items-center gap-2 p-3 text-lg font-medium">
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <CopiesPill copies={item.copies} />
           </div>
         </>
       ) : (
-        <div className="flex flex-1 items-center justify-center p-6 text-center text-3xl font-semibold text-balance">
-          {item.label}
-        </div>
+        <>
+          <div className="flex flex-1 items-center justify-center p-6 text-center text-3xl font-semibold text-balance">
+            {item.label}
+          </div>
+          <CopiesPill
+            copies={item.copies}
+            className="absolute right-3 bottom-3"
+          />
+        </>
       )}
       {children}
     </div>
