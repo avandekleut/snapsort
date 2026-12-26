@@ -168,12 +168,37 @@ export async function deleteList(db: Db, list: List): Promise<void> {
   await db.doc.send(
     new DeleteCommand({ TableName: db.table, Key: keys.list(list.id) }),
   );
-  const rows = await queryAll(db, {
+  await deleteRows(db, await listPartitionKeys(db, list.id));
+}
+
+/**
+ * Deletes everything under a list and its `META` row last, so a run that is
+ * cut short leaves the list findable (through the owner's GSI1 entry) and a
+ * retry finishes it. Used when deleting an account.
+ */
+export async function deleteListMetaLast(
+  db: Db,
+  listId: string,
+): Promise<void> {
+  const rows = await listPartitionKeys(db, listId);
+  const meta = keys.list(listId);
+  await deleteRows(
+    db,
+    rows.filter((r) => r.SK !== meta.SK),
+  );
+  await db.doc.send(new DeleteCommand({ TableName: db.table, Key: meta }));
+}
+
+async function listPartitionKeys(db: Db, listId: string) {
+  return queryAll(db, {
     TableName: db.table,
     KeyConditionExpression: 'PK = :p',
-    ExpressionAttributeValues: { ':p': keys.listPartition(list.id) },
+    ExpressionAttributeValues: { ':p': keys.listPartition(listId) },
     ProjectionExpression: 'PK, SK',
   });
+}
+
+async function deleteRows(db: Db, rows: Row[]): Promise<void> {
   for (let i = 0; i < rows.length; i += 25) {
     await db.doc.send(
       new BatchWriteCommand({
