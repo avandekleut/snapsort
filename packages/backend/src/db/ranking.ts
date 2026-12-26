@@ -1,7 +1,7 @@
 import { GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { rankingStateSchema, type RankingState } from 'shared';
 import { isConditionFailure, type Db } from './client';
-import { keys, rankingIndexKeys } from './keys';
+import { keys, prefix, rankingIndexKeys } from './keys';
 
 export interface RankingRow {
   version: number;
@@ -96,4 +96,36 @@ export async function getRankingsForList(
     state: i.state as RankingState,
     updatedAt: i.updatedAt as string,
   }));
+}
+
+/** One person's states for every list they have ranked, by list id (one index query). */
+export async function rankingsBy(
+  db: Db,
+  userId: string,
+): Promise<Map<string, RankingRow>> {
+  const out = new Map<string, RankingRow>();
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const page = await db.doc.send(
+      new QueryCommand({
+        TableName: db.table,
+        IndexName: 'GSI1',
+        KeyConditionExpression: 'GSI1PK = :p AND begins_with(GSI1SK, :s)',
+        ExpressionAttributeValues: {
+          ':p': `USER#${userId}`,
+          ':s': prefix.ranking,
+        },
+        ExclusiveStartKey: startKey,
+      }),
+    );
+    for (const i of page.Items ?? []) {
+      out.set(i.listId as string, {
+        version: i.version as number,
+        state: rankingStateSchema.parse(i.state),
+        updatedAt: i.updatedAt as string,
+      });
+    }
+    startKey = page.LastEvaluatedKey;
+  } while (startKey);
+  return out;
 }

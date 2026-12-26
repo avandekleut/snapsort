@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { answer, question, start } from './insertion';
 import { LIMITS } from './limits';
-import { reconcileRankingState, validateRankingState } from './ranking';
+import {
+  reconcileRankingState,
+  summarizeList,
+  validateRankingState,
+} from './ranking';
 import {
   rankingStateSchema,
   saveRankingSchema,
@@ -182,5 +186,33 @@ describe('size', () => {
     ).toBe(true);
     const bytes = new TextEncoder().encode(JSON.stringify(state)).length;
     expect(bytes).toBeLessThan(300 * 1024);
+  });
+});
+
+describe('summarizeList', () => {
+  const list = {
+    id: 'l1',
+    name: 'L',
+    itemCount: 4,
+    settings: { sidebar: true, offerNarrowDown: false },
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+  it('treats a never-ranked list as unplaced items', () => {
+    const s = summarizeList(list, null, null);
+    expect(s).toMatchObject({ done: false, inPass: false, placedCount: 1 });
+  });
+  it('puts unplaced items in the pass when the list offers one', () => {
+    const s = summarizeList(
+      { ...list, settings: { sidebar: true, offerNarrowDown: true } },
+      null,
+      null,
+    );
+    expect(s.inPass).toBe(true);
+    expect(s.done).toBe(false);
+  });
+  it('is done for an empty list', () => {
+    expect(summarizeList({ ...list, itemCount: 0 }, null, null).done).toBe(
+      true,
+    );
   });
 });

@@ -205,6 +205,33 @@ export const rankingSchema = z.object({
 });
 export type Ranking = z.infer<typeof rankingSchema>;
 
+/** What the home page shows of one list: no items, no ranking state. */
+export const listSummarySchema = z.object({
+  id: idSchema,
+  name: z.string(),
+  itemCount: z.number().int().min(0),
+  /** Items thrown out (counted in itemCount). */
+  notInterestedCount: z.number().int().min(0),
+  /** Items placed in the ranked order so far. */
+  placedCount: z.number().int().min(0),
+  /** Nothing left to do: no pass in progress and every item placed. */
+  done: z.boolean(),
+  /** A "narrow down" pass is unfinished (no progress bar then). */
+  inPass: z.boolean(),
+  /** 0..1 over the comparisons answered and still to come. */
+  progress: z.number().min(0).max(1),
+  /** Worst-case comparisons left. */
+  questionsLeft: z.number().int().min(0),
+  updatedAt: timestamp,
+  /** When this person last saved a ranking; null if never. */
+  rankedAt: timestamp.nullable(),
+});
+export type ListSummary = z.infer<typeof listSummarySchema>;
+
+export const listSummariesSchema = z.object({
+  lists: z.array(listSummarySchema),
+});
+
 export const saveRankingSchema = z.object({
   /** The version this edit was made from. 0 when nothing was saved yet. */
   expectedVersion: z.number().int().min(0),

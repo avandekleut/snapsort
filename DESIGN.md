@@ -565,6 +565,15 @@ than instant-runoff.
   When the page becomes visible again, lists with nothing unsaved are refetched.
   Items the server has but the ranking doesn't mention (`unplacedItemIds`) are
   placed like added items.
+- **Home page summaries.** The home page makes one request, `GET /lists/summary`,
+  on every visit (and when the page becomes visible again). The server computes
+  each row with `summarizeList` (`packages/shared/src/ranking.ts`) from the list
+  and the saved state; items the state doesn't mention count as unplaced, going
+  into the pass if the list offers one, else waiting to be ranked. The app
+  uses the same function for lists it holds, so coming back from ranking
+  shows answers not saved yet. Unplaced items are counted as the list's
+  `itemCount` minus the ids the state mentions, so an item deleted elsewhere
+  but still in a stale state makes it slightly off until the next save.
 - **Running it over Wi-Fi (phone testing).** `yarn dev` (web 5183) or
   `vite preview` (4183, with a production build) serve one origin on the LAN
   address: both proxy `/api` and `/img` to the backend and `/s3` to MinIO. The
@@ -594,7 +603,8 @@ that knows the layout.
    sure two users can't own the same address.
 3. Consume a magic-link token exactly once, until it expires.
 4. Count magic-link requests per user and per email in the last hour.
-5. List a user's lists (home page).
+5. List a user's lists (home page), with each list's ranking progress: two
+   GSI1 queries on `USER#<u>` (prefixes `LIST#` and `RANK#`), joined by list id.
 6. Get one list with all its items (list page, ranking, allocation input).
 7. Add, change and delete single items; keep the list's item count right.
 8. Get and save one person's ranking state for one list, rejecting stale writes.
@@ -671,27 +681,28 @@ under `/api` except `health` and the link routes needs the session (made on firs
 use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list gets
 404, not 403.
 
-| Route                                                         | What                                                                                                                            |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                                                 | liveness, no session                                                                                                            |
-| `GET /me`                                                     | the current user (`email` null until confirmed)                                                                                 |
-| `POST /auth/email` `{email}`                                  | send a magic link (202; 429 over the limit; 409 if account has another email)                                                   |
-| `GET /auth/verify?token=`                                     | requesting browser: page with a Continue button (does not use the link); other browsers: "wrong browser" page (403)             |
-| `POST /auth/verify` `{token}`                                 | use the link, set the cookie, return the user (403 `wrong_browser` from another browser)                                        |
-| `POST /auth/code` `{code}`                                    | the requesting browser's alternative to the link: 8-digit code, spaces ok; 400 `invalid_link` if wrong, used, expired or locked |
-| `POST /auth/verify-form`                                      | the page's form: use the link, 303 to the app                                                                                   |
-| `POST /auth/signout`                                          | drop the cookie                                                                                                                 |
-| `DELETE /me`                                                  | delete the account and everything it owns (see Accounts); clears the cookie; safe to repeat                                     |
-| `GET /lists`, `POST /lists`                                   | my lists; create (name, items, settings)                                                                                        |
-| `GET/PATCH/DELETE /lists/:id`                                 | list with items; rename or change settings; delete with images                                                                  |
-| `POST /lists/:id/items`                                       | add up to 500 items (list holds at most 2000: 409 `limit_reached`)                                                              |
-| `PATCH/DELETE /lists/:id/items/:itemId`                       | edit (label, copies, details, image link); delete                                                                               |
-| `GET /lists/:id/ranking`                                      | my state, `version`, and `unplacedItemIds` (items added since)                                                                  |
-| `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list         |
-| `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                                |
-| `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image               |
-| `DELETE /lists/:id/items/:itemId/image`                       | remove the image                                                                                                                |
-| `GET /img/*` (local only)                                     | proxies MinIO; CloudFront serves it in production                                                                               |
+| Route                                                         | What                                                                                                                                                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /health`                                                 | liveness, no session                                                                                                                                                                       |
+| `GET /me`                                                     | the current user (`email` null until confirmed)                                                                                                                                            |
+| `POST /auth/email` `{email}`                                  | send a magic link (202; 429 over the limit; 409 if account has another email)                                                                                                              |
+| `GET /auth/verify?token=`                                     | requesting browser: page with a Continue button (does not use the link); other browsers: "wrong browser" page (403)                                                                        |
+| `POST /auth/verify` `{token}`                                 | use the link, set the cookie, return the user (403 `wrong_browser` from another browser)                                                                                                   |
+| `POST /auth/code` `{code}`                                    | the requesting browser's alternative to the link: 8-digit code, spaces ok; 400 `invalid_link` if wrong, used, expired or locked                                                            |
+| `POST /auth/verify-form`                                      | the page's form: use the link, 303 to the app                                                                                                                                              |
+| `POST /auth/signout`                                          | drop the cookie                                                                                                                                                                            |
+| `DELETE /me`                                                  | delete the account and everything it owns (see Accounts); clears the cookie; safe to repeat                                                                                                |
+| `GET /lists`, `POST /lists`                                   | my lists; create (name, items, settings)                                                                                                                                                   |
+| `GET /lists/summary`                                          | the home page in one request: per list name, `itemCount`, `notInterestedCount`, `placedCount`, `done`, `inPass`, `progress`, `questionsLeft`, `updatedAt`, `rankedAt` (no items or states) |
+| `GET/PATCH/DELETE /lists/:id`                                 | list with items; rename or change settings; delete with images                                                                                                                             |
+| `POST /lists/:id/items`                                       | add up to 500 items (list holds at most 2000: 409 `limit_reached`)                                                                                                                         |
+| `PATCH/DELETE /lists/:id/items/:itemId`                       | edit (label, copies, details, image link); delete                                                                                                                                          |
+| `GET /lists/:id/ranking`                                      | my state, `version`, and `unplacedItemIds` (items added since)                                                                                                                             |
+| `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list                                                                    |
+| `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                                                                                           |
+| `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image                                                                          |
+| `DELETE /lists/:id/items/:itemId/image`                       | remove the image                                                                                                                                                                           |
+| `GET /img/*` (local only)                                     | proxies MinIO; CloudFront serves it in production                                                                                                                                          |
 
 Ranking saves are whole-state with an optimistic version, so a second tab or
 device can't silently overwrite the first: the loser gets the winner's state and
