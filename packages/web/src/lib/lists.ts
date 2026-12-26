@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { deleteImages, deleteUnusedImages } from './images';
 import { newId } from './id';
+import { newlyFired } from './milestones';
 import {
   addItems,
+  estimateQuestions,
   isDone,
   moveMidSort,
+  progress,
   removeItem,
   start,
   type SortState,
@@ -69,6 +72,8 @@ export interface List {
   /** The choice made on the screen before ranking; null until it is made. */
   choice: RankChoice | null;
   sort: SortState;
+  /** Progress milestones (percent) already announced; cleared by re-sort. */
+  milestones: number[];
   /** Earlier sort states, newest last, for undo. */
   history: HistoryEntry[];
   createdAt: string;
@@ -100,6 +105,7 @@ function migrate(saved: List): List {
     },
     notInterested: saved.notInterested ?? [],
     triage: saved.triage ?? null,
+    milestones: saved.milestones ?? [],
   };
   // A pass already under way was chosen by being started.
   return { ...list, choice: saved.choice ?? (list.triage ? 'narrow' : null) };
@@ -186,6 +192,7 @@ export function createList(
     triage: pass ? { queue: ids, kept: [], log: [] } : null,
     choice: null,
     sort: start(pass ? [] : ids),
+    milestones: [],
     history: [],
     createdAt: now,
     updatedAt: now,
@@ -194,11 +201,26 @@ export function createList(
   return list;
 }
 
+/** Milestones fired by moving from one sort state to another. */
+function withMilestones(list: List, sort: SortState): number[] {
+  const comparisons = estimateQuestions(
+    sort.sorted.length + sort.pending.length,
+  );
+  const { fired } = newlyFired(
+    comparisons,
+    progress(list.sort),
+    progress(sort),
+    list.milestones,
+  );
+  return fired.length === list.milestones.length ? list.milestones : fired;
+}
+
 /** Replace the sort state, keeping the old one for undo. */
 export function setSort(id: string, sort: SortState) {
   update(id, (list) => ({
     ...list,
     sort,
+    milestones: withMilestones(list, sort),
     history: [...list.history, list.sort].slice(-HISTORY_LIMIT),
   }));
 }
@@ -247,6 +269,7 @@ export function dismiss(id: string, itemId: string) {
     return {
       ...list,
       sort: removeItem(sort, itemId),
+      milestones: withMilestones(list, removeItem(sort, itemId)),
       notInterested: [...list.notInterested, itemId],
       history: [...list.history, { ...sort, removed: itemId }].slice(
         -HISTORY_LIMIT,
@@ -259,6 +282,7 @@ export function resort(id: string) {
   update(id, (list) => ({
     ...list,
     sort: start(rankable(list)),
+    milestones: [],
     history: [],
   }));
 }

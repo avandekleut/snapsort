@@ -20,6 +20,17 @@ and turns them into a result: an allocation (who gets what) or a vote.
 3. **Can't decide** places the item right above the one it was compared with.
 4. **Progress** is a bar to done, based on the worst-case number of questions
    left. Undo goes back one answer.
+   **Milestones** for long rankings, by the estimated comparisons
+   (`estimateQuestions`) of the items being ranked: under 100, none; 100 to 250,
+   "Halfway" at 50%; over 250, "25%", "Halfway" and "75%" (thresholds in
+   `lib/milestones.ts`). Crossing one glows the bar once (~600ms) and fades a
+   small label in above it for about a second. It never blocks answering or
+   covers a tap area (pointer-events off), and with reduced motion only the
+   label shows. Each fires once per list: the fired ones are stored on the list
+   (`milestones`), so undoing past one and crossing it again is silent; re-sort
+   clears them. A jump over two announces only the higher and marks both. The
+   total is re-estimated on each change, so × or added items change which
+   milestones exist, and one only fires when progress actually crosses it.
 5. **After ranking**, drag to reorder or "move to #…" edits the list directly.
    It doesn't record new comparisons.
 6. **Re-sort** starts the comparisons again from scratch.

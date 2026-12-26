@@ -42,6 +42,7 @@ import {
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ChoiceScreen } from '@/components/choice-screen';
 import { PassScreen } from '@/components/pass-screen';
+import { milestoneLabel } from '@/lib/milestones';
 import { preload } from '@/lib/preload';
 import { sideOf, transitionKind, type TransitionKind } from '@/lib/transition';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -85,6 +86,12 @@ function ComparePage({ listId }: { listId: string }) {
   const detail = useItemDetail();
   const [landed, setLanded] = useState<Landed | null>(null);
   const placedBefore = useRef<string[] | null>(null);
+  // The milestone just reached: glows the bar and shows its label briefly.
+  const [reached, setReached] = useState<{ at: number; key: number } | null>(
+    null,
+  );
+  const firedBefore = useRef<number[] | null>(null);
+  const reachedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const sort = list?.sort;
   const q = sort ? question(sort) : null;
@@ -144,6 +151,24 @@ function ComparePage({ listId }: { listId: string }) {
     );
     return () => clearTimeout(timer);
   }, [sorted]);
+
+  // A milestone fires once per list, when it joins the list's fired set.
+  const fired = list?.milestones;
+  useEffect(() => {
+    if (!fired) return;
+    const before = firedBefore.current;
+    firedBefore.current = fired;
+    const added = before ? fired.filter((m) => !before.includes(m)) : [];
+    if (!added.length) return;
+    const key = Date.now();
+    setReached({ at: Math.max(...added), key });
+    clearTimeout(reachedTimer.current);
+    reachedTimer.current = setTimeout(
+      () => setReached((r) => (r?.key === key ? null : r)),
+      1100,
+    );
+  }, [fired]);
+  useEffect(() => () => clearTimeout(reachedTimer.current), []);
 
   // Warm the images for whichever question comes next.
   const items = list?.items;
@@ -254,7 +279,27 @@ function ComparePage({ listId }: { listId: string }) {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <Progress value={progress(list.sort)} className="flex-1" />
+          <div className="relative flex-1">
+            <Progress
+              value={progress(list.sort)}
+              glow={reached?.key ?? 0}
+            />
+            <AnimatePresence>
+              {reached && (
+                <motion.span
+                  key={reached.key}
+                  aria-live="polite"
+                  className="pointer-events-none absolute right-0 bottom-full mb-1 rounded bg-background/90 px-1.5 text-xs font-medium text-primary"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {milestoneLabel(reached.at)}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
           {showSidebar && compact && (
             <Button
               variant="outline"

@@ -48,6 +48,7 @@ describe('lists', () => {
     expect(list.notInterested).toEqual([]);
     expect(list.triage).toBeNull();
     expect(list.choice).toBeNull();
+    expect(list.milestones).toEqual([]);
     expect(needsWork(list)).toBe(false);
   });
 
@@ -69,6 +70,28 @@ describe('lists', () => {
     const list = get('old');
     expect(list.settings).toEqual({ sidebar: false, offerNarrowDown: true });
     expect(list.choice).toBe('narrow');
+  });
+
+  it('records milestones once: undo past one and re-cross adds nothing; re-sort clears', async () => {
+    const { createList, setSort, undo, resort, getList } = await load();
+    const list = createList('long', items(60), { offerNarrowDown: false });
+    let sort = list.sort;
+    let fires = 0;
+    let seen = 0;
+    for (let guard = 0; guard < 400 && !isDone(sort); guard++) {
+      sort = answer(sort, 'current');
+      setSort(list.id, sort);
+      const fired = getList(list.id)!.milestones.length;
+      if (fired > seen) fires++;
+      seen = fired;
+    }
+    expect(getList(list.id)!.milestones).toEqual([25, 50, 75]);
+    // Undo to the start, then answer the same way again: nothing new fires.
+    while (getList(list.id)!.history.length) undo(list.id);
+    expect(getList(list.id)!.milestones).toEqual([25, 50, 75]);
+    resort(list.id);
+    expect(getList(list.id)!.milestones).toEqual([]);
+    expect(fires).toBeGreaterThan(0);
   });
 
   it('starts the pass only for lists over 20 items, unless told otherwise', async () => {
