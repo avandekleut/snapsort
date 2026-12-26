@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react';
+import { Check, ListRestart, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { hasImage } from '@/components/thumb';
@@ -47,11 +47,13 @@ export function ItemDetail({
   onClose,
   onKeep,
   onOut,
+  onRankAgain,
 }: {
   item: Item | null;
   onClose: () => void;
   onKeep?: () => void;
   onOut?: () => void;
+  onRankAgain?: () => void;
 }) {
   useEffect(() => {
     if (!item) return;
@@ -85,6 +87,7 @@ export function ItemDetail({
             onClose={onClose}
             onKeep={onKeep}
             onOut={onOut}
+            onRankAgain={onRankAgain}
           />
         </motion.div>
       )}
@@ -97,11 +100,13 @@ function DetailBody({
   onClose,
   onKeep,
   onOut,
+  onRankAgain,
 }: {
   item: Item;
   onClose: () => void;
   onKeep?: () => void;
   onOut?: () => void;
+  onRankAgain?: () => void;
 }) {
   const stored = useStoredImage(item.imageKey, 'full');
   const src = item.imageKey ? stored : item.image;
@@ -164,6 +169,18 @@ function DetailBody({
           )
         )}
       </div>
+      {onRankAgain && (
+        <div className="flex shrink-0 border-t px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <Button
+            variant="secondary"
+            size="lg"
+            className="min-w-0 flex-1"
+            onClick={onRankAgain}
+          >
+            <ListRestart /> Rank again
+          </Button>
+        </div>
+      )}
       {decide && (
         <div className="flex shrink-0 gap-2 border-t px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <Button

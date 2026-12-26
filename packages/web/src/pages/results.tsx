@@ -14,8 +14,16 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, Plus, Undo2, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import {
+  ChevronRight,
+  Ellipsis,
+  ListRestart,
+  Plus,
+  Undo2,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ItemEntry } from '@/components/item-entry';
 import { SettingsSheet } from '@/components/settings-sheet';
 import { hasImage, Thumb } from '@/components/thumb';
@@ -25,10 +33,13 @@ import { isImageFile, saveImage } from '@/lib/images';
 import { isDone, move, progress } from '@/lib/insertion';
 import {
   addToList,
+  cancelRankAgain,
   removeFromList,
   restoreItem,
   setItemImage,
   setSort,
+  startRankAgain,
+  undo,
   useList,
   type Item,
   type NewItem,
@@ -45,6 +56,21 @@ export function ResultsPage() {
   const [newItems, setNewItems] = useState<NewItem[]>([]);
 
   const sensors = useRowSensors();
+  const detail = useItemDetail();
+  const [selecting, setSelecting] = useState(false);
+  // In the order they were ticked.
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bannerGone, setBannerGone] = useState(false);
+  // Rows a finished "rank again" run just placed get a brief highlight.
+  const [flash, setFlash] = useState<string[]>(list?.lastAgain?.ids ?? []);
+  useEffect(() => {
+    if (flash.length === 0) return;
+    document
+      .querySelector(`[data-item="${flash[0]}"]`)
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const timer = setTimeout(() => setFlash([]), 2500);
+    return () => clearTimeout(timer);
+  }, [flash]);
 
   if (!list) return <Navigate to="/" />;
 
@@ -66,6 +92,17 @@ export function ResultsPage() {
     moveTo(String(active.id), list!.sort.sorted.indexOf(String(over.id)));
   }
 
+  function rankAgain(ids: string[]) {
+    if (!startRankAgain(list!.id, ids)) return;
+    setSelecting(false);
+    setSelected([]);
+    void navigate({ to: '/lists/$listId/rank', params: { listId } });
+  }
+
+  function toggle(id: string) {
+    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  }
+
   function add() {
     addToList(list!.id, newItems);
     setAdding(false);
@@ -82,11 +119,25 @@ export function ResultsPage() {
           </h1>
           <p className="text-sm text-muted-foreground">
             {done
-              ? 'Drag a row to adjust, or tap a number to move an item.'
+              ? selecting
+                ? 'Tick the items to rank again.'
+                : 'Drag a row to adjust, or tap a number to move an item.'
               : 'Ranked so far.'}
           </p>
         </div>
         <div className="flex gap-1">
+          {done && ranked.length > 0 && (
+            <Button
+              variant={selecting ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() => {
+                setSelecting((x) => !x);
+                setSelected([]);
+              }}
+            >
+              {selecting ? 'Done' : 'Select'}
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -111,14 +162,43 @@ export function ResultsPage() {
         </div>
       )}
 
+      {done && list.lastAgain && !bannerGone && (
+        <div className="flex items-center gap-2 rounded-lg border bg-accent p-2 pl-4 text-sm">
+          <span className="min-w-0 flex-1 truncate">
+            {list.lastAgain.ids.length === 1
+              ? `Ranked ${byId.get(list.lastAgain.ids[0]!)?.label ?? 'item'} again`
+              : `Ranked ${list.lastAgain.ids.length} items again`}
+          </span>
+          <Button variant="ghost" size="sm" onClick={() => undo(list.id)}>
+            <Undo2 /> Undo
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            aria-label="Dismiss"
+            onClick={() => setBannerGone(true)}
+          >
+            <X />
+          </Button>
+        </div>
+      )}
+
       {!done && !list.triage && (
         <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">
           <div className="flex flex-1 flex-col gap-2">
             <span className="text-sm">
-              {list.sort.sorted.length} of {total} placed
+              {list.again
+                ? `Ranking ${list.again.ids.length === 1 ? 'one item' : `${list.again.ids.length} items`} again`
+                : `${list.sort.sorted.length} of ${total} placed`}
             </span>
-            <Progress value={progress(list.sort)} />
+            {!list.again && <Progress value={progress(list.sort)} />}
           </div>
+          {list.again && (
+            <Button variant="ghost" onClick={() => cancelRankAgain(list.id)}>
+              Cancel
+            </Button>
+          )}
           <Link to="/lists/$listId/rank" params={{ listId }}>
             <Button>Continue</Button>
           </Link>
@@ -158,7 +238,13 @@ export function ResultsPage() {
                 item={item}
                 index={index}
                 count={ranked.length}
-                editable={done}
+                editable={done && !selecting}
+                selecting={selecting}
+                checked={selected.includes(item.id)}
+                onToggle={() => toggle(item.id)}
+                flash={flash.includes(item.id)}
+                onOpen={() => detail.open(item)}
+                onRankAgain={() => rankAgain([item.id])}
                 onMove={(to) => moveTo(item.id, to)}
                 onRemove={() => removeFromList(list.id, item.id)}
                 onImage={async (file) =>
@@ -216,6 +302,35 @@ export function ResultsPage() {
           )}
         </section>
       )}
+
+      {selecting && (
+        <div className="sticky bottom-3 z-20 flex items-center justify-between gap-2 rounded-lg border bg-card p-2 pl-4 shadow-lg">
+          <span className="text-sm text-muted-foreground">
+            {selected.length} selected
+          </span>
+          <Button
+            disabled={selected.length === 0}
+            onClick={() => rankAgain(selected)}
+          >
+            <ListRestart /> Rank {selected.length || ''} again
+          </Button>
+        </div>
+      )}
+
+      <ItemDetail
+        item={detail.item}
+        onClose={detail.close}
+        onRankAgain={
+          done && !selecting
+            ? () => {
+                const item = detail.item;
+                if (!item) return;
+                detail.close();
+                rankAgain([item.id]);
+              }
+            : undefined
+        }
+      />
     </main>
   );
 }
@@ -225,6 +340,12 @@ function Row({
   index,
   count,
   editable,
+  selecting,
+  checked,
+  onToggle,
+  flash,
+  onOpen,
+  onRankAgain,
   onMove,
   onRemove,
   onImage,
@@ -233,6 +354,12 @@ function Row({
   index: number;
   count: number;
   editable: boolean;
+  selecting: boolean;
+  checked: boolean;
+  onToggle: () => void;
+  flash: boolean;
+  onOpen: () => void;
+  onRankAgain: () => void;
   onMove: (index: number) => void;
   onRemove: () => void;
   onImage: (file: File) => Promise<void>;
@@ -259,11 +386,26 @@ function Row({
   return (
     <li
       {...rowProps}
+      data-item={item.id}
+      onClick={selecting ? onToggle : undefined}
       className={cn(
-        'group flex items-center gap-3 rounded-lg border bg-card p-2 pr-1',
+        'group relative flex items-center gap-3 rounded-lg border bg-card p-2 pr-1 transition-shadow duration-700',
         rowClass(editable, isDragging),
+        selecting && 'cursor-pointer',
+        checked && 'border-primary bg-primary/10',
+        flash && 'ring-2 ring-primary',
       )}
     >
+      {selecting && (
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={onToggle}
+          onClick={(e) => e.stopPropagation()}
+          aria-label={`Select ${item.label}`}
+          className="ml-1 size-5 shrink-0 cursor-pointer accent-primary"
+        />
+      )}
       {editing ? (
         <input
           autoFocus
@@ -295,10 +437,11 @@ function Row({
       )}
       <button
         type="button"
-        disabled={uploading}
+        disabled={uploading || selecting}
         onClick={() => picker.current?.click()}
         className={cn(
           'shrink-0 cursor-pointer rounded-md hover:opacity-80 disabled:cursor-wait disabled:opacity-50',
+          selecting && 'disabled:cursor-pointer disabled:opacity-100',
           failed && 'ring-2 ring-destructive',
         )}
         aria-label={`${hasImage(item) ? 'Replace' : 'Add'} image for ${item.label}`}
@@ -316,18 +459,102 @@ function Row({
           e.target.value = '';
         }}
       />
-      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {selecting ? (
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      ) : (
+        <button
+          type="button"
+          onClick={onOpen}
+          title="Details"
+          className="min-w-0 flex-1 cursor-pointer truncate text-left hover:underline"
+        >
+          {item.label}
+        </button>
+      )}
       <CopiesPill copies={item.copies} />
+      {!selecting && (
+        <>
+          <RowMenu label={item.label} onRankAgain={onRankAgain} />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 text-muted-foreground"
+            onClick={onRemove}
+            aria-label={`Remove ${item.label}`}
+          >
+            <X />
+          </Button>
+        </>
+      )}
+      {editable && <GripCue />}
+    </li>
+  );
+}
+
+/** Row actions. Its button must not start a drag, so it keeps pointer events to itself. */
+function RowMenu({
+  label,
+  onRankAgain,
+}: {
+  label: string;
+  onRankAgain: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+      if (e instanceof PointerEvent && box.current?.contains(e.target as Node))
+        return;
+      setOpen(false);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', close);
+    };
+  }, [open]);
+  const own = (e: React.SyntheticEvent) => e.stopPropagation();
+  return (
+    <div
+      ref={box}
+      className="relative"
+      onMouseDown={own}
+      onTouchStart={own}
+      onKeyDown={own}
+    >
       <Button
         variant="ghost"
         size="icon"
         className="size-8 text-muted-foreground"
-        onClick={onRemove}
-        aria-label={`Remove ${item.label}`}
+        aria-label={`More actions for ${label}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
       >
-        <X />
+        <Ellipsis />
       </Button>
-      {editable && <GripCue />}
-    </li>
+      {open && (
+        <div
+          role="menu"
+          className="absolute top-full right-0 z-30 mt-1 min-w-36 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            autoFocus
+            className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+            onClick={() => {
+              setOpen(false);
+              onRankAgain();
+            }}
+          >
+            <ListRestart className="size-4" /> Rank again
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

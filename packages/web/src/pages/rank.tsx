@@ -27,10 +27,12 @@ import {
   isDone,
   progress,
   question,
+  remaining,
   type Answer,
   type SortState,
 } from '@/lib/insertion';
 import {
+  cancelRankAgain,
   dismiss,
   getList,
   needsChoice,
@@ -42,6 +44,7 @@ import {
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ChoiceScreen } from '@/components/choice-screen';
 import { PassScreen } from '@/components/pass-screen';
+import { againText } from '@/lib/again';
 import { milestoneLabel } from '@/lib/milestones';
 import { preload } from '@/lib/preload';
 import { sideOf, transitionKind, type TransitionKind } from '@/lib/transition';
@@ -262,6 +265,15 @@ function ComparePage({ listId }: { listId: string }) {
             <span className="text-muted-foreground tabular-nums">
               {list.sort.sorted.length} of {total} placed
             </span>
+            {list.again && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => cancelRankAgain(list.id)}
+              >
+                Cancel
+              </Button>
+            )}
             {showSidebar && !compact && (
               <Button
                 variant="ghost"
@@ -280,10 +292,25 @@ function ComparePage({ listId }: { listId: string }) {
         </div>
         <div className="flex items-center gap-3">
           <div className="relative flex-1">
-            <Progress
-              value={progress(list.sort)}
-              glow={reached?.key ?? 0}
-            />
+            {list.again ? (
+              <div
+                aria-live="polite"
+                data-testid="again-text"
+                className="truncate py-0.5 text-sm text-muted-foreground"
+              >
+                {againText(
+                  list.again.ids
+                    .filter((i) => !list.notInterested.includes(i))
+                    .map((i) => byId.get(i)?.label ?? ''),
+                  remaining(list.sort),
+                )}
+              </div>
+            ) : (
+              <Progress
+                value={progress(list.sort)}
+                glow={reached?.key ?? 0}
+              />
+            )}
             <AnimatePresence>
               {reached && (
                 <motion.span
@@ -377,7 +404,7 @@ function ComparePage({ listId }: { listId: string }) {
             variant="ghost"
             size="icon"
             onClick={() => undo(list.id)}
-            disabled={list.history.length === 0}
+            disabled={list.history.length === 0 && !list.again}
             aria-label="Undo"
           >
             <Undo2 />
