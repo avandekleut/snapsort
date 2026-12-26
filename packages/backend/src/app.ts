@@ -8,6 +8,7 @@ import { ensureUser } from './db/users';
 import { emailRoutes, linkRoutes } from './routes/auth';
 import { imageRoutes } from './routes/images';
 import { listRoutes } from './routes/lists';
+import { meRoutes } from './routes/me';
 import { rankingRoutes } from './routes/ranking';
 import { sessionMiddleware, type SessionEnv } from './session';
 
@@ -39,6 +40,7 @@ export function createApp(deps: Deps) {
     .get('/me', async (c) => {
       return c.json({ user: await ensureUser(deps.db, c.get('userId')) });
     })
+    .route('/me', meRoutes(deps))
     .route('/auth', emailRoutes(deps))
     .route('/lists', listRoutes(deps))
     .route('/lists', rankingRoutes(deps))

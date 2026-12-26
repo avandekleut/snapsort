@@ -4,12 +4,14 @@ import {
   createRouter,
   Link,
   Outlet,
+  useRouterState,
 } from '@tanstack/react-router';
 import { ToastHost } from './components/toast-host';
 import { useMe } from './lib/me';
 import { AccountPage } from './pages/account';
 import { HomePage } from './pages/home';
 import { NewListPage } from './pages/new-list';
+import { PrivacyPage } from './pages/privacy';
 import { RankPage } from './pages/rank';
 import { ResultsPage } from './pages/results';
 
@@ -25,6 +27,19 @@ function AccountLink() {
   );
 }
 
+/** A small privacy link under the home page (the ranking screens use the whole height). */
+function HomeFooter() {
+  const home = useRouterState({ select: (s) => s.location.pathname === '/' });
+  if (!home) return null;
+  return (
+    <footer className="shrink-0 pt-6 text-center text-xs text-muted-foreground">
+      <Link to="/privacy" className="underline">
+        Privacy
+      </Link>
+    </footer>
+  );
+}
+
 const rootRoute = createRootRoute({
   component: () => (
     <div className="mx-auto flex min-h-full max-w-3xl flex-col px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -35,6 +50,7 @@ const rootRoute = createRootRoute({
         <AccountLink />
       </header>
       <Outlet />
+      <HomeFooter />
       <ToastHost />
     </div>
   ),
@@ -61,6 +77,12 @@ const accountRoute = createRoute({
   component: AccountPage,
 });
 
+const privacyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/privacy',
+  component: PrivacyPage,
+});
+
 export const listRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lists/$listId',
@@ -78,6 +100,7 @@ export const router = createRouter({
     homeRoute,
     newListRoute,
     accountRoute,
+    privacyRoute,
     listRoute,
     rankRoute,
   ]),

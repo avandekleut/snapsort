@@ -12,10 +12,6 @@ this is the backlog. Remove an item in the same commit that does it.
    run the allocation, results, locks. After a rerun, offer "give out
    leftovers" again (a rerun drops leftover rounds).
 
-## Accounts
-
-3. "Delete my account" (and its lists, rankings, images), needed before going live.
-
 ## Backend
 
 5. Clean up orphan rows if a list delete fails between its `META` row and its
@@ -30,7 +26,8 @@ this is the backlog. Remove an item in the same commit that does it.
 9. Site deploy step (the stack only outputs bucket names), set `AppUrl` after
    the first deploy, SES production access; run the SES and Lambda code paths
    for real.
-10. Privacy page (see `DESIGN.md` "Privacy").
+10. Fill in the contact address on the privacy page (marked `TODO` in
+    `packages/web/src/pages/privacy.tsx`).
 
 ## Ranking screen
 

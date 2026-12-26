@@ -1,9 +1,16 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
-import { requestSignIn, signInWithCode, signOut, useMe } from '@/lib/me';
+import {
+  deleteAccount,
+  requestSignIn,
+  signInWithCode,
+  signOut,
+  useMe,
+} from '@/lib/me';
 
 export function AccountPage() {
   const me = useMe();
@@ -23,9 +30,15 @@ export function AccountPage() {
       ) : (
         <SignIn />
       )}
-      <Link to="/" className="text-sm text-muted-foreground underline">
-        Back to your lists
-      </Link>
+      {!me.isPending && !me.isError && <DeleteAccount signedIn={!!email} />}
+      <div className="flex gap-4 text-sm text-muted-foreground">
+        <Link to="/" className="underline">
+          Back to your lists
+        </Link>
+        <Link to="/privacy" className="underline">
+          Privacy
+        </Link>
+      </div>
     </main>
   );
 }
@@ -160,5 +173,65 @@ function SignIn() {
         Email me a sign-in link
       </Button>
     </form>
+  );
+}
+
+function DeleteAccount({ signedIn }: { signedIn: boolean }) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteAccount();
+      setOpen(false);
+      await navigate({ to: '/' });
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-2 border-t pt-5">
+      <h2 className="text-sm font-medium">Delete my account</h2>
+      <p className="text-sm text-muted-foreground">
+        {signedIn
+          ? 'Deletes your email address and all your lists, rankings and images.'
+          : 'Deletes everything this browser has made: all your lists, rankings and images.'}
+      </p>
+      <Button
+        variant="destructive"
+        className="self-start"
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+      >
+        Delete my account
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title="Delete your account?"
+        confirmLabel="Delete account"
+        busy={busy}
+        error={error}
+        onConfirm={() => void confirm()}
+        onClose={() => setOpen(false)}
+      >
+        <p>This permanently deletes:</p>
+        <ul className="list-disc pl-5">
+          {signedIn && <li>your email address and sign-in</li>}
+          <li>all your lists and their items</li>
+          <li>all your rankings, including on other people’s lists</li>
+          <li>all uploaded images</li>
+        </ul>
+        <p className="font-medium">This can’t be undone.</p>
+      </ConfirmDialog>
+    </section>
   );
 }
