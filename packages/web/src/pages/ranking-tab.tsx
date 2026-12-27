@@ -44,10 +44,12 @@ import {
 } from '@/lib/lists';
 import {
   DRAG_RELEASE_MS,
+  rankScreenLeftWithin,
   resultsTapBlocked,
   tapBlocked,
 } from '@/lib/tap-guard';
 import { showToast } from '@/lib/toast';
+import { autoEnters, LEFT_RANK_MS } from '@/lib/auto-enter';
 import { cn } from '@/lib/utils';
 
 /**
@@ -117,6 +119,26 @@ export function RankingTab({
   const started = hasStarted(list);
   const unplaced = unplacedIds(list);
   const done = isDone(list.sort) && !list.triage;
+  // Participants part way through go straight back into the comparisons.
+  // Checked in the effect, not during render: the ranking screen marks that
+  // it left only as it unmounts, after this page has rendered.
+  useEffect(() => {
+    const enter = autoEnters({
+      isOwner,
+      started,
+      done,
+      again: !!list.again,
+      justLeftRank: rankScreenLeftWithin(LEFT_RANK_MS),
+    });
+    if (enter)
+      void navigate({
+        to: '/lists/$listId/rank',
+        params: { listId },
+        replace: true,
+      });
+    // only on arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const byId = new Map(list.items.map((item) => [item.id, item]));
   const ranked = list.sort.sorted.map((id) => byId.get(id)!).filter(Boolean);
   const thrownOut = list.notInterested

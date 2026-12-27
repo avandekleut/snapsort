@@ -147,11 +147,16 @@ abstract than the bar.
 ### The list page and its tabs
 
 One page per list, `/lists/$listId` (`pages/list-page.tsx`). Tapping a list on
-home always opens it, for owners and participants alike, never straight into
-the comparisons. Top: a "‹ Your lists" back link and the list name.
+home always opens it, and owners always stay there (participants part way
+through go on into the comparisons, below). Top: a "‹ Your lists" back link and the list name.
 
 - **Participants** (anyone who isn't the owner) see no tabs, just the Ranking
-  content.
+  content. Agreed 2026-12-27: a participant part way through a ranking
+  (started, not done, not a rank-again run) who opens the list goes straight
+  into the comparisons (`lib/auto-enter.ts`, replacing the history entry).
+  Not before starting, so "order them yourself" stays on offer, and not within
+  3 seconds of leaving the ranking screen, so its back link stays on the list
+  page.
 - **Owners** get four tabs under the name: **Ranking | Items | People |
   Settings** (`components/list-tabs.tsx`): four equal columns, text only, 44px
   tall, underline on the current one, sticky under the page top. They fit a

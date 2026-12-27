@@ -22,3 +22,11 @@ export function markRankScreenLeft(now: number = performance.now()) {
 export function resultsTapBlocked(now: number = performance.now()): boolean {
   return tapBlocked(now, returnedAt);
 }
+
+/** Whether the ranking screen went away less than `windowMs` ago. */
+export function rankScreenLeftWithin(
+  windowMs: number,
+  now: number = performance.now(),
+): boolean {
+  return tapBlocked(now, returnedAt, windowMs);
+}
