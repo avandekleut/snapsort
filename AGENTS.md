@@ -35,3 +35,7 @@ LAN address>:5183`. Vite proxies `/api`, `/img` and `/s3`, so one origin
   (`http://localhost:8046`).
 - Esbuild (used by `yarn synth`) trips over a stray `~/.pnp.cjs`; the infra
   bundler resolves imports with Node's algorithm to avoid it.
+- Browser checks in Chrome share one cookie jar per origin, so a new tab is
+  the same guest or account as every other tab on `localhost:5183`. To test
+  sign-in, use `127.0.0.1:5183` (a separate jar) or another profile, and
+  never delete an account you didn't create: deleting takes its lists with it.
