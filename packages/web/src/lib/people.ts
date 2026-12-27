@@ -14,6 +14,10 @@ const peopleKey = (listId: string) => ['people', listId] as const;
 const membershipKey = (listId: string) => ['membership', listId] as const;
 export const previewKey = (token: string) => ['join', token] as const;
 
+/** People's progress changes when items are added or removed. */
+export const refreshPeople = (listId: string) =>
+  queryClient.invalidateQueries({ queryKey: peopleKey(listId) });
+
 const refresh = (listId: string) =>
   queryClient.invalidateQueries({ queryKey: peopleKey(listId) });
 

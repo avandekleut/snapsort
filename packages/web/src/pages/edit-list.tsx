@@ -24,7 +24,7 @@ import {
   type NewItem,
 } from '@/lib/lists';
 import { useMe } from '@/lib/me';
-import { usePeople } from '@/lib/people';
+import { refreshPeople, usePeople } from '@/lib/people';
 import { showError, showToast } from '@/lib/toast';
 import { editRoute } from '@/router';
 
@@ -65,6 +65,7 @@ export function EditListPage() {
     setAdding(true);
     try {
       await addToList(list!.id, newItems);
+      void refreshPeople(list!.id);
       setNewItems([]);
       setEntryKey((k) => k + 1);
     } catch (e) {
@@ -81,7 +82,11 @@ export function EditListPage() {
       showToast({
         message: `Removed ${item.label}`,
         undo: () => restoreSnapshot(before),
-        onDone: () => void finishRemove(list!.id, item),
+        onDone: () => {
+          void finishRemove(list!.id, item).then(() =>
+            refreshPeople(list!.id),
+          );
+        },
       });
   }
 
