@@ -203,27 +203,18 @@ export function RankingTab({
           </div>
         ))}
 
-      {started && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="min-w-0 text-sm text-muted-foreground">
-            {done
-              ? selecting
-                ? 'Tick the items to rank again.'
-                : 'Tap an item for options, or hold and drag to reorder.'
-              : 'Ranked so far.'}
-          </p>
-          {done && ranked.length > 0 && (
-            <Button
-              variant={selecting ? 'secondary' : 'outline'}
-              size="sm"
-              onClick={() => {
-                setSelecting((x) => !x);
-                setSelected([]);
-              }}
-            >
-              {selecting ? 'Done' : 'Select'}
-            </Button>
-          )}
+      {done && ranked.length > 0 && (
+        <div className="flex justify-end">
+          <Button
+            variant={selecting ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={() => {
+              setSelecting((x) => !x);
+              setSelected([]);
+            }}
+          >
+            {selecting ? 'Done' : 'Select'}
+          </Button>
         </div>
       )}
 
