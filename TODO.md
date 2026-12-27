@@ -5,9 +5,11 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Next
 
-2. Rounds: setup from a spreadsheet of items, invites, each person ranking,
-   run the allocation, results, locks. After a rerun, offer "give out
-   leftovers" again (a rerun drops leftover rounds).
+2. Rounds, second pass (the Results tab's Draft mode is built, see DESIGN.md):
+   locks and unlocking (rerun on the stored snapshot), "Hand them out" for
+   leftovers (offer it again after a rerun, which drops leftover rounds), the
+   owner's own "You got" card and marks when they rank too, setup from a
+   spreadsheet of items.
 
 - Results tab follow-ups: email reminders to people who haven't finished (after
   SES); Pick one and Pick top N modes; live results (maybe).

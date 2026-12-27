@@ -48,7 +48,7 @@ import { cn } from '@/lib/utils';
 const DAY_MS = 24 * 3600 * 1000;
 
 /** Copy to the clipboard, also on pages without the clipboard API (plain http on a LAN address). */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -146,7 +146,7 @@ function AddTestPeople({ listId }: { listId: string }) {
   );
 }
 
-function Sub({
+export function Sub({
   title,
   hint,
   children,

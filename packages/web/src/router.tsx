@@ -110,6 +110,12 @@ const peopleRoute = createRoute({
   component: () => <ListPage tab="people" />,
 });
 
+const resultsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/lists/$listId/results',
+  component: () => <ListPage tab="results" />,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lists/$listId/settings',
@@ -145,6 +151,7 @@ export const router = createRouter({
     listRoute,
     itemsRoute,
     peopleRoute,
+    resultsRoute,
     settingsRoute,
     editRoute,
     rankRoute,

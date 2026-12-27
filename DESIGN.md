@@ -810,6 +810,21 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   yet. You'll get 2 items." After: "You got" with their items and ranks on
   top, then "See everyone's results" when allowed, then their ranking with the
   items they got marked.
+- **Built (first pass, 2026-12-27):** the tab and gear, mode picker (Pick one
+  and Pick top N disabled, "Coming soon"), explainer, readiness card with Copy
+  reminder (uses the first enabled, unexpired, not-full invite link; else says to
+  make one on People), draft settings (`settings.draft`: `items` one / upTo /
+  all, `max`, `unwanted`, `sameItemTwice`, `includeUnfinished`), **Run draft**
+  (and Run again, which asks first only while results are shared), the owner
+  results (summary, By person / By item, rank per assignment, not-counted list,
+  "N people have changed their ranking since this run" with **Run again with
+  latest rankings**), Share / Hide results with Undo (`settings.resultsShared`,
+  `settings.showEveryone`), and the participant card and Check marks in the
+  ranking list. A ranking counts as finished like the people list says; a person
+  who placed nothing is always left out. Unplaced, pending and swipe-pass items
+  are unlisted, so unwanted. Not built yet: locks and unlocking, "Hand them
+  out" for leftovers, the owner's own "You got" (the owner reads their items
+  in the results), emailing "Results are in", the mode being stored.
 - **Rule for every setting:** a choice that can be reversed is a setting that
   can be changed later, not only a one-off step.
 

@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, ListRestart } from 'lucide-react';
+import { Check, ChevronRight, ListRestart } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ItemActions } from '@/components/item-actions';
@@ -25,6 +25,8 @@ import { Progress } from '@/components/ui/progress';
 import { StartOverLink } from '@/components/settings-sheet';
 import { KeepListsCard } from '@/components/keep-lists-card';
 import { MemberDonePrompt } from '@/components/member-done-prompt';
+import { MyResultsCard } from '@/components/my-results';
+import { useMyResults } from '@/lib/results';
 import { estimateQuestions, isDone, move, progress } from 'shared';
 import {
   cancelRankAgain,
@@ -119,6 +121,11 @@ export function RankingTab({
   const started = hasStarted(list);
   const unplaced = unplacedIds(list);
   const done = isDone(list.sort) && !list.triage;
+  // Participants hear about the draft here; what they got is marked in the list.
+  const myResults = useMyResults(list.id, !isOwner).data;
+  const received = new Set(
+    myResults?.shared ? myResults.mine.map((m) => m.itemId) : [],
+  );
   // Participants part way through go straight back into the comparisons.
   // Checked in the effect, not during render: the ranking screen marks that
   // it left only as it unmounts, after this page has rendered.
@@ -209,6 +216,14 @@ export function RankingTab({
         e.preventDefault();
       }}
     >
+      {!isOwner && (
+        <MyResultsCard
+          list={list}
+          results={myResults}
+          finished={started && done && unplaced.length === 0}
+        />
+      )}
+
       {!started &&
         (empty ? (
           <div className="flex flex-col gap-3 rounded-lg border bg-accent p-4">
@@ -352,6 +367,7 @@ export function RankingTab({
                 checked={selected.includes(item.id)}
                 onToggle={() => toggle(item.id)}
                 flash={flash.includes(item.id)}
+                received={received.has(item.id)}
                 onOpen={() => open(item)}
               />
             ))}
@@ -496,6 +512,7 @@ function Row({
   checked,
   onToggle,
   flash,
+  received,
   onOpen,
 }: {
   item: Item;
@@ -506,6 +523,8 @@ function Row({
   checked: boolean;
   onToggle: () => void;
   flash: boolean;
+  /** The draft gave this item to the person. */
+  received: boolean;
   onOpen: () => void;
 }) {
   const { isDragging, rowProps } = useSortableRow(item.id, !editable);
@@ -519,7 +538,11 @@ function Row({
       // Rows that can't be dragged (select mode, mid-ranking) get the button
       // role and tab stop dnd-kit would otherwise add.
       {...(!editable && !selecting ? { role: 'button', tabIndex: 0 } : {})}
-      aria-label={selecting ? undefined : `${index + 1}. ${item.label}, open`}
+      aria-label={
+        selecting
+          ? undefined
+          : `${index + 1}. ${item.label}${received ? ', you got this' : ''}, open`
+      }
       data-item={item.id}
       onClick={selecting ? onToggle : onOpen}
       onKeyDown={(e) => {
@@ -557,6 +580,13 @@ function Row({
       <Thumb item={item} className="size-10 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       <CopiesPill copies={item.copies} />
+      {received && (
+        <Check
+          aria-hidden
+          className="size-5 shrink-0 text-primary"
+          strokeWidth={3}
+        />
+      )}
       {editable && <GripCue />}
     </li>
   );

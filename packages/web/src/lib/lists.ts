@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import {
   addItems,
+  defaultDraftSettings,
+  type DraftSettings,
   estimateQuestions,
   imagePath,
   isDone,
@@ -84,6 +86,12 @@ export interface ListSettings {
   ownerRanks: boolean;
   /** People may order the items themselves instead of comparing them. */
   dragToOrder: boolean;
+  /** The Results tab's draft settings. */
+  draft: DraftSettings;
+  /** Results are shown to everyone (off: only the owner sees them). */
+  resultsShared: boolean;
+  /** When shared: everyone sees everyone's results. */
+  showEveryone: boolean;
 }
 
 export const defaultSettings: ListSettings = {
@@ -93,6 +101,9 @@ export const defaultSettings: ListSettings = {
   joinMode: 'anyone',
   ownerRanks: true,
   dragToOrder: true,
+  draft: defaultDraftSettings,
+  resultsShared: false,
+  showEveryone: true,
 };
 
 /** Lists with more items than this get the "not interested" pass by default. */

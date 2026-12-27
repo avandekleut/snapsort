@@ -1,0 +1,485 @@
+import { Link } from '@tanstack/react-router';
+import { Play, Share2, EyeOff, Copy } from 'lucide-react';
+import { useState } from 'react';
+import type { DraftSettings, InviteLink, People, OwnerResults } from 'shared';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { copyText, Sub } from '@/components/people-section';
+import { RunBreakdown } from '@/components/results-view';
+import { Segmented } from '@/components/segmented';
+import { Toggle } from '@/components/settings-sheet';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
+import { messageOf } from '@/lib/api';
+import { updateSettings, type List } from '@/lib/lists';
+import { joinUrl, usePeople } from '@/lib/people';
+import { refreshMyResults, runDraft, useOwnerResults } from '@/lib/results';
+import { showError, showNote, showToast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const persons = (n: number) => (n === 1 ? '1 person' : `${n} people`);
+
+/** An invite link someone can still join through. */
+function usableLink(links: InviteLink[]): InviteLink | undefined {
+  return links.find(
+    (l) =>
+      l.enabled &&
+      (!l.expiresAt || new Date(l.expiresAt) > new Date()) &&
+      (l.maxUses === null || l.joinCount < l.maxUses),
+  );
+}
+
+interface Who {
+  name: string;
+  started: boolean;
+  done: boolean;
+  percent: number;
+}
+
+/** Everyone whose ranking could count: the members, and the owner when they rank too. */
+function whoCounts(people: People): Who[] {
+  return [
+    ...(people.owner.ranking && people.owner.progress
+      ? [{ name: 'You', ...people.owner.progress }]
+      : []),
+    ...people.members.map((m) => ({ name: m.name, ...m.progress })),
+  ];
+}
+
+/**
+ * The Results tab (owner only): what everyone's rankings decide. Only Draft
+ * (hand the items out) is built. See "The Results tab" in DESIGN.md.
+ */
+export function ResultsTab({ list }: { list: List }) {
+  const people = usePeople(list.id);
+  const results = useOwnerResults(list.id);
+
+  if (people.isPending || results.isPending)
+    return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (people.isError || results.isError)
+    return (
+      <div role="alert" className="flex flex-col items-start gap-2 text-sm">
+        <p className="text-destructive">
+          {messageOf(people.error ?? results.error)}
+        </p>
+        <Button
+          variant="outline"
+          onClick={() => {
+            void people.refetch();
+            void results.refetch();
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+
+  const who = whoCounts(people.data);
+  const ran = results.data.run !== null;
+  return (
+    <section aria-label="Results" className="flex flex-col gap-6">
+      {ran && <LatestRun list={list} results={results.data} />}
+      {!ran && <ModePicker />}
+      {people.data.members.length === 0 && !ran ? (
+        <Explainer listId={list.id} />
+      ) : (
+        <>
+          <Readiness list={list} people={people.data} who={who} />
+          <DraftSettingsCard list={list} who={who} ran={ran} />
+        </>
+      )}
+    </section>
+  );
+}
+
+function ModePicker() {
+  const modes = [
+    { id: 'draft', label: 'Draft', hint: 'Hand the items out among people' },
+    { id: 'one', label: 'Pick one', hint: 'One winner, like a restaurant' },
+    { id: 'topn', label: 'Pick top N', hint: 'The best few of the list' },
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      <h2 className="text-sm font-medium" id="mode-heading">
+        What should everyone’s rankings decide?
+      </h2>
+      <div
+        role="radiogroup"
+        aria-labelledby="mode-heading"
+        className="flex flex-col gap-1.5"
+      >
+        {modes.map((m) => {
+          const on = m.id === 'draft';
+          return (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-disabled={!on}
+              disabled={!on}
+              className={cn(
+                'flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2 text-left',
+                on && 'border-primary bg-primary/5',
+                !on && 'opacity-60',
+              )}
+            >
+              <span className="flex flex-col">
+                <span className="font-medium">{m.label}</span>
+                <span className="text-xs text-muted-foreground">{m.hint}</span>
+              </span>
+              {!on && (
+                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                  Coming soon
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Explainer({ listId }: { listId: string }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border bg-accent p-4">
+      <p className="text-sm">
+        Hand the items out among a group. Everyone ranks, then each person gets
+        the items they want most.
+      </p>
+      <div className="flex justify-end">
+        <Link to="/lists/$listId/people" params={{ listId }}>
+          <Button size="lg">Invite people</Button>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function Readiness({
+  list,
+  people,
+  who,
+}: {
+  list: List;
+  people: People;
+  who: Who[];
+}) {
+  const [noLink, setNoLink] = useState(false);
+  const done = who.filter((w) => w.done).length;
+  const waiting = who.filter((w) => !w.done);
+  const link = usableLink(people.links);
+
+  async function remind() {
+    if (!link) {
+      setNoLink(true);
+      return;
+    }
+    setNoLink(false);
+    const message = `${
+      waiting.length === 1
+        ? '1 of you still needs'
+        : `${waiting.length} of you still need`
+    } to finish ranking ${list.name}: ${joinUrl(link.token)}`;
+    if (await copyText(message)) showNote('Reminder copied');
+    else showError('Couldn’t copy. Select and copy the link on People.');
+  }
+
+  return (
+    <section
+      aria-label="Who has finished"
+      className="flex flex-col gap-3 rounded-lg border bg-card p-4"
+    >
+      <span className="text-sm font-medium">
+        {done} of {who.length} {who.length === 1 ? 'person' : 'people'} finished
+        ranking
+      </span>
+      <Progress value={who.length ? done / who.length : 0} />
+      {waiting.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {waiting
+            .map(
+              (w) => `${w.name} ${w.started ? `${w.percent}%` : 'not started'}`,
+            )
+            .join(', ')}
+        </p>
+      )}
+      {waiting.length > 0 && (
+        <div className="flex flex-col items-end gap-2">
+          {noLink && (
+            <p role="status" className="self-start text-sm">
+              There’s no invite link to send yet. Make one on{' '}
+              <Link
+                to="/lists/$listId/people"
+                params={{ listId: list.id }}
+                className="underline underline-offset-4"
+              >
+                People
+              </Link>
+              .
+            </p>
+          )}
+          <Button
+            variant="outline"
+            className="h-11"
+            onClick={() => void remind()}
+          >
+            <Copy /> Copy reminder
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DraftSettingsCard({
+  list,
+  who,
+  ran,
+}: {
+  list: List;
+  who: Who[];
+  ran: boolean;
+}) {
+  const d = list.settings.draft;
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const change = (patch: Partial<DraftSettings>) =>
+    updateSettings(list.id, { draft: { ...d, ...patch } });
+  const counted = who.filter(
+    (w) => w.done || (d.includeUnfinished && w.started),
+  ).length;
+  const copies = list.items.reduce((n, i) => n + (i.copies ?? 1), 0);
+
+  async function run() {
+    setConfirm(false);
+    setBusy(true);
+    try {
+      await runDraft(list.id);
+    } catch (e) {
+      showError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-label="Draft settings" className="flex flex-col gap-4">
+      <h2 className="text-lg font-semibold tracking-tight">Draft settings</h2>
+      <Sub title="Items per person">
+        <Segmented<DraftSettings['items']>
+          label="Items per person"
+          value={d.items}
+          options={[
+            { value: 'one', label: 'One' },
+            { value: 'upTo', label: 'Up to N' },
+            { value: 'all', label: 'Until gone' },
+          ]}
+          onChange={(items) => change({ items })}
+        />
+        {d.items === 'upTo' && (
+          <label className="flex items-center gap-3 text-sm">
+            Up to
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={2}
+              max={100}
+              aria-label="Most items each person can get"
+              className="h-11 w-20 text-base"
+              value={d.max}
+              onChange={(e) => {
+                const n = Math.round(Number(e.target.value));
+                if (n >= 2 && n <= 100) change({ max: n });
+              }}
+            />
+            items each
+          </label>
+        )}
+      </Sub>
+      <Sub
+        title="Items someone threw out"
+        hint={
+          d.unwanted === 'never'
+            ? 'Never given, even if that leaves some unclaimed.'
+            : 'Given only when nothing they wanted is left.'
+        }
+      >
+        <Segmented<DraftSettings['unwanted']>
+          label="Items someone threw out"
+          value={d.unwanted}
+          options={[
+            { value: 'never', label: 'Never given' },
+            { value: 'lastResort', label: 'Last resort' },
+          ]}
+          onChange={(unwanted) => change({ unwanted })}
+        />
+      </Sub>
+      <Toggle
+        label="Same item twice"
+        hint="Let one person get two copies of the same item."
+        checked={d.sameItemTwice}
+        onChange={(sameItemTwice) => change({ sameItemTwice })}
+      />
+      <Toggle
+        label="Include people who haven’t finished"
+        hint="Count rankings that aren’t finished. Items they haven’t placed count as unwanted. Anyone who hasn’t placed anything is always left out."
+        checked={d.includeUnfinished}
+        onChange={(includeUnfinished) => change({ includeUnfinished })}
+      />
+      <div className="flex flex-col items-end gap-2">
+        <p className="self-start text-sm text-muted-foreground">
+          {plural(list.items.length, 'item')} · {plural(copies, 'copy')} ·{' '}
+          {persons(counted)}
+          {counted === 0 ? ' · nobody has finished yet' : ''}
+        </p>
+        <Button
+          size="lg"
+          disabled={busy || counted === 0}
+          onClick={() =>
+            ran && list.settings.resultsShared ? setConfirm(true) : void run()
+          }
+        >
+          <Play /> {ran ? 'Run again' : 'Run draft'}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        title="Run the draft again?"
+        confirmLabel="Run again"
+        onConfirm={() => void run()}
+        onClose={() => setConfirm(false)}
+      >
+        <p>Results are shared, so everyone will see the new ones.</p>
+        <p className="text-muted-foreground">
+          They can change for everyone, not only for people who changed their
+          ranking.
+        </p>
+      </ConfirmDialog>
+    </section>
+  );
+}
+
+function LatestRun({ list, results }: { list: List; results: OwnerResults }) {
+  const run = results.run!;
+  const c = run.counts;
+  const [busy, setBusy] = useState(false);
+  const when = new Date(run.ranAt).toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+  async function again() {
+    setBusy(true);
+    try {
+      await runDraft(list.id);
+    } catch (e) {
+      showError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-label="Draft results" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+        <h2 className="text-lg font-semibold tracking-tight">Draft results</h2>
+        <p className="text-sm text-muted-foreground">
+          Run {when} · {persons(run.people.length)}
+        </p>
+        <p className="text-sm">
+          {c.first} got their 1st choice, {c.second} their 2nd, {c.later} their
+          3rd or later
+          {c.unwanted > 0 ? `, ${c.unwanted} an unwanted item` : ''}.
+        </p>
+        <p className="text-sm">
+          {c.leftover === 0
+            ? 'Every item was handed out.'
+            : `${plural(c.leftover, 'item')} left over.`}
+        </p>
+        {run.leftOut.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Not counted:{' '}
+            {run.leftOut
+              .map(
+                (p) =>
+                  `${p.name} (${p.reason === 'notFinished' ? 'not finished' : 'nothing placed'})`,
+              )
+              .join(', ')}
+          </p>
+        )}
+        {results.changedSince > 0 && (
+          <div className="mt-1 flex flex-col gap-2 rounded-md bg-accent p-3">
+            <p className="text-sm">
+              {results.changedSince === 1
+                ? '1 person has'
+                : `${results.changedSince} people have`}{' '}
+              changed their ranking since this run.
+            </p>
+            <div className="flex justify-end">
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={busy}
+                onClick={() => void again()}
+              >
+                Run again with latest rankings
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+      <RunBreakdown results={results} />
+      <ShareCard list={list} />
+    </section>
+  );
+}
+
+function ShareCard({ list }: { list: List }) {
+  const s = list.settings;
+
+  function set(change: { resultsShared?: boolean; showEveryone?: boolean }) {
+    updateSettings(list.id, change);
+    void refreshMyResults(list.id);
+  }
+
+  function toggleShared() {
+    const next = !s.resultsShared;
+    set({ resultsShared: next });
+    showToast({
+      message: next ? 'Results shared' : 'Results hidden',
+      undo: () => set({ resultsShared: !next }),
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+      <h3 className="font-medium">Share results</h3>
+      <p className="text-sm text-muted-foreground">
+        {s.resultsShared
+          ? 'Everyone in the list can see their results.'
+          : 'Only you can see these results.'}
+      </p>
+      <Toggle
+        label="Show everyone’s results"
+        hint="Off: each person sees only what they got."
+        checked={s.showEveryone}
+        onChange={(showEveryone) => set({ showEveryone })}
+      />
+      <div className="flex justify-end">
+        <Button
+          size="lg"
+          variant={s.resultsShared ? 'outline' : 'default'}
+          onClick={toggleShared}
+        >
+          {s.resultsShared ? <EyeOff /> : <Share2 />}
+          {s.resultsShared ? 'Hide results' : 'Share results'}
+        </Button>
+      </div>
+    </div>
+  );
+}

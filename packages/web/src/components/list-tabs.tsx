@@ -1,13 +1,14 @@
 import { Link } from '@tanstack/react-router';
 import { cn } from '@/lib/utils';
 
-export type ListTab = 'ranking' | 'items' | 'people' | 'settings';
+/** `settings` is a page of its own (the gear), with no tab marked. */
+export type ListTab = 'ranking' | 'items' | 'people' | 'results' | 'settings';
 
 const TABS = [
   { tab: 'ranking', to: '/lists/$listId', label: 'Ranking' },
   { tab: 'items', to: '/lists/$listId/items', label: 'Items' },
   { tab: 'people', to: '/lists/$listId/people', label: 'People' },
-  { tab: 'settings', to: '/lists/$listId/settings', label: 'Settings' },
+  { tab: 'results', to: '/lists/$listId/results', label: 'Results' },
 ] as const;
 
 /**

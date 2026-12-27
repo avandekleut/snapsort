@@ -1,17 +1,19 @@
 import { Link, Navigate, useParams } from '@tanstack/react-router';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Settings } from 'lucide-react';
 import { LoadGate } from '@/components/load-gate';
 import { ListTabs, type ListTab } from '@/components/list-tabs';
 import { PeopleSection } from '@/components/people-section';
 import { useListState } from '@/lib/lists';
 import { useMe } from '@/lib/me';
+import { cn } from '@/lib/utils';
 import { ItemsTab } from './items-tab';
 import { RankingTab } from './ranking-tab';
+import { ResultsTab } from './results-tab';
 import { SettingsTab } from './settings-tab';
 
 /**
  * One page for a list: its name, and for the owner four tabs (Ranking, Items,
- * People, Settings), each its own route. Anyone else sees just the Ranking tab.
+ * People, Results), each its own route. Anyone else sees just the Ranking tab.
  */
 export function ListPage({ tab }: { tab: ListTab }) {
   const { listId = '' } = useParams({ strict: false });
@@ -42,14 +44,31 @@ export function ListPage({ tab }: { tab: ListTab }) {
           <ChevronLeft className="size-4" />
           Your lists
         </Link>
-        <h1 className="truncate text-2xl font-semibold tracking-tight">
-          {list.name}
-        </h1>
+        <div className="flex items-center gap-1">
+          <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold tracking-tight">
+            {list.name}
+          </h1>
+          {owner && (
+            <Link
+              to="/lists/$listId/settings"
+              params={{ listId: list.id }}
+              aria-label="List settings"
+              aria-current={tab === 'settings' ? 'page' : undefined}
+              className={cn(
+                '-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground',
+                tab === 'settings' && 'bg-muted text-foreground',
+              )}
+            >
+              <Settings className="size-5" />
+            </Link>
+          )}
+        </div>
       </div>
       {owner && <ListTabs listId={list.id} tab={tab} />}
       {tab === 'ranking' && <RankingTab list={list} isOwner={owner} />}
       {tab === 'items' && <ItemsTab list={list} />}
       {tab === 'people' && <PeopleSection list={list} />}
+      {tab === 'results' && <ResultsTab list={list} />}
       {tab === 'settings' && <SettingsTab list={list} />}
     </main>
   );
