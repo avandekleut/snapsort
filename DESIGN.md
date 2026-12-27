@@ -321,6 +321,17 @@ small). The whole row is the target.
   keyboard reorder, arrows move, space or Enter drops (Enter only picks up in
   the ranking sidebar's list).
 
+### App icon
+
+An "S" ribbon of 8 equal segments with a rounded end cap, ending in an arrowhead
+that has the top segment's colour. Palette A: the app's violet (hue 275), even
+OKLCH lightness steps from dark tail to light head. Gaps are constant-width
+bands. Files in `packages/web/public/`: `favicon.svg` (tight, transparent),
+`favicon.ico` (16px variant without gaps, plus 32px), `apple-touch-icon.png` and
+`icon-192/512.png` (dark `#0d1017` squares), `manifest.webmanifest` (no service
+worker). The header shows the icon left of the wordmark. The generator and
+regeneration steps are in `packages/web/design/icon/`.
+
 ### Icons and undo toasts
 
 - **One meaning per icon.** X means only close or dismiss (sheets, dialogs,
