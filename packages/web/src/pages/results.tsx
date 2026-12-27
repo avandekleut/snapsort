@@ -24,6 +24,7 @@ import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { LoadGate } from '@/components/load-gate';
+import { MemberDonePrompt } from '@/components/member-done-prompt';
 import { useMe } from '@/lib/me';
 import { isDone, move, progress } from 'shared';
 import {
@@ -266,6 +267,10 @@ export function ResultsPage() {
             Place {unplaced.length === 1 ? 'it' : 'them'}
           </Button>
         </div>
+      )}
+
+      {!isOwner && done && unplaced.length === 0 && (
+        <MemberDonePrompt listId={list.id} />
       )}
 
       <DragHint shown={done && ranked.length > 1} />

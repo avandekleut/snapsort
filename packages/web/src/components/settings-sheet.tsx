@@ -7,10 +7,12 @@ import { Button } from '@/components/ui/button';
 import {
   resort,
   restoreSnapshot,
+  setNarrowDown,
   updateSettings,
   type List,
   type ListSettings,
 } from '@/lib/lists';
+import { useMe } from '@/lib/me';
 import { showToast } from '@/lib/toast';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
@@ -147,6 +149,10 @@ function SettingsBody({
   onDone: () => void;
 }) {
   const navigate = useNavigate();
+  const me = useMe();
+  // Settings belong to the owner: someone invited to rank sees them, locked.
+  const notOwner = !!me.data && me.data.id !== list.ownerId;
+  if (notOwner) locked = { sidebar: true, offerNarrowDown: true };
 
   /** Starts at once; the toast's Undo puts the earlier ranking back. */
   function doResort() {
@@ -178,9 +184,7 @@ function SettingsBody({
         hint="Swipe keep or skip on new items first, then rank only the keepers."
         checked={list.settings.offerNarrowDown}
         locked={locked.offerNarrowDown}
-        onChange={(offerNarrowDown) =>
-          updateSettings(list.id, { offerNarrowDown })
-        }
+        onChange={(on) => setNarrowDown(list.id, on ? 'on' : 'off')}
       />
       <div className="border-t pt-3">
         <Button variant="outline" className="w-full" onClick={doResort}>

@@ -11,6 +11,7 @@ import { useMe } from './lib/me';
 import { AccountPage } from './pages/account';
 import { EditListPage } from './pages/edit-list';
 import { HomePage } from './pages/home';
+import { JoinPage } from './pages/join';
 import { NewListPage } from './pages/new-list';
 import { PrivacyPage } from './pages/privacy';
 import { RankPage } from './pages/rank';
@@ -84,6 +85,12 @@ const privacyRoute = createRoute({
   component: PrivacyPage,
 });
 
+export const joinRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/join/$token',
+  component: JoinPage,
+});
+
 export const listRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lists/$listId',
@@ -108,6 +115,7 @@ export const router = createRouter({
     newListRoute,
     accountRoute,
     privacyRoute,
+    joinRoute,
     listRoute,
     rankRoute,
     editRoute,

@@ -25,5 +25,7 @@ export const queryClient = new QueryClient({
 });
 
 export const listsKey = ['lists'] as const;
+/** Lists others invited this person to (filled by the same request as listsKey). */
+export const sharedKey = ['shared'] as const;
 export const listKey = (id: string) => ['list', id] as const;
 export const meKey = ['me'] as const;

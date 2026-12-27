@@ -5,6 +5,7 @@ import { CopiesPill } from '@/components/copies-pill';
 import { ItemEditor } from '@/components/item-editor';
 import { ItemEntry } from '@/components/item-entry';
 import { LoadGate } from '@/components/load-gate';
+import { PeopleSection } from '@/components/people-section';
 import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,7 @@ import {
   type NewItem,
 } from '@/lib/lists';
 import { useMe } from '@/lib/me';
+import { usePeople } from '@/lib/people';
 import { showError, showToast } from '@/lib/toast';
 import { editRoute } from '@/router';
 
@@ -34,6 +36,7 @@ export function EditListPage() {
   const { listId } = editRoute.useParams();
   const { list, status, retry } = useListState(listId);
   const me = useMe();
+  const people = usePeople(listId);
   const navigate = useNavigate();
   const [name, setName] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -173,7 +176,9 @@ export function EditListPage() {
         </div>
       </section>
 
-      {/* Round setup (invites, progress, running the allocation) will go here. */}
+      <PeopleSection list={list} />
+
+      {/* Running the allocation will go here. */}
 
       <section className="flex flex-col gap-2 border-t pt-4">
         <Button
@@ -205,6 +210,7 @@ export function EditListPage() {
       <ItemEditor
         listId={list.id}
         item={editing}
+        hasOthers={(people.data?.members.length ?? 0) > 0}
         onClose={() => setEditingId(null)}
         onRemove={remove}
       />

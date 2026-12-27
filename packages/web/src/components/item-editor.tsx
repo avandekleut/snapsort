@@ -1,10 +1,21 @@
-import { ImagePlus, ImageUp, ImageOff, Trash2, X } from 'lucide-react';
+import {
+  ImagePlus,
+  ImageUp,
+  ImageOff,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
+import { messageOf } from '@/lib/api';
 import { isImageFile, prepareImage } from '@/lib/images';
+import { rerankForEveryone } from '@/lib/people';
+import { showNote } from '@/lib/toast';
 import {
   removeItemImage,
   setItemImage,
@@ -40,12 +51,15 @@ export function textToDetails(text: string): Record<string, string> | null {
 export function ItemEditor({
   listId,
   item,
+  hasOthers = false,
   onClose,
   onRemove,
 }: {
   listId: string;
   /** The item to edit, read fresh from the list; null closes it. */
   item: Item | null;
+  /** Other people rank this list: offer to ask them to place the item again. */
+  hasOthers?: boolean;
   onClose: () => void;
   onRemove: (item: Item) => void;
 }) {
@@ -76,6 +90,7 @@ export function ItemEditor({
             <EditorBody
               listId={listId}
               item={item}
+              hasOthers={hasOthers}
               onClose={onClose}
               onRemove={onRemove}
             />
@@ -89,14 +104,34 @@ export function ItemEditor({
 function EditorBody({
   listId,
   item,
+  hasOthers,
   onClose,
   onRemove,
 }: {
   listId: string;
   item: Item;
+  hasOthers: boolean;
   onClose: () => void;
   onRemove: (item: Item) => void;
 }) {
+  const [asking, setAsking] = useState(false);
+  const [askBusy, setAskBusy] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
+
+  async function askEveryone() {
+    setAskBusy(true);
+    setAskError(null);
+    try {
+      await rerankForEveryone(listId, item.id);
+      setAsking(false);
+      showNote(`Everyone will place ${item.label} again`);
+    } catch (e) {
+      setAskError(messageOf(e));
+    } finally {
+      setAskBusy(false);
+    }
+  }
+
   const [label, setLabel] = useState(item.label);
   const [copies, setCopies] = useState(String(item.copies ?? 1));
   const [details, setDetails] = useState(detailsToText(item.details));
@@ -236,12 +271,45 @@ function EditorBody({
             }}
           />
         </div>
+        {hasOthers && (
+          <div className="flex flex-col gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 self-start"
+              onClick={() => {
+                setAskError(null);
+                setAsking(true);
+              }}
+            >
+              <RotateCcw /> Ask everyone to re-rank this item
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Use it after changing what the item is. Everyone, you too, places
+              it again.
+            </p>
+          </div>
+        )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
       </div>
+      <ConfirmDialog
+        open={asking}
+        title={`Ask everyone to re-rank ${item.label}?`}
+        confirmLabel="Ask everyone"
+        busy={askBusy}
+        error={askError}
+        onConfirm={() => void askEveryone()}
+        onClose={() => setAsking(false)}
+      >
+        <p>
+          It leaves everyone’s ranking and goes back to waiting. Each person
+          places it again; the rest of their ranking stays.
+        </p>
+      </ConfirmDialog>
       <div className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <Button
           type="button"

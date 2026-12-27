@@ -12,8 +12,11 @@ import {
   removeItem,
   start,
   type Item as ServerItem,
+  type JoinMode,
+  type NarrowDown,
   type List as ServerList,
   type ListSummary,
+  type SharedListSummary,
   summarizeList,
   type Ranking,
   type RankingState,
@@ -23,7 +26,7 @@ import { api, ApiFailure, failure, messageOf } from './api';
 import { uploadImage, type PreparedImage } from './images';
 import { toItemInput } from './item-input';
 import { newlyFired } from './milestones';
-import { listKey, listsKey, queryClient } from './query';
+import { listKey, listsKey, queryClient, sharedKey } from './query';
 import {
   configureSync,
   flush,
@@ -72,11 +75,20 @@ export interface ListSettings {
   sidebar: boolean;
   /** Offer to narrow new items down (keep or skip) before ranking them. */
   offerNarrowDown: boolean;
+  /** The owner's choice behind it: Auto follows the list's size when ranking starts. */
+  narrowDown: NarrowDown;
+  /** Who may join through an invite. */
+  joinMode: JoinMode;
+  /** The owner ranks too. */
+  ownerRanks: boolean;
 }
 
 export const defaultSettings: ListSettings = {
   sidebar: true,
   offerNarrowDown: false,
+  narrowDown: 'auto',
+  joinMode: 'anyone',
+  ownerRanks: true,
 };
 
 /** Lists with more items than this get the "not interested" pass by default. */
@@ -390,8 +402,9 @@ export const listQuery = (id: string) => ({
 async function fetchSummaries(): Promise<ListSummary[]> {
   const res = await api.lists.summary.$get();
   if (!res.ok) throw await failure(res);
-  const { lists } = await res.json();
-  keepOnlyUndo(new Set(lists.map((l) => l.id)));
+  const { lists, shared } = await res.json();
+  keepOnlyUndo(new Set([...lists, ...shared].map((l) => l.id)));
+  queryClient.setQueryData(sharedKey, shared);
   return lists;
 }
 
@@ -436,6 +449,8 @@ export function useList(id: string): List | undefined {
  */
 export function useListSummaries(): {
   lists: ListSummary[];
+  /** Lists other people invited this person to. */
+  shared: SharedListSummary[];
   status: 'loading' | 'error' | 'ready';
   retry: () => void;
 } {
@@ -446,14 +461,27 @@ export function useListSummaries(): {
     staleTime: 0,
     refetchOnMount: 'always',
   });
+  const sharedRows = useQuery({
+    queryKey: sharedKey,
+    queryFn: () => [] as SharedListSummary[],
+    enabled: false,
+    staleTime: Infinity,
+  });
   const lists = (all.data ?? [])
     .filter((l) => !deleted.has(l.id))
     .map((l) => {
       const mine = getList(l.id);
       return mine ? toSummary(mine, l.rankedAt) : l;
     });
+  const shared = (sharedRows.data ?? []).map((l) => {
+    const mine = getList(l.id);
+    return mine
+      ? { ...toSummary(mine, l.rankedAt), ownerName: l.ownerName }
+      : l;
+  });
   return {
     lists,
+    shared,
     status: all.data ? 'ready' : all.isError ? 'error' : 'loading',
     retry: () => void all.refetch(),
   };
@@ -540,6 +568,7 @@ export function resetSession() {
     dropUndo(q.queryKey[1] as string);
   queryClient.removeQueries({ queryKey: ['list'] });
   queryClient.removeQueries({ queryKey: listsKey });
+  queryClient.removeQueries({ queryKey: sharedKey });
 }
 
 // ---- Creating lists and adding items ----
@@ -965,7 +994,11 @@ export function placeUnplaced(id: string) {
 export function startRanking(id: string) {
   const list = getList(id);
   if (!list || hasStarted(list)) return;
-  if (list.items.length > PASS_THRESHOLD && !list.settings.offerNarrowDown)
+  if (
+    list.settings.narrowDown === 'auto' &&
+    list.items.length > PASS_THRESHOLD &&
+    !list.settings.offerNarrowDown
+  )
     updateSettings(id, { offerNarrowDown: true });
   placeUnplaced(id);
 }
@@ -1142,6 +1175,20 @@ export function updateSettings(id: string, change: Partial<ListSettings>) {
   patchList(id, { settings: change }, () =>
     update(id, (list) => ({ ...list, settings: before }), false),
   );
+}
+
+/**
+ * The owner's Auto / On / Off for the narrow-down pass. On and Off are kept as
+ * chosen; Auto is on above PASS_THRESHOLD items.
+ */
+export function setNarrowDown(id: string, mode: NarrowDown) {
+  const list = getList(id);
+  if (!list) return;
+  updateSettings(id, {
+    narrowDown: mode,
+    offerNarrowDown:
+      mode === 'auto' ? list.items.length > PASS_THRESHOLD : mode === 'on',
+  });
 }
 
 export function renameList(id: string, name: string) {

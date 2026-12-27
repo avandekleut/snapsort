@@ -105,7 +105,10 @@ describe('lists', () => {
   it('builds a list from the server: unplaced items are placed like added ones', async () => {
     const { createList } = await load();
     const list = createList('l', items(5), { offerNarrowDown: false });
-    expect(list.settings).toEqual({ sidebar: true, offerNarrowDown: false });
+    expect(list.settings).toMatchObject({
+      sidebar: true,
+      offerNarrowDown: false,
+    });
     expect(list.sort.pending.length + list.sort.sorted.length).toBe(5);
     expect(list.notInterested).toEqual([]);
     expect(list.triage).toBeNull();

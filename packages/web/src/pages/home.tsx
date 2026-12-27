@@ -9,7 +9,7 @@ import { useListSummaries } from '@/lib/lists';
 import { showError } from '@/lib/toast';
 
 export function HomePage() {
-  const { lists, status, retry } = useListSummaries();
+  const { lists, shared, status, retry } = useListSummaries();
   const [loadingSamples, setLoadingSamples] = useState(false);
 
   return (
@@ -42,44 +42,77 @@ export function HomePage() {
             Try again
           </Button>
         </div>
-      ) : lists.length === 0 ? (
+      ) : lists.length === 0 && shared.length === 0 ? (
         <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
           No lists yet. Create one to start.
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {lists.map((list) => {
-            const done = list.done;
-            const empty = list.itemCount === 0;
-            return (
+        lists.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {lists.map((list) => {
+              const done = list.done;
+              const empty = list.itemCount === 0;
+              return (
+                <li key={list.id}>
+                  <Link
+                    to={
+                      list.itemCount < 2
+                        ? '/lists/$listId/edit'
+                        : done
+                          ? '/lists/$listId'
+                          : '/lists/$listId/rank'
+                    }
+                    params={{ listId: list.id }}
+                    className="flex items-center gap-4 rounded-lg border bg-card p-4 transition-colors hover:bg-muted"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{list.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {empty
+                          ? 'No items yet'
+                          : `${list.itemCount - list.notInterestedCount} items · ${done ? 'ranked' : 'in progress'}`}
+                      </div>
+                    </div>
+                    {!done && !list.inPass && (
+                      <Progress value={list.progress} className="w-24" />
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      )}
+
+      {status === 'ready' && shared.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-medium text-muted-foreground">
+            Shared with you
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {shared.map((list) => (
               <li key={list.id}>
                 <Link
-                  to={
-                    list.itemCount < 2
-                      ? '/lists/$listId/edit'
-                      : done
-                        ? '/lists/$listId'
-                        : '/lists/$listId/rank'
-                  }
+                  to={list.done ? '/lists/$listId' : '/lists/$listId/rank'}
                   params={{ listId: list.id }}
-                  className="flex items-center gap-4 rounded-lg border bg-card p-4 transition-colors hover:bg-muted"
+                  className="flex min-h-16 items-center gap-4 rounded-lg border bg-card p-4 transition-colors hover:bg-muted"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{list.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {empty
-                        ? 'No items yet'
-                        : `${list.itemCount - list.notInterestedCount} items · ${done ? 'ranked' : 'in progress'}`}
+                    <div className="truncate text-xs text-muted-foreground">
+                      from {list.ownerName ?? 'someone'} ·{' '}
+                      {list.itemCount - list.notInterestedCount} items ·{' '}
+                      {list.done ? 'ranked' : 'in progress'}
                     </div>
                   </div>
-                  {!done && !list.inPass && (
+                  {!list.done && !list.inPass && (
                     <Progress value={list.progress} className="w-24" />
                   )}
                 </Link>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </section>
       )}
 
       {(import.meta.env.DEV || import.meta.env.VITE_SAMPLES === '1') && (
