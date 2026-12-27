@@ -58,7 +58,8 @@ export function listRoutes({ db, storage }: Deps) {
         const owners = new Map(
           await Promise.all(
             [...new Set(shared.map((l) => l.ownerId))].map(
-              async (id) => [id, (await getUser(db, id))?.name ?? null] as const,
+              async (id) =>
+                [id, (await getUser(db, id))?.name ?? null] as const,
             ),
           ),
         );

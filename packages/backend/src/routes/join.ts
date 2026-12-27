@@ -67,7 +67,11 @@ export function joinRoutes({ db }: Deps) {
       const invite = await findInvite(db, c.req.param('token'));
       const list = invite && (await getList(db, invite.listId));
       if (!invite || !list)
-        throw new ApiError(409, 'invite_unavailable', 'This invite link isn’t valid');
+        throw new ApiError(
+          409,
+          'invite_unavailable',
+          'This invite link isn’t valid',
+        );
       if (list.ownerId === userId || (await getMember(db, list.id, userId)))
         return c.json({ listId: list.id, joined: false });
       const status = inviteStatus(invite, userId);
@@ -80,8 +84,15 @@ export function joinRoutes({ db }: Deps) {
           'email_required',
           'Confirm your email address to join this list',
         );
-      const taken = new Set((await listMembers(db, list.id)).map((m) => m.name));
-      const result = await joinWithInvite(db, invite, userId, randomName(taken));
+      const taken = new Set(
+        (await listMembers(db, list.id)).map((m) => m.name),
+      );
+      const result = await joinWithInvite(
+        db,
+        invite,
+        userId,
+        randomName(taken),
+      );
       if (result === 'joined' || result === 'already')
         return c.json({ listId: list.id, joined: result === 'joined' });
       throw new ApiError(

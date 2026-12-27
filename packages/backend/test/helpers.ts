@@ -166,7 +166,11 @@ const sentTo = new Map<string, number>();
 
 /** Signs the browser in (confirming the email) with the emailed code. */
 /** `alreadyMailed`: mails the address got before (an invite) that aren't sign-in codes. */
-export async function signInAs(browser: Browser, email: string, alreadyMailed = 0) {
+export async function signInAs(
+  browser: Browser,
+  email: string,
+  alreadyMailed = 0,
+) {
   const asked = await browser.json('/api/auth/email', { json: { email } });
   if (asked.status !== 202) throw new Error(`email request: ${asked.status}`);
   const nth = (sentTo.get(email) ?? alreadyMailed) + 1;

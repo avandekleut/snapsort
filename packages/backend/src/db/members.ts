@@ -16,12 +16,7 @@ import {
 import { ApiError } from '../errors';
 import { newId, newToken, sha256 } from '../ids';
 import { cancellationCodes, isConditionFailure, type Db } from './client';
-import {
-  inviteIndexKeys,
-  keys,
-  memberIndexKeys,
-  prefix,
-} from './keys';
+import { inviteIndexKeys, keys, memberIndexKeys, prefix } from './keys';
 import { queryAllRows } from './query';
 
 export interface MemberRow {
@@ -609,8 +604,7 @@ export async function rerankItemForEveryone(
           new UpdateCommand({
             TableName: db.table,
             Key: { PK: current.PK, SK: current.SK },
-            UpdateExpression:
-              'SET #s = :s, version = :next, updatedAt = :now',
+            UpdateExpression: 'SET #s = :s, version = :next, updatedAt = :now',
             ConditionExpression: 'version = :v',
             ExpressionAttributeNames: { '#s': 'state' },
             ExpressionAttributeValues: {

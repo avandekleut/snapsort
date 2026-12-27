@@ -28,7 +28,10 @@ function toList(row: Row): List {
     ownerId: row.ownerId as string,
     name: row.name as string,
     // Rows saved before a setting existed get its default.
-    settings: { ...defaultListSettings, ...(row.settings as Partial<ListSettings>) },
+    settings: {
+      ...defaultListSettings,
+      ...(row.settings as Partial<ListSettings>),
+    },
     itemCount: row.itemCount as number,
     createdAt: row.createdAt as string,
     updatedAt: row.updatedAt as string,

@@ -265,7 +265,9 @@ export async function countHits(
   const { Attributes } = await db.doc.send(
     new UpdateCommand({
       TableName: db.table,
-      Key: keys.rate(`${scope}:${periodSeconds === 3600 ? '' : `${periodSeconds}:`}${bucket}`),
+      Key: keys.rate(
+        `${scope}:${periodSeconds === 3600 ? '' : `${periodSeconds}:`}${bucket}`,
+      ),
       UpdateExpression: 'ADD hits :n SET #ttl = :ttl',
       ExpressionAttributeNames: { '#ttl': 'ttl' },
       ExpressionAttributeValues: {
@@ -305,7 +307,9 @@ export async function peekHits(
   const { Item } = await db.doc.send(
     new GetCommand({
       TableName: db.table,
-      Key: keys.rate(`${scope}:${periodSeconds === 3600 ? '' : `${periodSeconds}:`}${bucket}`),
+      Key: keys.rate(
+        `${scope}:${periodSeconds === 3600 ? '' : `${periodSeconds}:`}${bucket}`,
+      ),
     }),
   );
   return (Item?.hits as number | undefined) ?? 0;

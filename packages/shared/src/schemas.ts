@@ -319,7 +319,13 @@ export const patchInviteLinkSchema = z.object({
   label: linkLabel.nullable().optional(),
   enabled: z.boolean().optional(),
   expiresAt: z.iso.datetime().nullable().optional(),
-  maxUses: z.number().int().min(1).max(LIMITS.membersPerList).nullable().optional(),
+  maxUses: z
+    .number()
+    .int()
+    .min(1)
+    .max(LIMITS.membersPerList)
+    .nullable()
+    .optional(),
 });
 
 export const emailInviteSchema = z.object({
@@ -331,7 +337,10 @@ export const emailInviteSchema = z.object({
 export type EmailInvite = z.infer<typeof emailInviteSchema>;
 
 export const sendEmailInvitesSchema = z.object({
-  emails: z.array(z.string().max(LIMITS.emailLength)).min(1).max(LIMITS.emailInvitesPerRequest),
+  emails: z
+    .array(z.string().max(LIMITS.emailLength))
+    .min(1)
+    .max(LIMITS.emailInvitesPerRequest),
 });
 
 export const emailInviteResultSchema = z.object({

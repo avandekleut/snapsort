@@ -132,7 +132,8 @@ export interface SummaryList {
   id: string;
   name: string;
   itemCount: number;
-  settings: ListSettings;
+  /** Only the settings a summary reads. */
+  settings: Pick<ListSettings, 'sidebar' | 'offerNarrowDown'>;
   updatedAt: string;
 }
 
@@ -206,8 +207,7 @@ export function personProgress(
   itemIds: ReadonlySet<string>,
   state: RankingState | null,
 ): PersonProgress {
-  if (!state)
-    return { started: false, percent: 0, done: false, newItems: 0 };
+  if (!state) return { started: false, percent: 0, done: false, newItems: 0 };
   const reconciled = reconcileRankingState(state, itemIds);
   const summary = summarizeList(
     {
@@ -222,7 +222,9 @@ export function personProgress(
   );
   return {
     started: true,
-    percent: summary.done ? 100 : Math.min(99, Math.floor(summary.progress * 100)),
+    percent: summary.done
+      ? 100
+      : Math.min(99, Math.floor(summary.progress * 100)),
     done: summary.done && !reconciled.state.triage,
     newItems: reconciled.unplacedItemIds.length,
   };
