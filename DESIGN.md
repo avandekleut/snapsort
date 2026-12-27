@@ -158,10 +158,11 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   3 seconds of leaving the ranking screen, so its back link stays on the list
   page.
 - **Owners** get four tabs under the name: **Ranking | Items | People |
-  Settings** (`components/list-tabs.tsx`): four equal columns, text only, 44px
+  Results** (`components/list-tabs.tsx`; agreed 2026-12-27, Results replaced
+  a Settings tab, which became a gear in the title row): four equal columns, text only, 44px
   tall, underline on the current one, sticky under the page top. They fit a
   320px phone without scrolling. Each tab is a route (`/lists/$listId`,
-  `/items`, `/people`, `/settings`) and switching replaces the history entry,
+  `/items`, `/people`, `/results`; the gear opens `/settings`) and switching replaces the history entry,
   so back from a tab leaves the list and reload keeps the tab. A non-owner
   opening an owner tab is sent to Ranking. The old `/lists/$listId/edit`
   redirects to Items.
@@ -184,11 +185,14 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   **Remove item** (immediate, undo toast) bottom left.
 - **People** (`components/people-section.tsx`): invite links, email invites and
   the people list (see "Sharing and invites").
-- **Settings** (`pages/settings-tab.tsx`): list name (rename here, saved on
+- **Results:** what everyone's rankings decide. See "The Results tab" under
+  Round mode: allocation.
+- **Settings** (`pages/settings-tab.tsx`, opened from a gear at the right
+  of the title row, owners only): list name (rename here, saved on
   blur or Enter), who can join, "I'm ranking too", narrow down Auto/On/Off,
   the sidebar toggle, "Let people order by dragging", and **Delete list** at the bottom (immediate,
   undo toast on the home page).
-- No pencil or gear on the list page: the tabs replace them. The compare
+- No pencil on the list page; the only gear is Settings in the title row. The compare
   screen keeps its own gear for mid-ranking settings (sidebar, narrow down,
   re-sort).
 - **New list** asks only for a name, creates the list and opens its Items tab.
@@ -760,6 +764,54 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
    lock and gives back the original result. Locked assignments are marked as
    such in the results. A lock may give someone an item they didn't want; it is
    flagged unwanted.
+
+### The Results tab (agreed 2026-12-27, not built yet)
+
+The fourth owner tab, always shown. The name "Draft" means this allocation
+mode only; nothing else in the app says "draft" in the sense of unfinished.
+
+- **Modes.** Inside the tab: "What should everyone's rankings decide?"
+  **Draft** (hand out the items among people; this section), and later **Pick
+  one** (a single winner, e.g. a restaurant) and **Pick top N** (see Round
+  mode: voting). Only Draft is built first; the others show as "coming soon".
+  The mode can change until the first run. Joining, ranking, running,
+  snapshots, sharing and the readiness card are shared by every mode; only the
+  step in the middle differs.
+- **Nobody joined yet:** a short explainer ("Hand the items out among a group.
+  Everyone ranks, then each person gets the items they want most.") and an
+  **Invite people** button to People.
+- **Readiness card:** "6 of 8 people finished ranking" with a progress bar and
+  who isn't done ("Sam 40%, Ola not started"). A **Copy reminder** button
+  copies a message with the list's invite link for a group chat ("2 of you
+  still need to finish ranking Lego draft: <link>"). Email reminders: later.
+- **Draft settings** in the tab: items per person (one / up to N / until
+  gone), unwanted items (never given / last resort), same item twice, and
+  "Include people who haven't finished" (off by default; when on, partial
+  rankings count, unplaced items being unwanted; people who haven't placed
+  anything are always left out). Then **Run draft**, with a line like "24
+  items · 31 copies · 6 people".
+- **Snapshot at run.** Running stores a copy of the rankings it used with the
+  result and seed. Locks and unlocks rerun on that snapshot, so they are exact
+  and reversible. People can still change their rankings; results don't move.
+  When rankings changed since, the owner sees "3 people changed their ranking
+  since this run" and **Run again with latest rankings** (warns that results
+  can change for everyone; keeps locks). Live results: maybe later.
+- **Owner results:** a summary card (date, people, how many got their 1st, 2nd,
+  3rd+ choice; leftovers with "Hand them out"), then By person / By item, each
+  assignment with its rank and a lock mark. Tap an assignment to lock it or
+  give the item to someone else (a lock), then rerun.
+- **Sharing results.** Results are private to the owner until **Share
+  results** (optionally emails people "Results are in"). Two settings, both
+  changeable any time: **Results shared** (on after Share; turning it off hides
+  them again) and **Show everyone's results** (on by default; off shows each
+  person only their own). In voting modes everyone sees the winner; the toggle
+  covers who ranked what.
+- **Participants:** before results are shared, "Ranked. The draft hasn't run
+  yet. You'll get 2 items." After: "You got" with their items and ranks on
+  top, then "See everyone's results" when allowed, then their ranking with the
+  items they got marked.
+- **Rule for every setting:** a choice that can be reversed is a setting that
+  can be changed later, not only a one-off step.
 
 ## Round mode: voting
 

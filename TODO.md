@@ -9,6 +9,9 @@ this is the backlog. Remove an item in the same commit that does it.
    run the allocation, results, locks. After a rerun, offer "give out
    leftovers" again (a rerun drops leftover rounds).
 
+- Results tab follow-ups: email reminders to people who haven't finished (after
+  SES); Pick one and Pick top N modes; live results (maybe).
+
 ## Sharing follow-ups
 
 - Public, searchable lists are parked (need reporting, takedown, spam, search).
