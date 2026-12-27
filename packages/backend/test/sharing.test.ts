@@ -52,7 +52,17 @@ async function newList(owner: Browser, name = 'Shared', count = 4) {
   };
 }
 
+const withEmail = new WeakSet<Browser>();
+
+/** Sharing needs a confirmed email, so owners in these tests sign in first. */
+async function confirmEmail(owner: Browser) {
+  if (withEmail.has(owner)) return;
+  withEmail.add(owner);
+  await signInAs(owner, uniqueEmail());
+}
+
 async function newLink(owner: Browser, listId: string, json: object = {}) {
+  await confirmEmail(owner);
   const res = await owner.json(`/api/lists/${listId}/invite-links`, { json });
   expect(res.status).toBe(201);
   return res.body.link as { id: string; token: string; label: string | null };
@@ -536,6 +546,30 @@ describe('the people list', () => {
   });
 });
 
+describe('sharing needs a confirmed email', () => {
+  it('refuses a guest owner a link, allows it after sign-in', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    const refused = await owner.json(`/api/lists/${id}/invite-links`, {
+      json: {},
+    });
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe('email_required');
+    expect((await people(owner, id)).links).toHaveLength(0);
+
+    await signInAs(owner, uniqueEmail());
+    const ok = await owner.json(`/api/lists/${id}/invite-links`, { json: {} });
+    expect(ok.status).toBe(201);
+  });
+
+  it('keeps existing links working for joiners', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    const link = await newLink(owner, id);
+    expect((await join(new Browser(), link.token)).status).toBe(200);
+  });
+});
+
 describe('email-required lists', () => {
   it('asks for a confirmed email before joining', async () => {
     const owner = new Browser();
@@ -862,6 +896,7 @@ describe('accounts with memberships', () => {
     const owner = new Browser();
     const { id } = await newList(owner);
     await signInAs(owner, email);
+    withEmail.add(owner);
     const link = await newLink(owner, id);
     const anon = new Browser();
     await join(anon, link.token);

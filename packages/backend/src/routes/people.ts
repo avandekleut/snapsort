@@ -168,6 +168,13 @@ export function peopleRoutes(deps: Deps) {
             c.get('userId'),
             'edit',
           );
+          // Sharing needs a confirmed email, so a lost device doesn't lose a shared list.
+          if (!(await ensureUser(db, c.get('userId'))).email)
+            throw new ApiError(
+              403,
+              'email_required',
+              'Add your email to share this list',
+            );
           const body = c.req.valid('json');
           const link = await createInviteLink(
             db,

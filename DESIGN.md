@@ -555,6 +555,14 @@ mode), leaving a list.
 - **Private by default.** Only people with an invite link or an email invite
   can see a list. Public, searchable lists are dropped for now (they need
   reporting and takedown, spam handling and a search index).
+- **Sharing needs a confirmed email** (decided 2026-12-27). Creating an invite
+  link, like sending email invites, is refused with `email_required` (403 for
+  links, 409 for email invites) while the owner has no email, so a lost device
+  doesn't lose a shared list. The People tab then shows a small sign-in card
+  ("Add your email to share this list. So you and everyone you invite don't
+  lose it.") in place of the invite tools; after the code is accepted the tab
+  stays put and the tools appear. Joining through existing links, the join mode
+  and the dev "Add test people" tool are unchanged.
 - **Any list can be shared**, not only drafts: sharing means other people rank
   it too. Running a draft is something done on top of a shared list.
 - **Invite links, Discord-style.** A list can have several. Each has an

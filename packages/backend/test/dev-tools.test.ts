@@ -7,7 +7,7 @@ import {
 } from 'shared';
 import { createApp } from '../src/app';
 import { getRankingsForList } from '../src/db/ranking';
-import { Browser, deps, sampleItems } from './helpers';
+import { Browser, deps, sampleItems, signInAs, uniqueEmail } from './helpers';
 
 async function newList(owner: Browser, count = 20, settings = {}) {
   const res = await owner.json('/api/lists', {
@@ -60,6 +60,7 @@ describe('dev: add test people', () => {
   it('reuses an existing link, adds a triage state for narrow-down lists, and adds again', async () => {
     const owner = new Browser();
     const listId = await newList(owner, 20, { offerNarrowDown: true });
+    await signInAs(owner, uniqueEmail());
     const link = (
       await owner.json(`/api/lists/${listId}/invite-links`, {
         json: { label: 'Mine' },
@@ -82,6 +83,7 @@ describe('dev: add test people', () => {
     const owner = new Browser();
     const listId = await newList(owner);
     expect((await post(new Browser(), listId)).status).toBe(404);
+    await signInAs(owner, uniqueEmail());
     const link = (
       await owner.json(`/api/lists/${listId}/invite-links`, { json: {} })
     ).body.link;
