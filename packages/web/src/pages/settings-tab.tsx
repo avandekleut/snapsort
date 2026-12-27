@@ -2,7 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ListRules } from '@/components/people-section';
-import { ResortButton, Toggle } from '@/components/settings-sheet';
+import { Toggle } from '@/components/settings-sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -73,13 +73,6 @@ export function SettingsTab({ list }: { list: List }) {
         checked={list.settings.sidebar}
         onChange={(sidebar) => updateSettings(list.id, { sidebar })}
       />
-
-      <div className="flex flex-col gap-2 border-t pt-4">
-        <ResortButton list={list} />
-        <p className="text-xs text-muted-foreground">
-          Clears your own ranking and starts over.
-        </p>
-      </div>
 
       <div className="flex flex-col gap-2 border-t pt-4">
         <Button

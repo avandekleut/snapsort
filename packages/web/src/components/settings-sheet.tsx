@@ -178,15 +178,9 @@ function SettingsBody({
 }
 
 /** Clears the ranking and starts again at once; the toast's Undo puts the earlier ranking back. */
-export function ResortButton({
-  list,
-  onDone,
-}: {
-  list: List;
-  onDone?: () => void;
-}) {
+function useResort(list: List, onDone?: () => void) {
   const navigate = useNavigate();
-  function doResort() {
+  return function doResort() {
     onDone?.();
     const before = resort(list.id);
     void navigate({ to: '/lists/$listId/rank', params: { listId: list.id } });
@@ -198,11 +192,35 @@ export function ResortButton({
           void navigate({ to: '/lists/$listId', params: { listId: list.id } });
         },
       });
-  }
+  };
+}
+
+export function ResortButton({
+  list,
+  onDone,
+}: {
+  list: List;
+  onDone?: () => void;
+}) {
+  const doResort = useResort(list, onDone);
   return (
     <Button variant="outline" className="w-full" onClick={doResort}>
       <RotateCcw /> Re-sort
     </Button>
+  );
+}
+
+/** A quiet text link (Ranking tab, for everyone who has started): same action as Re-sort. */
+export function StartOverLink({ list }: { list: List }) {
+  const doResort = useResort(list);
+  return (
+    <button
+      type="button"
+      onClick={doResort}
+      className="flex cursor-pointer items-center gap-1.5 self-center py-2 text-sm text-muted-foreground hover:text-foreground"
+    >
+      <RotateCcw className="size-3.5" /> Start over
+    </button>
   );
 }
 

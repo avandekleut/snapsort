@@ -22,6 +22,7 @@ import { ItemActions } from '@/components/item-actions';
 import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { StartOverLink } from '@/components/settings-sheet';
 import { MemberDonePrompt } from '@/components/member-done-prompt';
 import { estimateQuestions, isDone, move, progress } from 'shared';
 import {
@@ -365,6 +366,8 @@ export function RankingTab({
           </Button>
         </div>
       )}
+
+      {started && <StartOverLink list={list} />}
 
       <ItemDetail
         sheet
