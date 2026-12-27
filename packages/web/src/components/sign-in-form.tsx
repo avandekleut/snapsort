@@ -1,4 +1,4 @@
-import { Mail, MailCheck } from 'lucide-react';
+import { MailCheck } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -117,7 +117,15 @@ export function SignInForm({
     <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3">
       {card ? (
         <CardHead
-          icon={<Mail className="size-6" />}
+          icon={
+            <img
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              className="size-14"
+            />
+          }
+          plain
           title="Sign in"
           sub="We'll email you a link and a code. No password."
         />
@@ -151,18 +159,25 @@ export function SignInForm({
 
 function CardHead({
   icon,
+  plain = false,
   title,
   sub,
 }: {
   icon: ReactNode;
+  /** Show the icon as is, without the tinted circle. */
+  plain?: boolean;
   title: string;
   sub: ReactNode;
 }) {
   return (
     <div className="mb-2 flex flex-col items-center gap-2 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
-        {icon}
-      </span>
+      {plain ? (
+        icon
+      ) : (
+        <span className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+          {icon}
+        </span>
+      )}
       <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
       <p className="text-sm text-muted-foreground">{sub}</p>
     </div>
