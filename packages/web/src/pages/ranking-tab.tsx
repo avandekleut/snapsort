@@ -112,7 +112,7 @@ export function RankingTab({
 
   const started = hasStarted(list);
   const unplaced = unplacedIds(list);
-  const done = isDone(list.sort);
+  const done = isDone(list.sort) && !list.triage;
   const byId = new Map(list.items.map((item) => [item.id, item]));
   const ranked = list.sort.sorted.map((id) => byId.get(id)!).filter(Boolean);
   const thrownOut = list.notInterested
