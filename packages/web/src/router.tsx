@@ -36,8 +36,19 @@ const rootRoute = createRootRoute({
   component: () => (
     <div className="mx-auto flex min-h-full max-w-3xl flex-col px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <header className="flex h-14 shrink-0 items-center">
-        <Link to="/" className="text-lg font-semibold tracking-tight">
-          snap<span className="text-primary">sort</span>
+        <Link
+          to="/"
+          className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+        >
+          <img
+            src="/favicon.svg"
+            alt=""
+            aria-hidden="true"
+            className="size-6"
+          />
+          <span>
+            snap<span className="text-primary">sort</span>
+          </span>
         </Link>
         <UserMenu />
       </header>
