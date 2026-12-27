@@ -7,7 +7,7 @@ export function Progress({
   className,
 }: {
   value: number;
-  /** Changing to a new non-zero number makes the bar glow once (~600ms). */
+  /** Changing to a new non-zero number makes the bar glow once (~700ms). */
   glow?: number;
   className?: string;
 }) {
@@ -33,10 +33,10 @@ export function Progress({
           key={glow}
           aria-hidden
           data-testid="progress-glow"
-          className="pointer-events-none absolute inset-0 rounded-full bg-primary shadow-[0_0_10px_3px_var(--primary)]"
+          className="pointer-events-none absolute inset-0 rounded-full bg-primary shadow-[0_0_18px_6px_var(--primary)]"
           initial={{ opacity: 0 }}
-          animate={{ opacity: [0, 0.7, 0] }}
-          transition={{ duration: 0.6, ease: 'easeInOut' }}
+          animate={{ opacity: [0, 1, 0], scaleY: [1, 1.8, 1] }}
+          transition={{ duration: 0.75, ease: 'easeInOut' }}
         />
       )}
     </div>

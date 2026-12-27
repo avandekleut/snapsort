@@ -13,6 +13,7 @@ import { sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { buzz } from '@/lib/haptics';
 import { projectedIndex } from '@/lib/drag-rank';
 import { KeyQueue } from '@/lib/key-queue';
 import { hintDone, hintText, markHintDone } from '@/lib/drag-hint';
@@ -117,11 +118,6 @@ function byTouch({ activatorEvent }: DragStartEvent) {
   return (
     typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent
   );
-}
-
-/** A small buzz, where the device supports it (Android; not iOS Safari). */
-function buzz(ms: number) {
-  navigator.vibrate?.(ms);
 }
 
 /**
