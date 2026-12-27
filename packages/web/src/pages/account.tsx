@@ -15,7 +15,7 @@ export function AccountPage() {
     return (
       <main className="flex flex-1 flex-col items-center pt-[12vh] pb-8">
         <div className="w-full max-w-sm rounded-xl border bg-card p-6 shadow-sm">
-          <SignInForm card onSignedIn={() => void navigate({ to: '/' })} />
+          <SignInForm card mergeNote onSignedIn={() => void navigate({ to: '/' })} />
         </div>
       </main>
     );

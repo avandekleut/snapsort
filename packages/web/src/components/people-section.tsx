@@ -21,12 +21,13 @@ import {
   type People,
 } from 'shared';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { SignInForm } from '@/components/sign-in-form';
 import { Segmented } from '@/components/segmented';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
 import { setNarrowDown, updateSettings, type List } from '@/lib/lists';
-import { meKey, queryClient } from '@/lib/query';
+import { listKey, meKey, queryClient } from '@/lib/query';
 import {
   addTestPeople,
   joinUrl,
@@ -84,14 +85,43 @@ export function PeopleSection({ list }: { list: List }) {
       ) : (
         <>
           <PeopleList list={list} people={people.data} />
-          <InviteLinks list={list} people={people.data} />
-          <EmailInvites list={list} people={people.data} />
+          {people.data.ownerHasEmail ? (
+            <>
+              <InviteLinks list={list} people={people.data} />
+              <EmailInvites list={list} people={people.data} />
+            </>
+          ) : (
+            <AddEmailCard
+              onSignedIn={() => {
+                void people.refetch();
+                void queryClient.invalidateQueries({ queryKey: meKey });
+                void queryClient.invalidateQueries({
+                  queryKey: listKey(list.id),
+                });
+              }}
+            />
+          )}
           {(import.meta.env.DEV || import.meta.env.VITE_SAMPLES === '1') && (
             <AddTestPeople listId={list.id} />
           )}
         </>
       )}
     </section>
+  );
+}
+
+/** A guest can't share a list: their email is what keeps it (and everyone's rankings) safe. */
+function AddEmailCard({ onSignedIn }: { onSignedIn: () => void }) {
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <SignInForm
+        heading="Add your email to share this list"
+        subline="So you and everyone you invite don't lose it."
+        sendLabel="Email me a link and a code"
+        mergeNote
+        onSignedIn={onSignedIn}
+      />
+    </div>
   );
 }
 

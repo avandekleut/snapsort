@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
+import { useListSummaries } from '@/lib/lists';
 import { requestSignIn, signInWithCode } from '@/lib/me';
 
 /**
@@ -14,12 +15,23 @@ export function SignInForm({
   intro = 'Sign in to open your lists on other devices. If this address already has lists, you will see those.',
   sendLabel = 'Email me a sign-in link',
   card = false,
+  heading,
+  subline,
+  mergeNote = false,
   onSignedIn,
 }: {
   intro?: string;
   sendLabel?: string;
   /** The standalone sign-in page: icon, heading and full-width controls. */
   card?: boolean;
+  /**
+   * With `heading`: a small left-aligned head (no icon) for a card that sits
+   * inside another page. `card` takes precedence.
+   */
+  heading?: string;
+  subline?: string;
+  /** Under the head, say how many lists on this device will move to the account. */
+  mergeNote?: boolean;
   /** Called once the code was accepted. */
   onSignedIn?: () => void;
 }) {
@@ -127,8 +139,17 @@ export function SignInForm({
           }
           plain
           title="Sign in"
-          sub="We'll email you a link and a code. No password."
+          sub="New or returning, just enter your email. We'll send a link and a code."
+          note={mergeNote}
         />
+      ) : heading ? (
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-sm font-medium">{heading}</h2>
+          {subline && (
+            <p className="text-sm text-muted-foreground">{subline}</p>
+          )}
+          {mergeNote && <MergeNote className="mt-1 text-xs" />}
+        </div>
       ) : (
         intro && <p className="text-sm text-muted-foreground">{intro}</p>
       )}
@@ -162,8 +183,10 @@ function CardHead({
   plain = false,
   title,
   sub,
+  note = false,
 }: {
   icon: ReactNode;
+  note?: boolean;
   /** Show the icon as is, without the tinted circle. */
   plain?: boolean;
   title: string;
@@ -180,6 +203,19 @@ function CardHead({
       )}
       <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
       <p className="text-sm text-muted-foreground">{sub}</p>
+      {note && <MergeNote className="text-sm" />}
     </div>
+  );
+}
+
+/** Tell, don't ask: this browser's lists move to the account on sign-in. */
+function MergeNote({ className }: { className?: string }) {
+  const { lists } = useListSummaries();
+  if (lists.length === 0) return null;
+  return (
+    <p className={className}>
+      Your {lists.length === 1 ? '1 list' : `${lists.length} lists`} on this
+      device will move to your account.
+    </p>
   );
 }
