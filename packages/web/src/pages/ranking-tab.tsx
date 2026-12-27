@@ -23,6 +23,7 @@ import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { StartOverLink } from '@/components/settings-sheet';
+import { KeepListsCard } from '@/components/keep-lists-card';
 import { MemberDonePrompt } from '@/components/member-done-prompt';
 import { estimateQuestions, isDone, move, progress } from 'shared';
 import {
@@ -387,6 +388,8 @@ export function RankingTab({
           </Button>
         </div>
       )}
+
+      {isOwner && done && unplaced.length === 0 && <KeepListsCard />}
 
       {started && <StartOverLink list={list} />}
 

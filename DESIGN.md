@@ -492,6 +492,19 @@ strips (`FittedImage` in `thumb.tsx`).
   screen. Signed in, a
   user icon (CircleUser) opens a small menu: the address, Account, Sign out.
   The Account page has the address, Sign out and Delete my account.
+- **Tell, don't ask, about merging.** On the sign-in card (Account page, and the
+  People tab's share card), when this browser's guest owns lists, a line under
+  the heading says "Your N lists on this device will move to your account."
+  (singular for 1). There is no separate sign-up: the Account card's sub line
+  is "New or returning, just enter your email. We'll send a link and a code."
+  The "Added N lists from this device" note after sign-in stays.
+- **Keep your lists** card: below a guest owner's finished results on the
+  Ranking tab (never during comparisons or the finish moment), a quiet card
+  "Keep your lists / Add your email to use them on any device." with the email
+  field inline and an X to close. Dismissing sets one localStorage key
+  (`snapsort.keep-lists-dismissed`, browser-wide) and it never shows again in
+  that browser. People who joined a list get their own done prompt (name and
+  optional email) instead, not this card.
 - Limits: 5 link requests per hour per user and per address; one confirmed
   address per account.
 - Trade-offs: a stolen cookie can't be revoked one by one (rotating
