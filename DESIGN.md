@@ -193,7 +193,9 @@ not interested on each, then rank only the keepers.
   (`list.choice`), so the screen shows once per list. Rounds will not get
   organiser overrides for this yet.
 - **Setting:** "Offer to narrow down before ranking" (`settings.offerNarrowDown`,
-  on by default for lists over 20 items). Items added later follow it: with it
+  on by default for lists over 20 items). The owner can set it per list on the
+  edit screen as Auto (the default: on above 20 items when ranking starts), On
+  or Off; an explicit On or Off is kept. Items added later follow it: with it
   on they go through the swipe pass, as before.
 - **The pass** (`triage`) shows one item at a time: swipe right to keep, left
   for not interested, or use the buttons. Keep and Not interested are equal
@@ -470,6 +472,58 @@ strips (`FittedImage` in `thumb.tsx`).
     `merged` from the response; the emailed button redirects with
     `?signed_in=1&merged=N&left=M`) and shows a note: "Added 3 lists from this
     device".
+
+## Sharing and invites
+
+Agreed 2026-12-27, not built yet.
+
+- **Private by default.** Only people with an invite link or an email invite
+  can see a list. Public, searchable lists are dropped for now (they need
+  reporting and takedown, spam handling and a search index).
+- **Any list can be shared**, not only drafts: sharing means other people rank
+  it too. Running a draft is something done on top of a shared list.
+- **Invite links, Discord-style.** A list can have several. Each has an
+  optional label ("family group chat"), optional expiry and maximum uses, a
+  count of who joined through it, and can be turned off or reset. "Remove
+  everyone who joined from this link" cleans up after a leak.
+- **Email invites:** the owner pastes addresses (one per line, or a column from
+  a spreadsheet); each gets an email ("<owner> invited you to rank <list> · N
+  items"). Mailpit locally, SES in production. Sending needs the owner's
+  confirmed email and is capped (about 50 a day) so the site can't be used to
+  mail strangers. An emailed invite link does not sign anyone in; it only
+  identifies the invite.
+- **Where people came from** is recorded per person: which link (by label) or
+  "email invite to …", shown in the owner's people list.
+- **Joining, a per-list setting:**
+  - **Anyone with the link** (default for ordinary lists): opening the link
+    goes straight into ranking on the anonymous session, with a random name
+    ("Blue Otter"). When done: add a name, and optionally an email to come back
+    from another device or get results (the normal sign-in flow; the sign-in
+    merge carries the ranking over).
+  - **Confirmed email required** (needed for drafts): confirm an email first,
+    then rank. A draft only runs with this setting, since items go to real
+    people and anonymous joining lets one person join several times.
+- **The owner's people list:** name (the owner can rename anyone), how they
+  joined, progress (joined, N% ranked, done, new items to place), remove.
+- **The owner ranks too** by default ("I'm ranking too", can be turned off, for
+  example when only running a draft).
+- **Shared lists on the home page** show under "Shared with you" and open the
+  ranking screens only (no pencil).
+
+### When the list changes after people ranked it
+
+1. **Items added:** each person's ranking goes back to unfinished with "N new
+   items to place" (about log2(n) comparisons each); the owner sees how many
+   people still have to place them. Items still unplaced when the draft runs
+   count as unwanted (see Round mode, item 4).
+2. **Items removed:** they drop out of everyone's ranking; the rest stays valid.
+3. **Items edited:** rankings stay. For a real change (a different item, copies
+   going from 1 to 3) the owner can press "Ask everyone to re-rank this item",
+   which is rank again for that item for everyone.
+4. **After a draft has run:** results are a snapshot; a changed list shows
+   "The list changed since the draft. Rerun?" (locks are kept).
+5. **No Submit step:** whatever someone has ranked when the draft runs counts;
+   the owner sees who is done.
 
 ## Round mode: allocation
 
