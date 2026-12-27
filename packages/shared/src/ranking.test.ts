@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { answer, question, start } from './insertion';
 import { LIMITS } from './limits';
 import {
+  personProgress,
   reconcileRankingState,
+  rerankItem,
   summarizeList,
   validateRankingState,
 } from './ranking';
@@ -214,5 +216,68 @@ describe('summarizeList', () => {
     expect(summarizeList({ ...list, itemCount: 0 }, null, null).done).toBe(
       true,
     );
+  });
+});
+
+describe('rerankItem', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+
+  it('puts a ranked item back to waiting', () => {
+    const done = stateOf(ids, 100);
+    const target = done.sort.sorted[1]!;
+    const next = rerankItem(done, target);
+    expect(next.sort.sorted).not.toContain(target);
+    expect(next.sort.pending).toEqual([target]);
+    expect(next.sort.sorted).toHaveLength(3);
+    expect(validateRankingState(next, new Set(ids))).toBeNull();
+  });
+
+  it('brings a thrown-out item back and ends a rank-again run', () => {
+    const base = stateOf(['a', 'b', 'c'], 100);
+    const state: RankingState = {
+      ...base,
+      notInterested: ['d'],
+      lastAgain: { ids: ['a'] },
+    };
+    const next = rerankItem(state, 'd');
+    expect(next.notInterested).toEqual([]);
+    expect(next.sort.pending).toEqual(['d']);
+    expect(next.lastAgain).toBeNull();
+    expect(validateRankingState(next, new Set(ids))).toBeNull();
+  });
+
+  it('works mid-ranking, and ignores items it does not hold', () => {
+    const mid = stateOf(ids, 1);
+    const current = mid.sort.pending[0]!;
+    const next = rerankItem(mid, current);
+    expect(next.sort.pending).toContain(current);
+    expect(validateRankingState(next, new Set(ids))).toBeNull();
+    expect(rerankItem(mid, 'zzz')).toBe(mid);
+  });
+});
+
+describe('personProgress', () => {
+  const ids = new Set(['a', 'b', 'c', 'd']);
+
+  it('is empty before anything is saved', () => {
+    expect(personProgress(ids, null)).toEqual({
+      started: false,
+      percent: 0,
+      done: false,
+      newItems: 0,
+    });
+  });
+
+  it('is done at 100, and counts items added since', () => {
+    expect(personProgress(ids, stateOf([...ids], 100))).toEqual({
+      started: true,
+      percent: 100,
+      done: true,
+      newItems: 0,
+    });
+    const more = new Set([...ids, 'e', 'f']);
+    const p = personProgress(more, stateOf([...ids], 100));
+    expect(p).toMatchObject({ done: false, newItems: 2 });
+    expect(p.percent).toBeLessThan(100);
   });
 });

@@ -161,3 +161,20 @@ export async function waitForMails(
   }
   throw new Error(`Expected ${count} mails for ${to}`);
 }
+
+const sentTo = new Map<string, number>();
+
+/** Signs the browser in (confirming the email) with the emailed code. */
+/** `alreadyMailed`: mails the address got before (an invite) that aren't sign-in codes. */
+export async function signInAs(browser: Browser, email: string, alreadyMailed = 0) {
+  const asked = await browser.json('/api/auth/email', { json: { email } });
+  if (asked.status !== 202) throw new Error(`email request: ${asked.status}`);
+  const nth = (sentTo.get(email) ?? alreadyMailed) + 1;
+  sentTo.set(email, nth);
+  const mail = (await waitForMails(email, nth))[nth - 1]!;
+  const res = await browser.json('/api/auth/code', {
+    json: { code: codeFromMail(mail.text) },
+  });
+  if (res.status !== 200) throw new Error(`code: ${res.status}`);
+  return res.body;
+}

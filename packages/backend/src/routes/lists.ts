@@ -6,6 +6,7 @@ import {
   LIMITS,
   summarizeList,
   updateListSchema,
+  type List,
 } from 'shared';
 import { requireList } from '../access';
 import type { Deps } from '../deps';
@@ -17,11 +18,14 @@ import {
   deleteList,
   getItem,
   getItems,
+  getListsByIds,
   listsOwnedBy,
   updateItem,
   updateList,
 } from '../db/lists';
+import { membershipsOf } from '../db/members';
 import { rankingsBy } from '../db/ranking';
+import { getUser } from '../db/users';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
 import type { SessionEnv } from '../session';
@@ -35,15 +39,35 @@ export function listRoutes({ db, storage }: Deps) {
       // Before '/:id'. What the home page needs for every list, in two index queries.
       .get('/summary', async (c) => {
         const userId = c.get('userId');
-        const [lists, rankings] = await Promise.all([
+        const [lists, rankings, memberships] = await Promise.all([
           listsOwnedBy(db, userId),
           rankingsBy(db, userId),
+          membershipsOf(db, userId),
         ]);
+        const summary = (l: List) => {
+          const r = rankings.get(l.id);
+          return summarizeList(l, r?.state ?? null, r?.updatedAt ?? null);
+        };
+        // Lists others invited this person to: the list rows by id, then the owners' names.
+        const shared = (
+          await getListsByIds(
+            db,
+            memberships.map((m) => m.listId),
+          )
+        ).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        const owners = new Map(
+          await Promise.all(
+            [...new Set(shared.map((l) => l.ownerId))].map(
+              async (id) => [id, (await getUser(db, id))?.name ?? null] as const,
+            ),
+          ),
+        );
         return c.json({
-          lists: lists.map((l) => {
-            const r = rankings.get(l.id);
-            return summarizeList(l, r?.state ?? null, r?.updatedAt ?? null);
-          }),
+          lists: lists.map(summary),
+          shared: shared.map((l) => ({
+            ...summary(l),
+            ownerName: owners.get(l.ownerId) ?? null,
+          })),
         });
       })
       .post('/', validate('json', createListSchema), async (c) => {

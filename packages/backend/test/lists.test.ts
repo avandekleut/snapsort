@@ -27,7 +27,10 @@ describe('lists', () => {
       settings: { offerNarrowDown: true },
     });
     expect(list.itemCount).toBe(2);
-    expect(list.settings).toEqual({ sidebar: true, offerNarrowDown: true });
+    expect(list.settings).toMatchObject({
+      sidebar: true,
+      offerNarrowDown: true,
+    });
     expect(items.map((i: any) => [i.label, i.copies])).toEqual([
       ['Castle', 3],
       ['Ship', 1],

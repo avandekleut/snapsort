@@ -4,8 +4,9 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { isConditionFailure, type Db } from './client';
-import { keys, prefix, rankingIndexKeys } from './keys';
+import { keys, memberIndexKeys, prefix, rankingIndexKeys } from './keys';
 import { listsOwnedBy } from './lists';
+import { membershipsOf } from './members';
 import { queryAllRows } from './query';
 
 export interface MergeResult {
@@ -24,11 +25,14 @@ export interface MergeResult {
  * 1. Lists, most recently changed first, as many as fit under `cap` (the
  *    account's own lists count). Each is one conditional update of the META row
  *    (`ownerId = from`): ownerId and GSI1PK move to the account.
- * 2. Rankings by the anonymous user, except on lists they still own (a list
+ * 2. Memberships of the anonymous user move to the account (put `MEMBER#to`
+ *    if absent, delete `MEMBER#from`), unless the account owns the list or is
+ *    a member already: then the anonymous one is just deleted.
+ * 3. Rankings by the anonymous user, except on lists they still own (a list
  *    that didn't fit keeps its ranking). A ranking moves with a transaction
  *    (put `RANK#to` if absent, delete `RANK#from`). If the account already has
  *    one on that list, theirs is kept and the anonymous one is deleted.
- * 3. The anonymous user row, only when nothing is left behind and it has no
+ * 4. The anonymous user row, only when nothing is left behind and it has no
  *    email.
  *
  * Interrupted after 1: the lists are the account's already, the rankings
@@ -73,6 +77,47 @@ export async function mergeAnonymousUser(
     (await listsOwnedBy(db, fromId)).map((list) => list.id),
   );
   left = stillOwned.size;
+
+  // Memberships (lists others invited the anonymous user to) move before the
+  // rankings on them. If the account owns the list or is a member already, the
+  // anonymous membership is just dropped (its ranking follows the usual rule below).
+  for (const m of await membershipsOf(db, fromId)) {
+    const { PK, SK } = keys.member(m.listId, fromId);
+    try {
+      await db.doc.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: db.table,
+                Item: {
+                  ...keys.member(m.listId, toId),
+                  ...memberIndexKeys(toId, m.listId),
+                  ...m,
+                  userId: toId,
+                },
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+            {
+              ConditionCheck: {
+                TableName: db.table,
+                Key: keys.list(m.listId),
+                ConditionExpression: 'attribute_exists(PK) AND ownerId <> :to',
+                ExpressionAttributeValues: { ':to': toId },
+              },
+            },
+            { Delete: { TableName: db.table, Key: { PK, SK } } },
+          ],
+        }),
+      );
+    } catch (error) {
+      if (!isConditionFailure(error)) throw error;
+      await db.doc.send(
+        new DeleteCommand({ TableName: db.table, Key: { PK, SK } }),
+      );
+    }
+  }
 
   const rankings = await queryAllRows(db, {
     TableName: db.table,

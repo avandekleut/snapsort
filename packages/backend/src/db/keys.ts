@@ -19,12 +19,28 @@ export const keys = {
     PK: `LIST#${listId}`,
     SK: `RANK#${userId}`,
   }),
+  member: (listId: string, userId: string) => ({
+    PK: `LIST#${listId}`,
+    SK: `MEMBER#${userId}`,
+  }),
+  inviteLink: (listId: string, linkId: string) => ({
+    PK: `LIST#${listId}`,
+    SK: `INVITE#${linkId}`,
+  }),
+  /** One per invited address (the key is a hash, so addresses stay out of keys). */
+  emailInvite: (listId: string, addressHash: string) => ({
+    PK: `LIST#${listId}`,
+    SK: `EMAILINV#${addressHash}`,
+  }),
 };
 
 export const prefix = {
   item: 'ITEM#',
   ranking: 'RANK#',
   list: 'LIST#',
+  member: 'MEMBER#',
+  inviteLink: 'INVITE#',
+  emailInvite: 'EMAILINV#',
 };
 
 /** GSI1 keys of a List item: the owner's lists. */
@@ -35,4 +51,14 @@ export function listIndexKeys(ownerId: string, listId: string) {
 /** GSI1 keys of a Ranking item: the lists a person has ranked. */
 export function rankingIndexKeys(userId: string, listId: string) {
   return { GSI1PK: `USER#${userId}`, GSI1SK: `RANK#${listId}` };
+}
+
+/** GSI1 keys of a Member item: the lists a person was invited to. */
+export function memberIndexKeys(userId: string, listId: string) {
+  return { GSI1PK: `USER#${userId}`, GSI1SK: `MEMBER#${listId}` };
+}
+
+/** GSI1 keys of an invite (link or email): finds the list from a token's hash. */
+export function inviteIndexKeys(tokenHash: string) {
+  return { GSI1PK: `JOIN#${tokenHash}`, GSI1SK: 'JOIN' };
 }

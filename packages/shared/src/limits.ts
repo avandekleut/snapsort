@@ -16,6 +16,15 @@ export const LIMITS = {
   imageBytes: 2 * 1024 * 1024,
   thumbhash: 64,
   emailLength: 254,
+  /** Members of one list. */
+  membersPerList: 500,
+  memberName: 40,
+  linkLabel: 60,
+  /** Invite links per list. */
+  linksPerList: 20,
+  /** Email invites an owner may send per day. */
+  emailInvitesPerDay: 50,
+  emailInvitesPerRequest: 100,
   /** Magic link requests per hour, per user and per email address. */
   linkRequestsPerHour: 5,
   /** Minutes a magic link works for. */

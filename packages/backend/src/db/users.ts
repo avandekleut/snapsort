@@ -13,12 +13,14 @@ import { newId } from '../ids';
 interface UserRow {
   id: string;
   email?: string;
+  name?: string;
   createdAt: string;
 }
 
 const toUser = (row: UserRow): User => ({
   id: row.id,
   email: row.email ?? null,
+  name: row.name ?? null,
   createdAt: row.createdAt,
 });
 
@@ -246,19 +248,65 @@ export async function useLinkToAttachEmail(
 
 /** Counts one use of a limited action, and returns how many there have been this hour. */
 export async function countHit(db: Db, scope: string): Promise<number> {
-  const hour = Math.floor(Date.now() / 3_600_000);
+  return countHits(db, scope, 1, 3600);
+}
+
+/**
+ * Counts `n` uses of a limited action in the current window (an hour by
+ * default, or `periodSeconds`) and returns the total so far in that window.
+ */
+export async function countHits(
+  db: Db,
+  scope: string,
+  n: number,
+  periodSeconds: number,
+): Promise<number> {
+  const bucket = Math.floor(Date.now() / 1000 / periodSeconds);
   const { Attributes } = await db.doc.send(
     new UpdateCommand({
       TableName: db.table,
-      Key: keys.rate(`${scope}:${hour}`),
-      UpdateExpression: 'ADD hits :one SET #ttl = :ttl',
+      Key: keys.rate(`${scope}:${periodSeconds === 3600 ? '' : `${periodSeconds}:`}${bucket}`),
+      UpdateExpression: 'ADD hits :n SET #ttl = :ttl',
       ExpressionAttributeNames: { '#ttl': 'ttl' },
       ExpressionAttributeValues: {
-        ':one': 1,
-        ':ttl': (hour + 2) * 3600,
+        ':n': n,
+        ':ttl': (bucket + 2) * periodSeconds,
       },
       ReturnValues: 'UPDATED_NEW',
     }),
   );
   return Attributes?.hits as number;
+}
+
+/** Sets (or with null, removes) the name a person is shown to others by. */
+export async function setUserName(
+  db: Db,
+  id: string,
+  name: string | null,
+): Promise<void> {
+  await db.doc.send(
+    new UpdateCommand({
+      TableName: db.table,
+      Key: keys.user(id),
+      UpdateExpression: name === null ? 'REMOVE #n' : 'SET #n = :n',
+      ExpressionAttributeNames: { '#n': 'name' },
+      ...(name === null ? {} : { ExpressionAttributeValues: { ':n': name } }),
+    }),
+  );
+}
+
+/** How many uses of a limited action there have been in the current window (0 if none). */
+export async function peekHits(
+  db: Db,
+  scope: string,
+  periodSeconds: number,
+): Promise<number> {
+  const bucket = Math.floor(Date.now() / 1000 / periodSeconds);
+  const { Item } = await db.doc.send(
+    new GetCommand({
+      TableName: db.table,
+      Key: keys.rate(`${scope}:${periodSeconds === 3600 ? '' : `${periodSeconds}:`}${bucket}`),
+    }),
+  );
+  return (Item?.hits as number | undefined) ?? 0;
 }

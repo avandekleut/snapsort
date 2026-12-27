@@ -1,4 +1,5 @@
 import {
+  BatchGetCommand,
   BatchWriteCommand,
   DeleteCommand,
   GetCommand,
@@ -26,7 +27,8 @@ function toList(row: Row): List {
     id: row.id as string,
     ownerId: row.ownerId as string,
     name: row.name as string,
-    settings: row.settings as ListSettings,
+    // Rows saved before a setting existed get its default.
+    settings: { ...defaultListSettings, ...(row.settings as Partial<ListSettings>) },
     itemCount: row.itemCount as number,
     createdAt: row.createdAt as string,
     updatedAt: row.updatedAt as string,
@@ -67,6 +69,26 @@ export async function getList(db: Db, id: string): Promise<List | null> {
     new GetCommand({ TableName: db.table, Key: keys.list(id) }),
   );
   return Item ? toList(Item) : null;
+}
+
+/** Several lists by id (the META rows), skipping any that are gone. */
+export async function getListsByIds(db: Db, ids: string[]): Promise<List[]> {
+  const out: List[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    let request: Record<string, unknown>[] = ids
+      .slice(i, i + 100)
+      .map((id) => keys.list(id));
+    while (request.length) {
+      const res = await db.doc.send(
+        new BatchGetCommand({
+          RequestItems: { [db.table]: { Keys: request as never } },
+        }),
+      );
+      out.push(...((res.Responses?.[db.table] ?? []) as Row[]).map(toList));
+      request = (res.UnprocessedKeys?.[db.table]?.Keys ?? []) as never;
+    }
+  }
+  return out;
 }
 
 export async function listsOwnedBy(db: Db, ownerId: string): Promise<List[]> {

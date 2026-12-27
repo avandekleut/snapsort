@@ -7,6 +7,8 @@ import { ApiError } from './errors';
 import { ensureUser } from './db/users';
 import { emailRoutes, linkRoutes } from './routes/auth';
 import { imageRoutes } from './routes/images';
+import { joinRoutes } from './routes/join';
+import { peopleRoutes } from './routes/people';
 import { listRoutes } from './routes/lists';
 import { meRoutes } from './routes/me';
 import { rankingRoutes } from './routes/ranking';
@@ -44,7 +46,9 @@ export function createApp(deps: Deps) {
     .route('/auth', emailRoutes(deps))
     .route('/lists', listRoutes(deps))
     .route('/lists', rankingRoutes(deps))
-    .route('/lists', imageRoutes(deps));
+    .route('/lists', imageRoutes(deps))
+    .route('/lists', peopleRoutes(deps))
+    .route('/join', joinRoutes(deps));
 
   const app = new Hono()
     .use('*', async (c, next) => {

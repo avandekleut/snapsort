@@ -6,7 +6,12 @@ import {
   removeItem,
   start,
 } from './insertion';
-import type { ListSettings, ListSummary, RankingState } from './schemas';
+import type {
+  ListSettings,
+  ListSummary,
+  PersonProgress,
+  RankingState,
+} from './schemas';
 
 /** The ids a state mentions as placed, waiting, thrown out or in a pass. */
 function mentioned(state: RankingState): Set<string> {
@@ -170,5 +175,55 @@ export function summarizeList(
     questionsLeft: left,
     updatedAt: list.updatedAt,
     rankedAt,
+  };
+}
+
+/**
+ * "Ask everyone to re-rank this item", for one person's state: the item goes
+ * back to waiting, to be placed again by comparisons. A ranked or waiting item
+ * leaves its place; one thrown out comes back from Not interested. An item
+ * still in a narrow-down pass, or not mentioned, is left alone (they haven't
+ * placed it yet). A "rank again" run in progress ends (its undo no longer
+ * fits). Returns the same object when nothing changes.
+ */
+export function rerankItem(state: RankingState, itemId: string): RankingState {
+  const inSort =
+    state.sort.sorted.includes(itemId) || state.sort.pending.includes(itemId);
+  const thrownOut = state.notInterested.includes(itemId);
+  if (!inSort && !thrownOut) return state;
+  const base = inSort ? removeItem(state.sort, itemId) : state.sort;
+  return {
+    ...state,
+    sort: addItems(base, [itemId]),
+    notInterested: state.notInterested.filter((id) => id !== itemId),
+    again: null,
+    lastAgain: null,
+  };
+}
+
+/** How far a person is, for the owner's people list. `state` null: joined, nothing saved. */
+export function personProgress(
+  itemIds: ReadonlySet<string>,
+  state: RankingState | null,
+): PersonProgress {
+  if (!state)
+    return { started: false, percent: 0, done: false, newItems: 0 };
+  const reconciled = reconcileRankingState(state, itemIds);
+  const summary = summarizeList(
+    {
+      id: '',
+      name: '',
+      itemCount: itemIds.size,
+      settings: { offerNarrowDown: false } as ListSettings,
+      updatedAt: '',
+    },
+    reconciled.state,
+    null,
+  );
+  return {
+    started: true,
+    percent: summary.done ? 100 : Math.min(99, Math.floor(summary.progress * 100)),
+    done: summary.done && !reconciled.state.triage,
+    newItems: reconciled.unplacedItemIds.length,
   };
 }

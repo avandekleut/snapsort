@@ -23,6 +23,8 @@ export const userSchema = z.object({
   id: idSchema,
   /** The confirmed email address, if the person has confirmed one. */
   email: z.string().nullable(),
+  /** A name the person gave, shown to people they invite. */
+  name: z.string().nullable().default(null),
   createdAt: timestamp,
 });
 export type User = z.infer<typeof userSchema>;
@@ -46,17 +48,34 @@ export type VerifyCode = z.infer<typeof verifyCodeSchema>;
 
 // ---- Lists and items ----
 
+/** Who may join through an invite: anyone with the link, or only people with a confirmed email. */
+export const joinModeSchema = z.enum(['anyone', 'email']);
+export type JoinMode = z.infer<typeof joinModeSchema>;
+
+/** The owner's choice for the narrow-down pass: Auto follows the size of the list. */
+export const narrowDownSchema = z.enum(['auto', 'on', 'off']);
+export type NarrowDown = z.infer<typeof narrowDownSchema>;
+
 export const listSettingsSchema = z.object({
   /** Show the progress sidebar while ranking. */
   sidebar: z.boolean(),
   /** Offer to swipe through new items first, throwing out the ones you don't want. */
   offerNarrowDown: z.boolean(),
+  /** Auto: on above 20 items when ranking starts. On and Off are kept as chosen. */
+  narrowDown: narrowDownSchema,
+  /** Who may join through an invite link or email invite. */
+  joinMode: joinModeSchema,
+  /** The owner ranks too ("I'm ranking too"). Off: the owner's ranking isn't counted or shown. */
+  ownerRanks: z.boolean(),
 });
 export type ListSettings = z.infer<typeof listSettingsSchema>;
 
 export const defaultListSettings: ListSettings = {
   sidebar: true,
   offerNarrowDown: false,
+  narrowDown: 'auto',
+  joinMode: 'anyone',
+  ownerRanks: true,
 };
 
 const label = z.string().trim().min(1).max(LIMITS.itemLabel);
@@ -228,8 +247,15 @@ export const listSummarySchema = z.object({
 });
 export type ListSummary = z.infer<typeof listSummarySchema>;
 
+/** A list someone else owns and this person was invited to rank. */
+export const sharedListSummarySchema = listSummarySchema.extend({
+  ownerName: z.string().nullable(),
+});
+export type SharedListSummary = z.infer<typeof sharedListSummarySchema>;
+
 export const listSummariesSchema = z.object({
   lists: z.array(listSummarySchema),
+  shared: z.array(sharedListSummarySchema),
 });
 
 export const saveRankingSchema = z.object({
@@ -238,6 +264,151 @@ export const saveRankingSchema = z.object({
   state: rankingStateSchema,
 });
 export type SaveRanking = z.infer<typeof saveRankingSchema>;
+
+// ---- Sharing: members and invites ----
+
+export const memberNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(LIMITS.memberName)
+  // Names are shown to other people and put in emails: no control characters.
+  .refine((n) => !/[\u0000-\u001f\u007f]/.test(n), 'no control characters');
+
+/** Where a member came from, as it was when they joined. */
+export const joinedViaSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('link'),
+    linkId: idSchema,
+    /** The link's label at the time, or null if it had none. */
+    label: z.string().nullable(),
+  }),
+  z.object({ type: z.literal('email'), address: z.string() }),
+]);
+export type JoinedVia = z.infer<typeof joinedViaSchema>;
+
+export const inviteLinkSchema = z.object({
+  id: idSchema,
+  /** The secret in the link (`/join/<token>`). Resetting makes a new one. */
+  token: z.string(),
+  label: z.string().nullable(),
+  expiresAt: timestamp.nullable(),
+  maxUses: z.number().int().nullable(),
+  enabled: z.boolean(),
+  /** People currently in the list through this link. */
+  joinCount: z.number().int().min(0),
+  createdAt: timestamp,
+});
+export type InviteLink = z.infer<typeof inviteLinkSchema>;
+
+const linkLabel = z
+  .string()
+  .trim()
+  .max(LIMITS.linkLabel)
+  .refine((n) => !/[\u0000-\u001f\u007f]/.test(n), 'no control characters');
+
+export const createInviteLinkSchema = z.object({
+  label: linkLabel.optional(),
+  expiresAt: z.iso.datetime().optional(),
+  maxUses: z.number().int().min(1).max(LIMITS.membersPerList).optional(),
+});
+export type CreateInviteLink = z.infer<typeof createInviteLinkSchema>;
+
+export const patchInviteLinkSchema = z.object({
+  /** Empty or null clears it. */
+  label: linkLabel.nullable().optional(),
+  enabled: z.boolean().optional(),
+  expiresAt: z.iso.datetime().nullable().optional(),
+  maxUses: z.number().int().min(1).max(LIMITS.membersPerList).nullable().optional(),
+});
+
+export const emailInviteSchema = z.object({
+  address: z.string(),
+  sentAt: timestamp,
+  /** When someone joined with it, if they have. */
+  joinedAt: timestamp.nullable(),
+});
+export type EmailInvite = z.infer<typeof emailInviteSchema>;
+
+export const sendEmailInvitesSchema = z.object({
+  emails: z.array(z.string().max(LIMITS.emailLength)).min(1).max(LIMITS.emailInvitesPerRequest),
+});
+
+export const emailInviteResultSchema = z.object({
+  address: z.string(),
+  status: z.enum(['sent', 'failed', 'invalid', 'limit']),
+  message: z.string().optional(),
+});
+export type EmailInviteResult = z.infer<typeof emailInviteResultSchema>;
+
+/** How far someone has got with a list. */
+export const personProgressSchema = z.object({
+  /** Has saved a ranking (otherwise just joined). */
+  started: z.boolean(),
+  /** 0..100 */
+  percent: z.number().int().min(0).max(100),
+  /** Everything placed, nothing left. */
+  done: z.boolean(),
+  /** Items added since they last ranked, still to place. */
+  newItems: z.number().int().min(0),
+});
+export type PersonProgress = z.infer<typeof personProgressSchema>;
+
+export const personSchema = z.object({
+  userId: idSchema,
+  name: z.string(),
+  joinedAt: timestamp,
+  joinedVia: joinedViaSchema,
+  progress: personProgressSchema,
+});
+export type Person = z.infer<typeof personSchema>;
+
+export const peopleSchema = z.object({
+  owner: z.object({
+    userId: idSchema,
+    name: z.string().nullable(),
+    /** The owner's "I'm ranking too"; progress is null when off. */
+    ranking: z.boolean(),
+    progress: personProgressSchema.nullable(),
+  }),
+  members: z.array(personSchema),
+  links: z.array(inviteLinkSchema),
+  emailInvites: z.array(emailInviteSchema),
+  /** Email invites need the owner's confirmed address. */
+  ownerHasEmail: z.boolean(),
+  emailInvitesLeftToday: z.number().int().min(0),
+});
+export type People = z.infer<typeof peopleSchema>;
+
+export const renameMemberSchema = z.object({ name: memberNameSchema });
+export const updateMeSchema = z.object({
+  name: memberNameSchema.nullable(),
+});
+
+export const membershipSchema = z.object({
+  role: z.enum(['owner', 'member']),
+  /** The member's name on this list (null for the owner). */
+  name: z.string().nullable(),
+});
+export type Membership = z.infer<typeof membershipSchema>;
+
+export const joinPreviewSchema = z.object({
+  status: z.enum(['ok', 'invalid', 'disabled', 'expired', 'full', 'used']),
+  list: z
+    .object({
+      id: idSchema,
+      name: z.string(),
+      itemCount: z.number().int(),
+      ownerName: z.string().nullable(),
+    })
+    .nullable(),
+  joinMode: joinModeSchema.nullable(),
+  /** Already in the list (or its owner): Join just opens it. */
+  alreadyMember: z.boolean(),
+  /** The list wants a confirmed email and this person hasn't confirmed one. */
+  needsEmail: z.boolean(),
+});
+export type JoinPreview = z.infer<typeof joinPreviewSchema>;
 
 // ---- Images ----
 
@@ -276,6 +447,8 @@ export const errorCodes = [
   'upload_invalid',
   'invalid_link',
   'wrong_browser',
+  'email_required',
+  'invite_unavailable',
 ] as const;
 export type ErrorCode = (typeof errorCodes)[number];
 

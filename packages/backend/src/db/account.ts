@@ -2,6 +2,7 @@ import { DeleteCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { Db } from './client';
 import { keys, prefix } from './keys';
 import { deleteListMetaLast, listsOwnedBy } from './lists';
+import { removeMembershipsOf } from './members';
 import { getUser } from './users';
 import type { Storage } from '../storage';
 
@@ -36,7 +37,8 @@ async function rankingRowKeys(db: Db, userId: string) {
  *
  * 1. each owned list: its images, then its rows, then its `META` row last (so
  *    the list stays in the owner's GSI1 until it is really gone);
- * 2. the person's rankings on other people's lists;
+ * 2. the person's rankings on other people's lists, then their memberships
+ *    there (a run cut between the two just finds memberships to remove);
  * 3. the email-ownership row (only if it still points at this user);
  * 4. the user row last. While it exists, the account is still "there" and a
  *    retry reads the email from it.
@@ -55,6 +57,7 @@ export async function deleteAccount(
   for (const row of await rankingRowKeys(db, userId)) {
     await db.doc.send(new DeleteCommand({ TableName: db.table, Key: row }));
   }
+  await removeMembershipsOf(db, userId);
   const user = await getUser(db, userId);
   if (user?.email) {
     await db.doc.send(
