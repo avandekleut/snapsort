@@ -21,8 +21,8 @@ and turns them into a result: an allocation (who gets what) or a vote.
 4. **Progress** is a bar to done, based on the worst-case number of questions
    left. Undo goes back one answer.
    **Milestones** for long rankings, by the estimated comparisons
-   (`estimateQuestions`) of the items being ranked: under 100, none; 100 to 250,
-   "Halfway" at 50%; over 250, "25%", "Halfway" and "75%" (thresholds in
+   (`estimateQuestions`) of the items being ranked: under 30 (about 12
+   items), none; from 30, "25%", "Halfway" and "75%" (threshold in
    `lib/milestones.ts`). Crossing one glows the bar once (~600ms) and fades a
    small label in above it for about a second. It never blocks answering or
    covers a tap area (pointer-events off), and with reduced motion only the

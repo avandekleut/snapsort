@@ -1,6 +1,6 @@
 /**
- * Progress milestones for long rankings: a brief glow and label as the bar
- * passes 25%, 50% ("Halfway") and 75%. Short lists have none.
+ * Progress milestones: a brief glow and label as the bar passes 25%, 50%
+ * ("Halfway") and 75%. Very short lists have none.
  */
 
 export interface Milestone {
@@ -9,10 +9,8 @@ export interface Milestone {
   label: string;
 }
 
-/** Estimated comparisons below which a list has no milestones. */
-export const MILESTONES_FROM = 100;
-/** From here up it has three milestones; between the two, only halfway. */
-export const MILESTONES_THREE_FROM = 250;
+/** Estimated comparisons below which a list has no milestones (about 12 items). */
+export const MILESTONES_FROM = 30;
 
 const HALFWAY: Milestone = { at: 50, label: 'Halfway' };
 const QUARTER: Milestone = { at: 25, label: '25%' };
@@ -21,7 +19,6 @@ const THREE_QUARTERS: Milestone = { at: 75, label: '75%' };
 /** The milestones for a list needing about `comparisons` questions. */
 export function milestonesFor(comparisons: number): Milestone[] {
   if (comparisons < MILESTONES_FROM) return [];
-  if (comparisons <= MILESTONES_THREE_FROM) return [HALFWAY];
   return [QUARTER, HALFWAY, THREE_QUARTERS];
 }
 
@@ -38,12 +35,13 @@ export function newlyFired(
   fired: readonly number[],
 ): { show: Milestone | null; fired: number[] } {
   const crossed = milestonesFor(comparisons).filter(
-    (m) =>
-      !fired.includes(m.at) && before * 100 < m.at && after * 100 >= m.at,
+    (m) => !fired.includes(m.at) && before * 100 < m.at && after * 100 >= m.at,
   );
   return {
     show: crossed.at(-1) ?? null,
-    fired: crossed.length ? [...fired, ...crossed.map((m) => m.at)] : [...fired],
+    fired: crossed.length
+      ? [...fired, ...crossed.map((m) => m.at)]
+      : [...fired],
   };
 }
 
