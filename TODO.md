@@ -21,6 +21,8 @@ this is the backlog. Remove an item in the same commit that does it.
 - Removed members can rejoin through a link that is still on.
 - Email invites: an invite for an address someone else already used on another
   account isn't linked to that account.
+- Delete list, Undo, then delete again: the home page still showed the list for a
+  while after the second delete (gone after reload). Check the summary refresh.
 - In the new-link form the "(optional...)" hint wraps onto its own line.
 
 ## Backend
@@ -48,17 +50,16 @@ this is the backlog. Remove an item in the same commit that does it.
 - Keyboard reorder: space, arrow, space sent in one burst does nothing (one at a
   time works). Check whether the key queue drops the pickup.
 - Untested in a browser: replacing or removing an item's image in the item
-  editor, a spreadsheet upload on the edit screen, reduced motion.
+  editor, a spreadsheet upload on the Items tab, reduced motion.
 
 ## Images
 
-13. Remove a single image from the edit screen's add-items box before adding.
+13. Remove a single image from the Items tab's add-items box before adding.
 
-## Edit screen
+## Items tab
 
-15. Round setup (invites, progress, run allocation) goes on the edit screen
-    (marked by a comment in `pages/edit-list.tsx`).
-16. Reordering items on the edit screen; editing an item's image link.
+15. Round setup (invites, progress, run allocation) goes on the People tab.
+16. Reordering items on the Items tab; editing an item's image link.
 
 ## Allocation
 

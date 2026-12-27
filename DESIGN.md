@@ -132,48 +132,63 @@ abstract than the bar.
 4. A setting: people can turn it on or off for their own lists, and a round's
    organiser can turn it off for everyone in the round, for blind answers.
 
-### Two screens: ranking a list and editing it
+### The list page and its tabs
 
-Filling out a list and administering it are separate screens.
+One page per list, `/lists/$listId` (`pages/list-page.tsx`). Tapping a list on
+home always opens it, for owners and participants alike, never straight into
+the comparisons. Top: a "‹ Your lists" back link and the list name.
 
-- **Ranking screens** (`/lists/$listId`, `/lists/$listId/rank`): what anyone who
-  ranks a list sees: the compare screen, then their results (drag to reorder,
-  item sheet with Rank again, Move to, Not interested; Rank it / Keep on
-  Not interested rows). These only change this person's own ranking: no Add,
-  no Remove, no image or rename here. The results header has Select, a pencil
-  (**Edit list**, lucide `Pencil`, 44px) and the settings gear. The pencil shows
-  only for the list's owner (`list.ownerId` against `/me`), so round
-  participants never see it.
-- **Edit list** (`/lists/$listId/edit`, `pages/edit-list.tsx`), owner only
-  (others are sent to the results): rename inline (saved on blur or Enter), the
-  items as rows (thumbnail, name, details, copies; tap a row for the item
-  editor), adding items with the item entry (type lines, spreadsheet, several
-  images) and an "Add N items" button, and **Delete list** (immediate, undo
-  toast on the home page). The item editor (`components/item-editor.tsx`, a
-  bottom sheet on phones) edits name, copies, details ("Key: value" lines) and
-  the picture (add, replace, remove), with Save bottom right and **Remove item**
-  (immediate, undo toast) bottom left. A sticky bar at the bottom right has the
-  primary button: **Start ranking** (from 2 items) on a list not ranked yet,
-  **Back to ranking** otherwise. A comment marks where round setup (invites,
-  progress, running the allocation) will go.
-- **New list** asks only for a name, creates the list and opens its edit screen.
-  Home shows a list with no items as "No items yet" and opens its edit screen
-  rather than ranking.
-- **New items on a ranked list.** Items added on the edit screen wait: the
-  results page shows a banner "N new items to place" with a Place them button,
+- **Participants** (anyone who isn't the owner) see no tabs, just the Ranking
+  content.
+- **Owners** get four tabs under the name: **Ranking | Items | People |
+  Settings** (`components/list-tabs.tsx`): four equal columns, text only, 44px
+  tall, underline on the current one, sticky under the page top. They fit a
+  320px phone without scrolling. Each tab is a route (`/lists/$listId`,
+  `/items`, `/people`, `/settings`) and switching replaces the history entry,
+  so back from a tab leaves the list and reload keeps the tab. A non-owner
+  opening an owner tab is sent to Ranking. The old `/lists/$listId/edit`
+  redirects to Items.
+- **Ranking** (`pages/ranking-tab.tsx`): where this person is, then their
+  ranking. A card on top, primary button bottom right: "Not started · about C
+  comparisons" with **Start ranking**; "N% ranked · K of M placed" with
+  **Continue** (also for an unfinished pass, a rank-again run and "N new items
+  to place" with **Place them**). Below: the ranking so far, or the full
+  results once done (drag to reorder, item sheet with Rank again, Move to, Not
+  interested; Rank it / Keep on Not interested rows; Select). These only change
+  this person's own ranking. A list with under 2 items shows the owner "Add at
+  least two items" with a button to Items, and a participant "Nothing to rank
+  yet".
+- **Items** (`pages/items-tab.tsx`): the items as rows (thumbnail, name, details,
+  copies; tap for the item editor) and the add box (type lines, spreadsheet,
+  several images) with an "Add N items" button. A sticky **Start ranking**
+  bar (from 2 items) shows until ranking has started. The item editor
+  (`components/item-editor.tsx`, a bottom sheet on phones) edits name, copies,
+  details ("Key: value" lines) and the picture, with Save bottom right and
+  **Remove item** (immediate, undo toast) bottom left.
+- **People** (`components/people-section.tsx`): invite links, email invites and
+  the people list (see "Sharing and invites").
+- **Settings** (`pages/settings-tab.tsx`): list name (rename here, saved on
+  blur or Enter), who can join, "I'm ranking too", narrow down Auto/On/Off,
+  the sidebar toggle, Re-sort, and **Delete list** at the bottom (immediate,
+  undo toast on the home page).
+- No pencil or gear on the list page: the tabs replace them. The compare
+  screen keeps its own gear for mid-ranking settings (sidebar, narrow down,
+  re-sort).
+- **New list** asks only for a name, creates the list and opens its Items tab.
+  Home shows a list with no items as "No items yet".
+- **New items on a ranked list.** Items added on the Items tab wait: the
+  Ranking tab shows a banner "N new items to place" with a Place them button,
   which places them (swipe pass first if "offer to narrow down" is on) and opens
   the ranking screen. Items added while a narrow-down pass is running join
   the pass at once. On a list not started yet, items are placed when ranking
   starts (`startRanking`: above 20 items the pass is offered). Code:
   `unplacedIds`, `hasStarted`, `placeUnplaced`, `startRanking` in `lib/lists.ts`.
-- The ranking settings sheet keeps the sidebar and narrow-down settings and
-  Re-sort; Delete list moved to the edit screen.
 
 ### Settings
 
-A list's settings live in their own sheet, opened by a gear button on both the
-compare screen (so the sidebar can be turned off mid-ranking) and the results
-page: a bottom sheet on phones, a popover on desktop. It holds the sidebar and
+A list's ranking settings are also in a sheet opened by a gear button on the
+compare screen (so the sidebar can be turned off mid-ranking): a bottom sheet
+on phones, a popover on desktop. The owner's full settings are the Settings tab. It holds the sidebar and
 "offer to narrow down" setting, and re-sort. Rounds reuse it for
 the organiser's settings, showing a lock on settings the organiser has fixed.
 
@@ -194,7 +209,7 @@ not interested on each, then rank only the keepers.
   organiser overrides for this yet.
 - **Setting:** "Offer to narrow down before ranking" (`settings.offerNarrowDown`,
   on by default for lists over 20 items). The owner can set it per list on the
-  edit screen as Auto (the default: on above 20 items when ranking starts), On
+  Settings tab as Auto (the default: on above 20 items when ranking starts), On
   or Off; an explicit On or Off is kept. Items added later follow it: with it
   on they go through the swipe pass, as before.
 - **The pass** (`triage`) shows one item at a time: swipe right to keep, left
@@ -245,7 +260,7 @@ small). The whole row is the target.
   ```
   Rank again is the filled primary button; the others are outline. Rank again
   and Move to only show once ranking is finished. Removing, renaming and
-  pictures are on the edit screen, not here.
+  pictures are on the Items tab, not here.
 - **Move to…** is a normal button until tapped; then that same grid cell
   becomes a compact number field (focused at once, `inputMode="numeric"`,
   placeholder "1–8") and a ✓ button. Enter or ✓ moves (`parseMoveTo` in
@@ -521,7 +536,7 @@ mode), leaving a list.
 - **The owner ranks too** by default ("I'm ranking too", can be turned off, for
   example when only running a draft).
 - **Shared lists on the home page** show under "Shared with you" and open the
-  ranking screens only (no pencil).
+  ranking screens only (no tabs).
 
 ### Data and API for sharing
 
@@ -857,14 +872,14 @@ the uploaded image first, then the link, then the label's first letter.
 **In the web app** (`lib/images.ts`): the browser resizes a picture to two WebP
 files (1200 and 200 px), asks `POST /lists/:id/images` for presigned POSTs,
 uploads both straight to storage, then attaches them with
-`PUT /lists/:id/items/:itemId/image`. On the edit screen the
+`PUT /lists/:id/items/:itemId/image`. On the Items tab the
 resized files wait in the form (shown from object URLs) and upload in the
 background (three at a time) once the items exist; a failed one shows an error
 and can be retried from the item. Nothing is kept in the browser afterwards:
 pictures are shown from `/img/...`. Deleting an item or list deletes its images
 on the server; replacing an item's image deletes the old one.
 
-**In the app:** the edit screen's add-items box takes several images at once
+**In the app:** the Items tab's add-items box takes several images at once
 (each becomes an item named after the file) or a spreadsheet; its item editor
 adds, replaces or removes one item's image.
 
