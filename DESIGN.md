@@ -765,7 +765,7 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
    such in the results. A lock may give someone an item they didn't want; it is
    flagged unwanted.
 
-### The Results tab (agreed 2026-12-27, not built yet)
+### The Results tab (agreed 2026-12-27; Draft mode built)
 
 The fourth owner tab, always shown. The name "Draft" means this allocation
 mode only; nothing else in the app says "draft" in the sense of unfinished.
@@ -916,18 +916,20 @@ that knows the layout.
 
 ### Items
 
-| Item         | PK            | SK                | GSI1PK                | GSI1SK       | Holds                                                             |
-| ------------ | ------------- | ----------------- | --------------------- | ------------ | ----------------------------------------------------------------- |
-| User         | `USER#<u>`    | `PROFILE`         |                       |              | email (once confirmed), createdAt                                 |
-| Email        | `EMAIL#<e>`   | `EMAIL`           |                       |              | userId (uniqueness and lookup by address)                         |
-| Magic link   | `LINK#<hash>` | `LINK`            |                       |              | userId of the requester, email, `ttl` (SHA-256 of the token)      |
-| Rate counter | `RATE#<s>`    | `RATE`            |                       |              | count, `ttl`; `<s>` is `user:<u>:<hour>` or `email:<e>:<hour>`    |
-| List         | `LIST#<l>`    | `META`            | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, ownerId, timestamps                    |
-| Item         | `LIST#<l>`    | `ITEM#<i>`        |                       |              | label, copies, details, image link, imageKey, thumbhash, position |
-| Ranking      | `LIST#<l>`    | `RANK#<u>`        | `USER#<u>`            | `RANK#<l>`   | the person's whole ranking state, `version`, updatedAt            |
-| Member       | `LIST#<l>`    | `MEMBER#<u>`      | `USER#<u>`            | `MEMBER#<l>` | name, how they joined (link or email invite), joinedAt            |
-| Invite link  | `LIST#<l>`    | `INVITE#<i>`      | `JOIN#<sha256 token>` | `JOIN`       | label, token, expiry, max uses, joinCount, enabled                |
-| Email invite | `LIST#<l>`    | `EMAILINV#<hash>` |                       |              | address, token hash, sentAt, joined user                          |
+| Item         | PK            | SK                            | GSI1PK                | GSI1SK       | Holds                                                                         |
+| ------------ | ------------- | ----------------------------- | --------------------- | ------------ | ----------------------------------------------------------------------------- |
+| User         | `USER#<u>`    | `PROFILE`                     |                       |              | email (once confirmed), createdAt                                             |
+| Email        | `EMAIL#<e>`   | `EMAIL`                       |                       |              | userId (uniqueness and lookup by address)                                     |
+| Magic link   | `LINK#<hash>` | `LINK`                        |                       |              | userId of the requester, email, `ttl` (SHA-256 of the token)                  |
+| Rate counter | `RATE#<s>`    | `RATE`                        |                       |              | count, `ttl`; `<s>` is `user:<u>:<hour>` or `email:<e>:<hour>`                |
+| List         | `LIST#<l>`    | `META`                        | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, ownerId, timestamps                                |
+| Item         | `LIST#<l>`    | `ITEM#<i>`                    |                       |              | label, copies, details, image link, imageKey, thumbhash, position             |
+| Ranking      | `LIST#<l>`    | `RANK#<u>`                    | `USER#<u>`            | `RANK#<l>`   | the person's whole ranking state, `version`, updatedAt                        |
+| Member       | `LIST#<l>`    | `MEMBER#<u>`                  | `USER#<u>`            | `MEMBER#<l>` | name, how they joined (link or email invite), joinedAt                        |
+| Draft run    | `LIST#<l>`    | `RESULT`                      |                       |              | latest run: runId, seed, settings used, who counted, counts, ranking versions |
+| Run data     | `LIST#<l>`    | `RESULTDATA#<run>#<a\|s>#<n>` |                       |              | chunks of JSON: the result (`a`) and the rankings it used (`s`)               |
+| Invite link  | `LIST#<l>`    | `INVITE#<i>`                  | `JOIN#<sha256 token>` | `JOIN`       | label, token, expiry, max uses, joinCount, enabled                            |
+| Email invite | `LIST#<l>`    | `EMAILINV#<hash>`             |                       |              | address, token hash, sentAt, joined user                                      |
 
 How each pattern is served:
 
@@ -969,6 +971,20 @@ code pages through). The design keeps every item far below it:
 - History for undo is not stored on the server: snapshots of the whole state
   would grow with the square of the list size. Undo stays in the browser.
 
+### Draft runs
+
+A run is stored under the list's partition: one `RESULT` row (small: id, time,
+seed, the draft settings used, who counted and who was left out and why,
+counts, and each candidate's ranking version at run time) and the data in
+`RESULTDATA#<run>#a#<n>` (assignments, item labels and copies, copies left) and
+`#s#<n>` (the snapshot: each counted person's ranked ids and unwanted ids)
+chunks of 200,000 characters, so 100 people with 300 items each (about 400 KB
+of snapshot) never meets the 400 KB item limit. Data is written first and
+`RESULT` last, so a cut-short run leaves the old result whole; the old run's
+chunks are deleted after. A run over 5,000,000 characters is refused (409
+`limit_reached`). Only the latest run is kept. Deleting the list removes it
+with the partition.
+
 ### Rounds: where they will plug in
 
 A round is a list that other people rank. Their states fit: a `RANK#<user>`
@@ -1004,6 +1020,9 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | `GET /lists/:id/ranking`                                      | my state, `version`, and `unplacedItemIds` (items added since)                                                                                                                             |
 | `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list                                                                    |
 | `POST /lists/:id/ranking/order-yourself` `{expectedVersion}`  | save a finished ranking in the list's own order (not started yet only). 403 if `dragToOrder` is off; 409 `conflict` if already started                                                     |
+| `POST /lists/:id/results/run`                                 | run the draft with the list's draft settings and a fresh seed (owner only; 20 an hour; 422 `invalid_state` if nobody counts); returns the owner's results                                  |
+| `GET /lists/:id/results`                                      | the owner's view of the latest run: summary, every assignment, items with copies left, `changedSince`                                                                                      |
+| `GET /lists/:id/my-results`                                   | what this person may see: nothing until `resultsShared`; then their own items, and everyone's only if `showEveryone`                                                                       |
 | `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                                                                                           |
 | `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image                                                                          |
 | `DELETE /lists/:id/items/:itemId/image`                       | remove the image                                                                                                                                                                           |

@@ -56,6 +56,28 @@ export type JoinMode = z.infer<typeof joinModeSchema>;
 export const narrowDownSchema = z.enum(['auto', 'on', 'off']);
 export type NarrowDown = z.infer<typeof narrowDownSchema>;
 
+/** How a draft hands items out (see "The Results tab" in DESIGN.md). */
+export const draftSettingsSchema = z.object({
+  /** One item each, up to `max` each, or until the items run out. */
+  items: z.enum(['one', 'upTo', 'all']),
+  /** The N of "up to N". */
+  max: z.number().int().min(2).max(100),
+  /** Items someone threw out: never given, or only when nothing wanted is left. */
+  unwanted: z.enum(['never', 'lastResort']),
+  sameItemTwice: z.boolean(),
+  /** Count rankings that aren't finished (unplaced items are unwanted). */
+  includeUnfinished: z.boolean(),
+});
+export type DraftSettings = z.infer<typeof draftSettingsSchema>;
+
+export const defaultDraftSettings: DraftSettings = {
+  items: 'one',
+  max: 3,
+  unwanted: 'never',
+  sameItemTwice: false,
+  includeUnfinished: false,
+};
+
 export const listSettingsSchema = z.object({
   /** Show the progress sidebar while ranking. */
   sidebar: z.boolean(),
@@ -69,6 +91,12 @@ export const listSettingsSchema = z.object({
   ownerRanks: z.boolean(),
   /** People may skip the comparisons and order the items themselves, by dragging. */
   dragToOrder: z.boolean(),
+  /** The Results tab's draft settings. */
+  draft: draftSettingsSchema,
+  /** Results are private to the owner until shared; off hides them again. */
+  resultsShared: z.boolean(),
+  /** When shared: everyone sees everyone's results (off: only their own). */
+  showEveryone: z.boolean(),
 });
 export type ListSettings = z.infer<typeof listSettingsSchema>;
 
@@ -79,6 +107,9 @@ export const defaultListSettings: ListSettings = {
   joinMode: 'anyone',
   ownerRanks: true,
   dragToOrder: true,
+  draft: defaultDraftSettings,
+  resultsShared: false,
+  showEveryone: true,
 };
 
 const label = z.string().trim().min(1).max(LIMITS.itemLabel);
@@ -426,6 +457,92 @@ export const joinPreviewSchema = z.object({
   needsEmail: z.boolean(),
 });
 export type JoinPreview = z.infer<typeof joinPreviewSchema>;
+
+// ---- Results (draft mode) ----
+
+export const draftAssignmentSchema = z.object({
+  userId: idSchema,
+  itemId: idSchema,
+  /** The person's own rank for it (1 = their first choice); the unwanted tier is one past their longest list. */
+  rank: z.number().int().min(1),
+  unwanted: z.boolean(),
+});
+export type DraftAssignment = z.infer<typeof draftAssignmentSchema>;
+
+const draftPerson = z.object({ userId: idSchema, name: z.string() });
+
+export const draftRunSchema = z.object({
+  runId: idSchema,
+  ranAt: timestamp,
+  seed: z.string(),
+  /** The settings this run used (the list's draft settings may have changed since). */
+  settings: draftSettingsSchema,
+  /** Who was counted. */
+  people: z.array(draftPerson),
+  /** Who wasn't, and why. */
+  leftOut: z.array(
+    draftPerson.extend({ reason: z.enum(['notFinished', 'nothingPlaced']) }),
+  ),
+  counts: z.object({
+    first: z.number().int(),
+    second: z.number().int(),
+    /** Third choice or later (not counting unwanted items). */
+    later: z.number().int(),
+    unwanted: z.number().int(),
+    assigned: z.number().int(),
+    /** Copies nobody got. */
+    leftover: z.number().int(),
+  }),
+});
+export type DraftRun = z.infer<typeof draftRunSchema>;
+
+export const draftItemSchema = z.object({
+  id: idSchema,
+  label: z.string(),
+  copies: z.number().int(),
+  /** Copies nobody got. */
+  left: z.number().int(),
+});
+
+/** The owner's view of the latest run. */
+export const ownerResultsSchema = z.object({
+  run: draftRunSchema.nullable(),
+  assignments: z.array(draftAssignmentSchema),
+  items: z.array(draftItemSchema),
+  /** People whose ranking has changed since the run (or who joined). */
+  changedSince: z.number().int().min(0),
+});
+export type OwnerResults = z.infer<typeof ownerResultsSchema>;
+
+const receivedSchema = z.object({
+  itemId: idSchema,
+  label: z.string(),
+  rank: z.number().int(),
+  unwanted: z.boolean(),
+});
+export type Received = z.infer<typeof receivedSchema>;
+
+/** What a participant may see: nothing until shared, then their own, and everyone's when allowed. */
+export const myResultsSchema = z.object({
+  shared: z.boolean(),
+  ranAt: timestamp.nullable(),
+  /** Was counted in the run. */
+  included: z.boolean(),
+  mine: z.array(receivedSchema),
+  everyone: z
+    .object({
+      people: z.array(
+        z.object({
+          userId: idSchema,
+          name: z.string(),
+          items: z.array(receivedSchema),
+        }),
+      ),
+      leftover: z.number().int(),
+    })
+    .nullable(),
+});
+export type MyResults = z.infer<typeof myResultsSchema>;
 
 // ---- Images ----
 

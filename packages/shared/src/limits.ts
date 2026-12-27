@@ -25,6 +25,10 @@ export const LIMITS = {
   /** Email invites an owner may send per day. */
   emailInvitesPerDay: 50,
   emailInvitesPerRequest: 100,
+  /** Draft runs per list per hour. */
+  draftRunsPerHour: 20,
+  /** Stored size of one run (result plus the rankings it used), in characters of JSON. */
+  draftBytes: 5_000_000,
   /** Magic link requests per hour, per user and per email address. */
   linkRequestsPerHour: 5,
   /** Minutes a magic link works for. */

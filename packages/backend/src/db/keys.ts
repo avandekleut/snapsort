@@ -23,6 +23,13 @@ export const keys = {
     PK: `LIST#${listId}`,
     SK: `MEMBER#${userId}`,
   }),
+  /** The latest draft run: small facts and the pointer to its data. */
+  result: (listId: string) => ({ PK: `LIST#${listId}`, SK: 'RESULT' }),
+  /** A chunk of a run's data (`kind` a: the result, s: the rankings it used). */
+  resultData: (listId: string, runId: string, kind: string, n: number) => ({
+    PK: `LIST#${listId}`,
+    SK: `RESULTDATA#${runId}#${kind}#${String(n).padStart(4, '0')}`,
+  }),
   inviteLink: (listId: string, linkId: string) => ({
     PK: `LIST#${listId}`,
     SK: `INVITE#${linkId}`,

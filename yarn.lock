@@ -1667,7 +1667,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"allocation@workspace:packages/allocation":
+"allocation@workspace:*, allocation@workspace:packages/allocation":
   version: 0.0.0-use.local
   resolution: "allocation@workspace:packages/allocation"
   dependencies:
@@ -1747,6 +1747,7 @@ __metadata:
     "@hono/zod-validator": "npm:^0.7.0"
     "@types/node": "npm:^22"
     "@types/nodemailer": "npm:^7.0.0"
+    allocation: "workspace:*"
     hono: "npm:^4.9.0"
     nodemailer: "npm:^7.0.0"
     shared: "workspace:*"

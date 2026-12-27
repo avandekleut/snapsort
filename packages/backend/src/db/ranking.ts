@@ -129,3 +129,30 @@ export async function rankingsBy(
   } while (startKey);
   return out;
 }
+
+/** Each saved ranking's version for a list (no states), by person. */
+export async function rankingVersions(
+  db: Db,
+  listId: string,
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const page = await db.doc.send(
+      new QueryCommand({
+        TableName: db.table,
+        KeyConditionExpression: 'PK = :p AND begins_with(SK, :s)',
+        ExpressionAttributeValues: {
+          ':p': keys.listPartition(listId),
+          ':s': prefix.ranking,
+        },
+        ProjectionExpression: 'userId, version',
+        ExclusiveStartKey: startKey,
+      }),
+    );
+    for (const i of page.Items ?? [])
+      out.set(i.userId as string, i.version as number);
+    startKey = page.LastEvaluatedKey;
+  } while (startKey);
+  return out;
+}

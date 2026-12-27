@@ -13,6 +13,7 @@ import { peopleRoutes } from './routes/people';
 import { listRoutes } from './routes/lists';
 import { meRoutes } from './routes/me';
 import { rankingRoutes } from './routes/ranking';
+import { resultsRoutes } from './routes/results';
 import { sessionMiddleware, type SessionEnv } from './session';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -49,6 +50,7 @@ export function createApp(deps: Deps) {
     .route('/lists', rankingRoutes(deps))
     .route('/lists', imageRoutes(deps))
     .route('/lists', peopleRoutes(deps))
+    .route('/lists', resultsRoutes(deps))
     .route('/join', joinRoutes(deps));
   // Made-up test data: not mounted at all (so a plain 404) unless the entry asks for it.
   if (deps.devTools) authed.route('/lists', devRoutes(deps));
