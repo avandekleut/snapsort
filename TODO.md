@@ -14,6 +14,9 @@ this is the backlog. Remove an item in the same commit that does it.
 - Results tab follow-ups: email reminders to people who haven't finished (after
   SES); Pick one and Pick top N modes; live results (maybe).
 
+- Draft results keep user ids: a sign-in merge after a run leaves the merged
+  person's id stale in that run, and a removed member stays in it until rerun.
+
 ## Sharing follow-ups
 
 - Public, searchable lists are parked (need reporting, takedown, spam, search).
