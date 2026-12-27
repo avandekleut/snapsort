@@ -6,7 +6,7 @@ import type {
   Membership,
   People,
 } from 'shared';
-import { api, failure } from './api';
+import { api, failure, request } from './api';
 import { queryClient } from './query';
 
 /** Everything here talks to the server directly: who is in a list is not kept offline. */
@@ -182,3 +182,15 @@ export async function joinList(token: string) {
 
 /** The link people open (the same origin as the app). */
 export const joinUrl = (token: string) => `${location.origin}/join/${token}`;
+
+/**
+ * Dev only (the server 404s in production): adds about eight made-up people
+ * with mixed progress, then refreshes the people list.
+ */
+export async function addTestPeople(listId: string) {
+  const res = await request(`/api/lists/${listId}/dev/test-people`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw await failure(res);
+  await refresh(listId);
+}

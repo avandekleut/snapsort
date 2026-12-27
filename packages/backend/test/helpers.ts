@@ -26,6 +26,7 @@ export function makeDeps(overrides: Record<string, string> = {}) {
       from: config.MAIL_FROM,
     }),
     serveImages: true,
+    devTools: true,
   };
 }
 

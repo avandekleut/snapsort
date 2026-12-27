@@ -13,6 +13,7 @@ const app = createApp({
   storage: createStorage(config),
   mailer: sesMailer({ region: config.AWS_REGION, from: config.MAIL_FROM }),
   serveImages: false, // CloudFront serves /img/* from the bucket
+  devTools: false, // never in production
 });
 
 export const handler = handle(app);

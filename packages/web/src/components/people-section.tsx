@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import {
   Check,
   Copy,
+  FlaskConical,
   Link2,
   Mail,
   Pencil,
@@ -27,6 +28,7 @@ import { messageOf } from '@/lib/api';
 import { setNarrowDown, updateSettings, type List } from '@/lib/lists';
 import { meKey, queryClient } from '@/lib/query';
 import {
+  addTestPeople,
   joinUrl,
   patchLink,
   removeLinkMembers,
@@ -84,9 +86,33 @@ export function PeopleSection({ list }: { list: List }) {
           <PeopleList list={list} people={people.data} />
           <InviteLinks list={list} people={people.data} />
           <EmailInvites list={list} people={people.data} />
+          {(import.meta.env.DEV || import.meta.env.VITE_SAMPLES === '1') && (
+            <AddTestPeople listId={list.id} />
+          )}
         </>
       )}
     </section>
+  );
+}
+
+/** Dev builds only: made-up people for trying out a shared list. */
+function AddTestPeople({ listId }: { listId: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="self-start"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        addTestPeople(listId)
+          .catch((e: unknown) => showError(messageOf(e)))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <FlaskConical /> Add test people
+    </Button>
   );
 }
 

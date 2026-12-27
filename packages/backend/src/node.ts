@@ -21,6 +21,8 @@ const app = createApp({
     from: config.MAIL_FROM,
   }),
   serveImages: true,
+  // Plain-http APP_URL means local development.
+  devTools: !config.secureCookies,
 });
 
 const port = Number(process.env.PORT ?? 3183);

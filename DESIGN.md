@@ -33,7 +33,11 @@ and turns them into a result: an allocation (who gets what) or a vote.
    milestones exist, and one only fires when progress actually crosses it.
 5. **After ranking**, drag to reorder or "move to #…" edits the list directly.
    It doesn't record new comparisons.
-6. **Re-sort** starts the comparisons again from scratch.
+6. **Re-sort / Start over** starts your own comparisons again from scratch. It is
+   personal (it never touches anyone else's ranking), so it is a quiet "Start
+   over" text link at the bottom of the Ranking tab for everyone who has started
+   (owner and participants), plus Re-sort in the compare screen's gear. Not on
+   the Settings tab. Acts at once with an Undo toast.
 7. **Rank again** sends ranked items back through the search from scratch.
    - **Entry points** (results page): tap a row to open its item sheet
      (see "Results rows and the item sheet" below) and press "Rank again",
@@ -169,7 +173,7 @@ the comparisons. Top: a "‹ Your lists" back link and the list name.
   the people list (see "Sharing and invites").
 - **Settings** (`pages/settings-tab.tsx`): list name (rename here, saved on
   blur or Enter), who can join, "I'm ranking too", narrow down Auto/On/Off,
-  the sidebar toggle, Re-sort, and **Delete list** at the bottom (immediate,
+  the sidebar toggle, and **Delete list** at the bottom (immediate,
   undo toast on the home page).
 - No pencil or gear on the list page: the tabs replace them. The compare
   screen keeps its own gear for mid-ranking settings (sidebar, narrow down,
@@ -537,6 +541,28 @@ mode), leaving a list.
   example when only running a draft).
 - **Shared lists on the home page** show under "Shared with you" and open the
   ranking screens only (no tabs).
+
+### Test people (dev only)
+
+"Add test people" (bottom of the People tab) adds eight made-up members to a
+list so a shared list can be tried without real people. The button shows only
+in dev builds (`import.meta.env.DEV` or `VITE_SAMPLES=1`, so the phone preview
+build has it). It calls `POST /api/lists/:id/dev/test-people` (owner only),
+which exists only when `deps.devTools` is on: the local Node entry turns it on
+for a plain-http `APP_URL`; the Lambda entry never does, so in production the
+path is a plain 404 (the route isn't mounted).
+
+- Each person joins through one of the list's usable invite links (a labelled
+  "Test link" is created if there is none), with a random name from the
+  existing name generator.
+- Mixed states: 3 finished, 3 partway (when the list uses narrow down, one of
+  them is mid-swiping with a triage queue), 1 not started (no ranking row), 1
+  finished with some items thrown out (Not interested).
+- Rankings are built by answering with the real insertion functions against a
+  hidden per-item popularity plus per-person noise (so favourites overlap and
+  some items are contested), seeded from the list id and its member count, and
+  checked with `validateRankingState` before saving.
+- Not idempotent: each call adds another batch of eight.
 
 ### Data and API for sharing
 

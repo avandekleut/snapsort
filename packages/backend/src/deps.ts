@@ -11,4 +11,6 @@ export interface Deps {
   mailer: Mailer;
   /** Serve /img/* from storage (local only: CloudFront does it in production). */
   serveImages: boolean;
+  /** Dev-only routes (made-up test data). Only the local entry turns it on; the Lambda never does. */
+  devTools: boolean;
 }

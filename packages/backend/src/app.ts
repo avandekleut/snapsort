@@ -6,6 +6,7 @@ import type { Deps } from './deps';
 import { ApiError } from './errors';
 import { ensureUser } from './db/users';
 import { emailRoutes, linkRoutes } from './routes/auth';
+import { devRoutes } from './routes/dev';
 import { imageRoutes } from './routes/images';
 import { joinRoutes } from './routes/join';
 import { peopleRoutes } from './routes/people';
@@ -49,6 +50,8 @@ export function createApp(deps: Deps) {
     .route('/lists', imageRoutes(deps))
     .route('/lists', peopleRoutes(deps))
     .route('/join', joinRoutes(deps));
+  // Made-up test data: not mounted at all (so a plain 404) unless the entry asks for it.
+  if (deps.devTools) authed.route('/lists', devRoutes(deps));
 
   const app = new Hono()
     .use('*', async (c, next) => {
