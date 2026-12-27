@@ -23,14 +23,22 @@ and turns them into a result: an allocation (who gets what) or a vote.
    **Milestones** for long rankings, by the estimated comparisons
    (`estimateQuestions`) of the items being ranked: under 30 (about 12
    items), none; from 30, "25%", "Halfway" and "75%" (threshold in
-   `lib/milestones.ts`). Crossing one glows the bar once (~600ms) and fades a
-   small label in above it for about a second. It never blocks answering or
-   covers a tap area (pointer-events off), and with reduced motion only the
-   label shows. Each fires once per list: the fired ones are stored on the list
+   `lib/milestones.ts`). Crossing one glows the bar strongly once (~750ms), pops a
+   label in above it (bigger text, scales up then settles, fades by ~1.2s) and
+   buzzes briefly (Android only, `lib/haptics.ts`). It never blocks answering
+   or covers a tap area (pointer-events off), and with reduced motion only
+   the label shows (no scale or glow). Each fires once per list: the fired ones are stored on the list
    (`milestones`), so undoing past one and crossing it again is silent; re-sort
    clears them. A jump over two announces only the higher and marks both. The
    total is re-estimated on each change, so Not interested or added items change which
    milestones exist, and one only fires when progress actually crosses it.
+   **Finish moment:** when the last item is placed on the compare screen (any
+   length, including the "N new items to place" flow), the bar fills to 100%
+   and a check and "All ranked" pop in for ~1s (with a buzz) before the results
+   page. Undo during it cancels the navigation and undoes as usual; a tap
+   elsewhere skips ahead. Not for rank-again runs (they have their own finish)
+   or the end of triage; opening an already-ranked list doesn't show it
+   (`startsFinish` in `lib/finish.ts`). Reduced motion: shown without animation.
 5. **After ranking**, drag to reorder or "move to #…" edits the list directly.
    It doesn't record new comparisons.
 6. **Re-sort / Start over** starts your own comparisons again from scratch. It is

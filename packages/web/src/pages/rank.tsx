@@ -1,5 +1,6 @@
-import { Link, Navigate } from '@tanstack/react-router';
+import { Link, Navigate, useNavigate } from '@tanstack/react-router';
 import {
+  Check,
   ChevronLeft,
   Equal,
   Info,
@@ -14,6 +15,7 @@ import {
   AnimatePresence,
   motion,
   useIsPresent,
+  useReducedMotion,
   type Variants,
 } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -51,6 +53,8 @@ import { markRankScreenLeft } from '@/lib/tap-guard';
 import { ChoiceScreen } from '@/components/choice-screen';
 import { PassScreen } from '@/components/pass-screen';
 import { againText } from '@/lib/again';
+import { FINISH_MS, startsFinish, type FinishView } from '@/lib/finish';
+import { buzz } from '@/lib/haptics';
 import { milestoneLabel } from '@/lib/milestones';
 import { preload } from '@/lib/preload';
 import { sideOf, transitionKind, type TransitionKind } from '@/lib/transition';
@@ -115,6 +119,30 @@ function ComparePage({ listId }: { listId: string }) {
 
   const sort = list?.sort;
   const q = sort ? question(sort) : null;
+  const navigate = useNavigate();
+  const reduced = useReducedMotion();
+  // The "All ranked" moment: shown after the last item is placed, before the
+  // results page. Undo during it cancels it.
+  const [finishing, setFinishing] = useState(false);
+  const [view, setView] = useState<FinishView | null>(null);
+  if (list) {
+    const now = { done: isDone(list.sort) || !q, again: !!list.again };
+    if (view?.done !== now.done || view?.again !== now.again) {
+      setView(now);
+      if (startsFinish(view, now)) setFinishing(true);
+      else if (finishing && !now.done) setFinishing(false);
+    }
+  }
+  const toResults = useCallback(
+    () => void navigate({ to: '/lists/$listId', params: { listId } }),
+    [navigate, listId],
+  );
+  useEffect(() => {
+    if (!finishing) return;
+    buzz([30, 40, 30]);
+    const timer = setTimeout(toResults, FINISH_MS);
+    return () => clearTimeout(timer);
+  }, [finishing, toResults]);
   // How the cards move to this question, worked out once per change.
   const [shown, setShown] = useState<{
     current: string;
@@ -185,8 +213,9 @@ function ComparePage({ listId }: { listId: string }) {
     clearTimeout(reachedTimer.current);
     reachedTimer.current = setTimeout(
       () => setReached((r) => (r?.key === key ? null : r)),
-      1100,
+      1300,
     );
+    buzz(25);
   }, [fired]);
   useEffect(() => () => clearTimeout(reachedTimer.current), []);
 
@@ -249,12 +278,13 @@ function ComparePage({ listId }: { listId: string }) {
   }, [list, choose, detail.item]);
 
   if (!list) return <Navigate to="/" />;
-  if (isDone(list.sort) || !q) {
+  const done = isDone(list.sort) || !q;
+  if (done && !finishing) {
     return <Navigate to="/lists/$listId" params={{ listId }} />;
   }
 
   const byId = new Map(list.items.map((item) => [item.id, item]));
-  const currentSide = sideOf(q.current);
+  const currentSide = q ? sideOf(q.current) : 0;
   const ctx = { kind: shown?.kind ?? 'fade', compact };
   const total = list.sort.sorted.length + list.sort.pending.length;
   const showSidebar = list.settings.sidebar;
@@ -267,7 +297,16 @@ function ComparePage({ listId }: { listId: string }) {
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex h-dvh flex-col overflow-hidden overscroll-none bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] select-none">
+    <div
+      className="fixed inset-0 z-30 flex h-dvh flex-col overflow-hidden overscroll-none bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] select-none"
+      onClick={
+        finishing
+          ? (e) => {
+              if (!(e.target as Element).closest('button, a')) toResults();
+            }
+          : undefined
+      }
+    >
       <header className="flex shrink-0 flex-col gap-1.5 px-3 pt-2 pb-1.5">
         <div className="flex items-center justify-between gap-3 text-sm">
           <Link
@@ -323,18 +362,28 @@ function ComparePage({ listId }: { listId: string }) {
                 )}
               </div>
             ) : (
-              <Progress value={progress(list.sort)} glow={reached?.key ?? 0} />
+              <Progress
+                value={progress(list.sort)}
+                glow={finishing ? 1 : (reached?.key ?? 0)}
+              />
             )}
             <AnimatePresence>
               {reached && (
                 <motion.span
                   key={reached.key}
                   aria-live="polite"
-                  className="pointer-events-none absolute right-0 bottom-full mb-1 rounded bg-background/90 px-1.5 text-xs font-medium text-primary"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.2 }}
+                  className="pointer-events-none absolute right-0 bottom-full mb-1 origin-bottom-right rounded bg-background/90 px-2 text-sm font-semibold text-primary"
+                  initial={{ opacity: 0, scale: reduced ? 1 : 0.7 }}
+                  animate={
+                    reduced
+                      ? { opacity: [0, 1, 1, 0] }
+                      : { opacity: [0, 1, 1, 0], scale: [0.7, 1.25, 1, 1] }
+                  }
+                  transition={{
+                    duration: 1.2,
+                    times: [0, 0.2, 0.75, 1],
+                    ease: 'easeOut',
+                  }}
                 >
                   {milestoneLabel(reached.at)}
                 </motion.span>
@@ -358,33 +407,36 @@ function ComparePage({ listId }: { listId: string }) {
       <div className="flex min-h-0 flex-1">
         <main
           className={cn(
-            'grid min-h-0 min-w-0 flex-1 gap-2 p-2',
+            'relative grid min-h-0 min-w-0 flex-1 gap-2 p-2',
             stacked ? 'grid-rows-2' : 'grid-cols-2',
           )}
         >
           {([0, 1] as const).map((side) => {
             const isCurrent = side === currentSide;
-            const id = isCurrent ? q.current : q.opponent;
+            const id = q ? (isCurrent ? q.current : q.opponent) : null;
             return (
               <div key={side} className="relative h-full min-h-0 min-w-0">
                 <AnimatePresence initial={false} custom={ctx}>
-                  <Card
-                    key={`${isCurrent ? 'c' : 'o'}:${id}`}
-                    role={isCurrent ? 'current' : 'opponent'}
-                    ctx={ctx}
-                  >
-                    <Choice
-                      item={byId.get(id)!}
-                      keyHint={stacked ? null : side === 0 ? '←' : '→'}
-                      onClick={() => choose(side)}
-                      onDismiss={() => dismissItem(id, isCurrent)}
-                      onInfo={() => detail.open(byId.get(id)!)}
-                    />
-                  </Card>
+                  {id && (
+                    <Card
+                      key={`${isCurrent ? 'c' : 'o'}:${id}`}
+                      role={isCurrent ? 'current' : 'opponent'}
+                      ctx={ctx}
+                    >
+                      <Choice
+                        item={byId.get(id)!}
+                        keyHint={stacked ? null : side === 0 ? '←' : '→'}
+                        onClick={() => choose(side)}
+                        onDismiss={() => dismissItem(id, isCurrent)}
+                        onInfo={() => detail.open(byId.get(id)!)}
+                      />
+                    </Card>
+                  )}
                 </AnimatePresence>
               </div>
             );
           })}
+          {finishing && <FinishMoment reduced={!!reduced} />}
         </main>
 
         {showSidebar && !compact && (
@@ -636,5 +688,23 @@ function Choice({
         <Info className="size-4" />
       </button>
     </div>
+  );
+}
+
+function FinishMoment({ reduced }: { reduced: boolean }) {
+  return (
+    <motion.div
+      role="status"
+      data-testid="finish-moment"
+      className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 text-primary"
+      initial={reduced ? false : { opacity: 0, scale: 0.6 }}
+      animate={reduced ? undefined : { opacity: 1, scale: [0.6, 1.2, 1] }}
+      transition={{ duration: 0.45, ease: 'easeOut', delay: 0.15 }}
+    >
+      <span className="flex size-20 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_0_24px_6px_var(--primary)]">
+        <Check className="size-10" strokeWidth={3} />
+      </span>
+      <span className="text-2xl font-semibold">All ranked</span>
+    </motion.div>
   );
 }
