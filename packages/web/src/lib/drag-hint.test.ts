@@ -29,7 +29,9 @@ describe('drag hint', () => {
     expect(() => markHintDone(broken)).not.toThrow();
   });
   it('words the hint for touch and mouse', () => {
-    expect(hintText(true)).toBe('Hold a row to move it');
-    expect(hintText(false)).toBe('Drag a row to move it');
+    expect(hintText(true)).toBe(
+      'Tap an item for options, hold and drag to reorder',
+    );
+    expect(hintText(false)).toBe('Click an item for options, drag to reorder');
   });
 });

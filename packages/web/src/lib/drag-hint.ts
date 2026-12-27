@@ -21,7 +21,9 @@ export function markHintDone(store: Store | undefined = safeStore()): void {
 }
 
 export function hintText(touch: boolean): string {
-  return touch ? 'Hold a row to move it' : 'Drag a row to move it';
+  return touch
+    ? 'Tap an item for options, hold and drag to reorder'
+    : 'Click an item for options, drag to reorder';
 }
 
 function safeStore(): Store | undefined {
