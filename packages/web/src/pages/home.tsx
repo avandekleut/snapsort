@@ -55,13 +55,7 @@ export function HomePage() {
               return (
                 <li key={list.id}>
                   <Link
-                    to={
-                      list.itemCount < 2
-                        ? '/lists/$listId/edit'
-                        : done
-                          ? '/lists/$listId'
-                          : '/lists/$listId/rank'
-                    }
+                    to="/lists/$listId"
                     params={{ listId: list.id }}
                     className="flex items-center gap-4 rounded-lg border bg-card p-4 transition-colors hover:bg-muted"
                   >
@@ -93,7 +87,7 @@ export function HomePage() {
             {shared.map((list) => (
               <li key={list.id}>
                 <Link
-                  to={list.done ? '/lists/$listId' : '/lists/$listId/rank'}
+                  to="/lists/$listId"
                   params={{ listId: list.id }}
                   className="flex min-h-16 items-center gap-4 rounded-lg border bg-card p-4 transition-colors hover:bg-muted"
                 >

@@ -14,19 +14,16 @@ import {
   SortableContext,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { Link, Navigate, useNavigate } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight, ListRestart, Pencil } from 'lucide-react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { ChevronRight, ListRestart } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ItemActions } from '@/components/item-actions';
-import { SettingsSheet } from '@/components/settings-sheet';
 import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { LoadGate } from '@/components/load-gate';
 import { MemberDonePrompt } from '@/components/member-done-prompt';
-import { useMe } from '@/lib/me';
-import { isDone, move, progress } from 'shared';
+import { estimateQuestions, isDone, move, progress } from 'shared';
 import {
   cancelRankAgain,
   dismiss,
@@ -38,8 +35,8 @@ import {
   unplacedIds,
   startRankAgain,
   undo,
-  useListState,
   type Item,
+  type List,
 } from '@/lib/lists';
 import {
   DRAG_RELEASE_MS,
@@ -48,13 +45,20 @@ import {
 } from '@/lib/tap-guard';
 import { showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { listRoute } from '@/router';
 
-export function ResultsPage() {
-  const { listId } = listRoute.useParams();
-  const { list, status, retry } = useListState(listId);
+/**
+ * The Ranking tab: where this person is with the list (a card to start or
+ * continue), then their ranking so far, or the full results once done.
+ */
+export function RankingTab({
+  list,
+  isOwner,
+}: {
+  list: List;
+  isOwner: boolean;
+}) {
+  const listId = list.id;
   const navigate = useNavigate();
-  const me = useMe();
   const [showOut, setShowOut] = useState(false);
 
   const sensors = useRowSensors({ enterOpens: true });
@@ -65,7 +69,7 @@ export function ResultsPage() {
   // In the order they were ticked.
   const [selected, setSelected] = useState<string[]>([]);
   // Rows a finished "rank again" run just placed get a brief highlight.
-  const [flash, setFlash] = useState<string[]>(list?.lastAgain?.ids ?? []);
+  const [flash, setFlash] = useState<string[]>(list.lastAgain?.ids ?? []);
   useEffect(() => {
     if (flash.length === 0) return;
     document
@@ -76,10 +80,10 @@ export function ResultsPage() {
   }, [flash]);
 
   // A finished "rank again" run, shown once as an Undo toast.
-  const againIds = list?.lastAgain?.ids;
-  const againDone = list ? isDone(list.sort) : false;
+  const againIds = list.lastAgain?.ids;
+  const againDone = isDone(list.sort);
   useEffect(() => {
-    if (!list || !againIds || !againDone) return;
+    if (!againIds || !againDone) return;
     const names = againIds.map(
       (id) => list.items.find((i) => i.id === id)?.label ?? 'item',
     );
@@ -95,9 +99,8 @@ export function ResultsPage() {
   }, [againIds, againDone]);
 
   const drag = useDragRanks(
-    list?.sort.sorted ?? [],
+    list.sort.sorted,
     (id, index) => {
-      if (!list) return;
       setSort(list.id, move(list.sort, id, index));
       hintMoved();
     },
@@ -107,16 +110,7 @@ export function ResultsPage() {
     },
   );
 
-  if (!list) return <LoadGate status={status} retry={retry} />;
-  // A new list has nothing to show yet: start ranking, or add items first.
-  if (!hasStarted(list))
-    return list.items.length >= 2 ? (
-      <Navigate to="/lists/$listId/rank" params={{ listId }} />
-    ) : (
-      <Navigate to="/lists/$listId/edit" params={{ listId }} />
-    );
-
-  const isOwner = me.data?.id === list.ownerId;
+  const started = hasStarted(list);
   const unplaced = unplacedIds(list);
   const done = isDone(list.sort);
   const byId = new Map(list.items.map((item) => [item.id, item]));
@@ -165,9 +159,12 @@ export function ResultsPage() {
     );
   }
 
+  const empty = list.items.length < 2;
+  const percent = Math.round(progress(list.sort) * 100);
+
   return (
-    <main
-      className="flex flex-col gap-5 py-4"
+    <div
+      className="flex flex-col gap-5"
       // Right after the ranking screen hands over, extra taps from the last
       // answers must not open sheets or start things.
       onClickCapture={(e) => {
@@ -176,27 +173,45 @@ export function ResultsPage() {
         e.preventDefault();
       }}
     >
-      <Link
-        to="/"
-        className="-mb-4 -ml-2 inline-flex h-11 items-center gap-1 self-start rounded-md px-2 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft className="size-4" />
-        Your lists
-      </Link>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">
-            {list.name}
-          </h1>
-          <p className="text-sm text-muted-foreground">
+      {!started &&
+        (empty ? (
+          <div className="flex flex-col gap-3 rounded-lg border bg-accent p-4">
+            <span className="text-sm">
+              {isOwner
+                ? 'Add at least two items to start ranking.'
+                : 'Nothing to rank yet.'}
+            </span>
+            {isOwner && (
+              <div className="flex justify-end">
+                <Link to="/lists/$listId/items" params={{ listId }}>
+                  <Button size="lg">Go to Items</Button>
+                </Link>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3 rounded-lg border bg-accent p-4">
+            <span className="text-sm">
+              Not started · about {estimateQuestions(list.items.length)}{' '}
+              comparisons
+            </span>
+            <div className="flex justify-end">
+              <Link to="/lists/$listId/rank" params={{ listId }}>
+                <Button size="lg">Start ranking</Button>
+              </Link>
+            </div>
+          </div>
+        ))}
+
+      {started && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 text-sm text-muted-foreground">
             {done
               ? selecting
                 ? 'Tick the items to rank again.'
                 : 'Tap an item for options, or hold and drag to reorder.'
               : 'Ranked so far.'}
           </p>
-        </div>
-        <div className="flex items-center gap-1">
           {done && ranked.length > 0 && (
             <Button
               variant={selecting ? 'secondary' : 'outline'}
@@ -209,74 +224,72 @@ export function ResultsPage() {
               {selecting ? 'Done' : 'Select'}
             </Button>
           )}
-          {isOwner && (
-            <Link
-              to="/lists/$listId/edit"
-              params={{ listId }}
-              aria-label="Edit list"
-              className="inline-flex size-11 items-center justify-center rounded-md hover:bg-muted"
-            >
-              <Pencil className="size-4" />
-            </Link>
-          )}
-          <SettingsSheet list={list} className="size-11" popoverSide="bottom" />
         </div>
-      </div>
+      )}
 
       {list.triage && (
-        <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">
-          <span className="flex-1 text-sm">
+        <div className="flex flex-col gap-3 rounded-lg border bg-accent p-4">
+          <span className="text-sm">
             {list.triage.queue.length > 0
               ? `${list.triage.queue.length} items still to swipe through`
               : 'Swiping done, ready to rank'}
           </span>
-          <Link to="/lists/$listId/rank" params={{ listId }}>
-            <Button>Continue</Button>
-          </Link>
+          <div className="flex justify-end">
+            <Link to="/lists/$listId/rank" params={{ listId }}>
+              <Button size="lg">Continue</Button>
+            </Link>
+          </div>
         </div>
       )}
 
-      {!done && !list.triage && (
-        <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">
-          <div className="flex flex-1 flex-col gap-2">
+      {started && !done && !list.triage && (
+        <div className="flex flex-col gap-3 rounded-lg border bg-accent p-4">
+          <div className="flex flex-col gap-2">
             <span className="text-sm">
               {list.again
                 ? `Ranking ${list.again.ids.length === 1 ? 'one item' : `${list.again.ids.length} items`} again`
-                : `${list.sort.sorted.length} of ${total} placed`}
+                : `${percent}% ranked · ${list.sort.sorted.length} of ${total} placed`}
             </span>
             {!list.again && <Progress value={progress(list.sort)} />}
           </div>
-          {list.again && (
-            <Button variant="ghost" onClick={() => cancelRankAgain(list.id)}>
-              Cancel
-            </Button>
-          )}
-          <Link to="/lists/$listId/rank" params={{ listId }}>
-            <Button>Continue</Button>
-          </Link>
+          <div className="flex items-center justify-end gap-2">
+            {list.again && (
+              <Button variant="ghost" onClick={() => cancelRankAgain(list.id)}>
+                Cancel
+              </Button>
+            )}
+            <Link to="/lists/$listId/rank" params={{ listId }}>
+              <Button size="lg">Continue</Button>
+            </Link>
+          </div>
         </div>
       )}
 
-      {unplaced.length > 0 && !list.triage && !list.again && (
-        <div className="flex items-center gap-4 rounded-lg border bg-accent p-4">
-          <span className="flex-1 text-sm">
+      {started && unplaced.length > 0 && !list.triage && !list.again && (
+        <div className="flex flex-col gap-3 rounded-lg border bg-accent p-4">
+          <span className="text-sm">
             {unplaced.length === 1
               ? '1 new item to place'
               : `${unplaced.length} new items to place`}
           </span>
-          <Button
-            size="lg"
-            onClick={() => {
-              placeUnplaced(list.id);
-              void navigate({ to: '/lists/$listId/rank', params: { listId } });
-            }}
-          >
-            Place {unplaced.length === 1 ? 'it' : 'them'}
-          </Button>
+          <div className="flex justify-end">
+            <Button
+              size="lg"
+              onClick={() => {
+                placeUnplaced(list.id);
+                void navigate({
+                  to: '/lists/$listId/rank',
+                  params: { listId },
+                });
+              }}
+            >
+              Place {unplaced.length === 1 ? 'it' : 'them'}
+            </Button>
+          </div>
         </div>
       )}
 
-      {!isOwner && done && unplaced.length === 0 && (
+      {started && !isOwner && done && unplaced.length === 0 && (
         <MemberDonePrompt listId={list.id} />
       )}
 
@@ -422,7 +435,7 @@ export function ResultsPage() {
           )
         }
       />
-    </main>
+    </div>
   );
 }
 

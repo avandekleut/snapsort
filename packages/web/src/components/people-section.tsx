@@ -8,7 +8,6 @@ import {
   Power,
   RefreshCw,
   UserMinus,
-  Users,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import {
@@ -66,14 +65,11 @@ async function copyText(text: string): Promise<boolean> {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const persons = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 
-/** Owner only: who can rank this list, how they get in, and how far they are. */
+/** The People tab (owner only): who can rank this list, how they get in, and how far they are. */
 export function PeopleSection({ list }: { list: List }) {
   const people = usePeople(list.id);
   return (
-    <section aria-label="People" className="flex flex-col gap-5 border-t pt-4">
-      <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-        <Users className="size-5" /> People
-      </h2>
+    <section aria-label="People" className="flex flex-col gap-5">
       {people.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : people.isError ? (
@@ -88,7 +84,6 @@ export function PeopleSection({ list }: { list: List }) {
           <PeopleList list={list} people={people.data} />
           <InviteLinks list={list} people={people.data} />
           <EmailInvites list={list} people={people.data} />
-          <Rules list={list} />
         </>
       )}
     </section>
@@ -707,7 +702,8 @@ function AccountName({ initial }: { initial: string }) {
 
 // ---- Rules ----
 
-function Rules({ list }: { list: List }) {
+/** Who can join, whether the owner ranks, narrow-down: shown on the Settings tab. */
+export function ListRules({ list }: { list: List }) {
   const s = list.settings;
   return (
     <>

@@ -81,7 +81,7 @@ export function RankPage() {
   }, [fresh, listId]);
   if (!list) return <LoadGate status={status} retry={retry} />;
   if (!hasStarted(list) && list.items.length < 2)
-    return <Navigate to="/lists/$listId/edit" params={{ listId }} />;
+    return <Navigate to="/lists/$listId" params={{ listId }} />;
   if (fresh) return null;
   if (list.triage)
     return needsChoice(list) ? (

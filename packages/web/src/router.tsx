@@ -4,18 +4,18 @@ import {
   createRouter,
   Link,
   Outlet,
+  redirect,
   useRouterState,
 } from '@tanstack/react-router';
 import { ToastHost } from './components/toast-host';
 import { useMe } from './lib/me';
 import { AccountPage } from './pages/account';
-import { EditListPage } from './pages/edit-list';
 import { HomePage } from './pages/home';
 import { JoinPage } from './pages/join';
+import { ListPage } from './pages/list-page';
 import { NewListPage } from './pages/new-list';
 import { PrivacyPage } from './pages/privacy';
 import { RankPage } from './pages/rank';
-import { ResultsPage } from './pages/results';
 
 function AccountLink() {
   const me = useMe();
@@ -91,16 +91,41 @@ export const joinRoute = createRoute({
   component: JoinPage,
 });
 
-export const listRoute = createRoute({
+const listRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lists/$listId',
-  component: ResultsPage,
+  component: () => <ListPage tab="ranking" />,
 });
 
-export const editRoute = createRoute({
+const itemsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/lists/$listId/items',
+  component: () => <ListPage tab="items" />,
+});
+
+const peopleRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/lists/$listId/people',
+  component: () => <ListPage tab="people" />,
+});
+
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/lists/$listId/settings',
+  component: () => <ListPage tab="settings" />,
+});
+
+/** The old edit screen is now the Items tab. */
+const editRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lists/$listId/edit',
-  component: EditListPage,
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: '/lists/$listId/items',
+      params: { listId: params.listId },
+      replace: true,
+    });
+  },
 });
 
 export const rankRoute = createRoute({
@@ -117,8 +142,11 @@ export const router = createRouter({
     privacyRoute,
     joinRoute,
     listRoute,
-    rankRoute,
+    itemsRoute,
+    peopleRoute,
+    settingsRoute,
     editRoute,
+    rankRoute,
   ]),
   defaultPreload: 'intent',
 });

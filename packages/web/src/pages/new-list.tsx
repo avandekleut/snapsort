@@ -20,7 +20,7 @@ export function NewListPage() {
         offerNarrowDown: false,
       });
       void navigate({
-        to: '/lists/$listId/edit',
+        to: '/lists/$listId/items',
         params: { listId: list.id },
       });
     } catch (e) {

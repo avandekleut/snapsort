@@ -148,26 +148,10 @@ function SettingsBody({
   locked: LockedSettings;
   onDone: () => void;
 }) {
-  const navigate = useNavigate();
   const me = useMe();
   // Settings belong to the owner: someone invited to rank sees them, locked.
   const notOwner = !!me.data && me.data.id !== list.ownerId;
   if (notOwner) locked = { sidebar: true, offerNarrowDown: true };
-
-  /** Starts at once; the toast's Undo puts the earlier ranking back. */
-  function doResort() {
-    onDone();
-    const before = resort(list.id);
-    void navigate({ to: '/lists/$listId/rank', params: { listId: list.id } });
-    if (before)
-      showToast({
-        message: 'Ranking cleared',
-        undo: () => {
-          restoreSnapshot(before);
-          void navigate({ to: '/lists/$listId', params: { listId: list.id } });
-        },
-      });
-  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -187,15 +171,42 @@ function SettingsBody({
         onChange={(on) => setNarrowDown(list.id, on ? 'on' : 'off')}
       />
       <div className="border-t pt-3">
-        <Button variant="outline" className="w-full" onClick={doResort}>
-          <RotateCcw /> Re-sort
-        </Button>
+        <ResortButton list={list} onDone={onDone} />
       </div>
     </div>
   );
 }
 
-function Toggle({
+/** Clears the ranking and starts again at once; the toast's Undo puts the earlier ranking back. */
+export function ResortButton({
+  list,
+  onDone,
+}: {
+  list: List;
+  onDone?: () => void;
+}) {
+  const navigate = useNavigate();
+  function doResort() {
+    onDone?.();
+    const before = resort(list.id);
+    void navigate({ to: '/lists/$listId/rank', params: { listId: list.id } });
+    if (before)
+      showToast({
+        message: 'Ranking cleared',
+        undo: () => {
+          restoreSnapshot(before);
+          void navigate({ to: '/lists/$listId', params: { listId: list.id } });
+        },
+      });
+  }
+  return (
+    <Button variant="outline" className="w-full" onClick={doResort}>
+      <RotateCcw /> Re-sort
+    </Button>
+  );
+}
+
+export function Toggle({
   label,
   hint,
   checked,
