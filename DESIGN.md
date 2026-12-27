@@ -468,9 +468,15 @@ strips (`FittedImage` in `thumb.tsx`).
   points at this user; (4) the user row last. Magic links and rate counters
   carry a TTL and expire by themselves. It then clears the session cookie; the
   next request makes a fresh anonymous user. Repeating it after success, with
-  the old cookie, does nothing and still succeeds. The account page asks with a
+  the old cookie, does nothing and still succeeds. The UI offers it only when
+  signed in, on the Account page (header user icon → Account); the API still
+  accepts it from anonymous users. It asks with a
   confirmation dialog (not an undo toast: it can't be undone) listing what goes,
   with Cancel and a destructive "Delete account" button.
+- **Header:** signed out, a "Sign in" link to `/account`, which then shows
+  only the email field (and the code step); signing in goes home. Signed in, a
+  user icon (CircleUser) opens a small menu: the address, Account, Sign out.
+  The Account page has the address, Sign out and Delete my account.
 - Limits: 5 link requests per hour per user and per address; one confirmed
   address per account.
 - Trade-offs: a stolen cookie can't be revoked one by one (rotating

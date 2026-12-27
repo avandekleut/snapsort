@@ -1,4 +1,4 @@
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
@@ -8,11 +8,14 @@ import { deleteAccount, signOut, useMe } from '@/lib/me';
 
 export function AccountPage() {
   const me = useMe();
+  const navigate = useNavigate();
   const email = me.data?.email;
 
   return (
     <main className="flex max-w-md flex-col gap-5 py-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">
+        {email ? 'Account' : 'Sign in'}
+      </h1>
       {me.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : me.isError ? (
@@ -20,19 +23,13 @@ export function AccountPage() {
           {messageOf(me.error)}
         </p>
       ) : email ? (
-        <SignedIn email={email} />
+        <>
+          <SignedIn email={email} />
+          <DeleteAccount />
+        </>
       ) : (
-        <SignInForm />
+        <SignInForm intro="" onSignedIn={() => void navigate({ to: '/' })} />
       )}
-      {!me.isPending && !me.isError && <DeleteAccount signedIn={!!email} />}
-      <div className="flex gap-4 text-sm text-muted-foreground">
-        <Link to="/" className="underline">
-          Back to your lists
-        </Link>
-        <Link to="/privacy" className="underline">
-          Privacy
-        </Link>
-      </div>
     </main>
   );
 }
@@ -68,7 +65,7 @@ function SignedIn({ email }: { email: string }) {
   );
 }
 
-function DeleteAccount({ signedIn }: { signedIn: boolean }) {
+function DeleteAccount() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,9 +89,7 @@ function DeleteAccount({ signedIn }: { signedIn: boolean }) {
     <section className="flex flex-col gap-2 border-t pt-5">
       <h2 className="text-sm font-medium">Delete my account</h2>
       <p className="text-sm text-muted-foreground">
-        {signedIn
-          ? 'Deletes your email address and all your lists, rankings and images.'
-          : 'Deletes everything this browser has made: all your lists, rankings and images.'}
+        'Deletes your email address and all your lists, rankings and images.'
       </p>
       <Button
         variant="destructive"
@@ -117,7 +112,7 @@ function DeleteAccount({ signedIn }: { signedIn: boolean }) {
       >
         <p>This permanently deletes:</p>
         <ul className="list-disc pl-5">
-          {signedIn && <li>your email address and sign-in</li>}
+          <li>your email address and sign-in</li>
           <li>all your lists and their items</li>
           <li>all your rankings, including on other people’s lists</li>
           <li>all uploaded images</li>

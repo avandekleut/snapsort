@@ -96,7 +96,7 @@ export function SignInForm({
 
   return (
     <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">{intro}</p>
+      {intro && <p className="text-sm text-muted-foreground">{intro}</p>}
       <Input
         type="email"
         required

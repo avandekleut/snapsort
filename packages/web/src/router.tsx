@@ -8,7 +8,7 @@ import {
   useRouterState,
 } from '@tanstack/react-router';
 import { ToastHost } from './components/toast-host';
-import { useMe } from './lib/me';
+import { UserMenu } from './components/user-menu';
 import { AccountPage } from './pages/account';
 import { HomePage } from './pages/home';
 import { JoinPage } from './pages/join';
@@ -16,18 +16,6 @@ import { ListPage } from './pages/list-page';
 import { NewListPage } from './pages/new-list';
 import { PrivacyPage } from './pages/privacy';
 import { RankPage } from './pages/rank';
-
-function AccountLink() {
-  const me = useMe();
-  return (
-    <Link
-      to="/account"
-      className="ml-auto max-w-48 truncate text-sm text-muted-foreground hover:text-foreground"
-    >
-      {me.data?.email ?? 'Sign in'}
-    </Link>
-  );
-}
 
 /** A small privacy link under the home page (the ranking screens use the whole height). */
 function HomeFooter() {
@@ -49,7 +37,7 @@ const rootRoute = createRootRoute({
         <Link to="/" className="text-lg font-semibold tracking-tight">
           snap<span className="text-primary">sort</span>
         </Link>
-        <AccountLink />
+        <UserMenu />
       </header>
       <Outlet />
       <HomeFooter />
