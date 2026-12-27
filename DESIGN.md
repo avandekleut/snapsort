@@ -475,7 +475,9 @@ strips (`FittedImage` in `thumb.tsx`).
 
 ## Sharing and invites
 
-Agreed 2026-12-27, not built yet.
+Agreed 2026-12-27. **Built** (members, invite links, email invites, people list,
+re-rank for everyone, "Shared with you"). Not built: running a draft (Round
+mode), leaving a list.
 
 - **Private by default.** Only people with an invite link or an email invite
   can see a list. Public, searchable lists are dropped for now (they need
@@ -505,10 +507,37 @@ Agreed 2026-12-27, not built yet.
     people and anonymous joining lets one person join several times.
 - **The owner's people list:** name (the owner can rename anyone), how they
   joined, progress (joined, N% ranked, done, new items to place), remove.
+- **Settings** (`settings.joinMode`: `anyone` | `email`; `settings.ownerRanks`;
+  `settings.narrowDown`: `auto` | `on` | `off`) are owner-only; members see
+  them locked. `offerNarrowDown` stays as the effective flag the ranking
+  screens read (see "Choosing how to start").
+- **Email invites are single-user:** each address gets one personal link
+  (`EMAILINV#<hash of address>`); the first person to open it joins as that
+  invite, and it shows "not joined yet" until then. Capped at 50 a day per
+  owner (`countHits`).
+- **Removing a person** asks for confirmation (their ranking is deleted and
+  can't be undone). They can rejoin while a link is on, so "Turn off" or
+  "Remove everyone from this link" plus "New address" is the real lockout.
 - **The owner ranks too** by default ("I'm ranking too", can be turned off, for
   example when only running a draft).
 - **Shared lists on the home page** show under "Shared with you" and open the
   ranking screens only (no pencil).
+
+### Data and API for sharing
+
+Items (see Data model): `MEMBER#<u>` (GSI1 `USER#<u>` / `MEMBER#<l>`: name,
+how they joined, link id or email-invite id, joinedAt), `INVITE#<id>` (label,
+plaintext token, expiry, max uses, `joinCount`, enabled; GSI1 `JOIN#<sha256
+token>` / `JOIN` finds it from a link), `EMAILINV#<hash>` (address, token hash,
+status). Joining is one `TransactWrite`: member put (if absent), `joinCount`
+increment with the max-uses condition. Routes (all under `/api`):
+`GET /join/:token` (preview, no side effects) and `POST /join/:token`;
+`GET /lists/:id/people`, `GET /lists/:id/membership`, `PATCH /lists/:id/members/me`
+(own name), `PATCH` and `DELETE /lists/:id/members/:userId`;
+`POST` and `PATCH /lists/:id/invite-links[/:linkId]` plus `/reset` and
+`/remove-members`; `POST /lists/:id/email-invites`;
+`POST /lists/:id/items/:itemId/rerank`; `PATCH /me` (account name).
+`GET /lists/summary` returns `{lists, shared}`.
 
 ### When the list changes after people ranked it
 
@@ -696,21 +725,26 @@ that knows the layout.
 6. Get one list with all its items (list page, ranking, allocation input).
 7. Add, change and delete single items; keep the list's item count right.
 8. Get and save one person's ranking state for one list, rejecting stale writes.
-9. List the lists a person has ranked (later: lists shared with them).
+9. List the lists a person has ranked, and (12) the lists shared with them.
 10. Get every person's ranking state for one list (later: a round's input).
 11. Delete a list with everything under it.
+12. Lists shared with a person: `Query GSI1 USER#u, begins_with MEMBER#`.
+13. Resolve an invite link: `Query GSI1 JOIN#<hash>`.
 
 ### Items
 
-| Item         | PK            | SK         | GSI1PK         | GSI1SK     | Holds                                                             |
-| ------------ | ------------- | ---------- | -------------- | ---------- | ----------------------------------------------------------------- |
-| User         | `USER#<u>`    | `PROFILE`  |                |            | email (once confirmed), createdAt                                 |
-| Email        | `EMAIL#<e>`   | `EMAIL`    |                |            | userId (uniqueness and lookup by address)                         |
-| Magic link   | `LINK#<hash>` | `LINK`     |                |            | userId of the requester, email, `ttl` (SHA-256 of the token)      |
-| Rate counter | `RATE#<s>`    | `RATE`     |                |            | count, `ttl`; `<s>` is `user:<u>:<hour>` or `email:<e>:<hour>`    |
-| List         | `LIST#<l>`    | `META`     | `USER#<owner>` | `LIST#<l>` | name, settings, itemCount, ownerId, timestamps                    |
-| Item         | `LIST#<l>`    | `ITEM#<i>` |                |            | label, copies, details, image link, imageKey, thumbhash, position |
-| Ranking      | `LIST#<l>`    | `RANK#<u>` | `USER#<u>`     | `RANK#<l>` | the person's whole ranking state, `version`, updatedAt            |
+| Item         | PK            | SK                | GSI1PK                | GSI1SK       | Holds                                                             |
+| ------------ | ------------- | ----------------- | --------------------- | ------------ | ----------------------------------------------------------------- |
+| User         | `USER#<u>`    | `PROFILE`         |                       |              | email (once confirmed), createdAt                                 |
+| Email        | `EMAIL#<e>`   | `EMAIL`           |                       |              | userId (uniqueness and lookup by address)                         |
+| Magic link   | `LINK#<hash>` | `LINK`            |                       |              | userId of the requester, email, `ttl` (SHA-256 of the token)      |
+| Rate counter | `RATE#<s>`    | `RATE`            |                       |              | count, `ttl`; `<s>` is `user:<u>:<hour>` or `email:<e>:<hour>`    |
+| List         | `LIST#<l>`    | `META`            | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, ownerId, timestamps                    |
+| Item         | `LIST#<l>`    | `ITEM#<i>`        |                       |              | label, copies, details, image link, imageKey, thumbhash, position |
+| Ranking      | `LIST#<l>`    | `RANK#<u>`        | `USER#<u>`            | `RANK#<l>`   | the person's whole ranking state, `version`, updatedAt            |
+| Member       | `LIST#<l>`    | `MEMBER#<u>`      | `USER#<u>`            | `MEMBER#<l>` | name, how they joined (link or email invite), joinedAt            |
+| Invite link  | `LIST#<l>`    | `INVITE#<i>`      | `JOIN#<sha256 token>` | `JOIN`       | label, token, expiry, max uses, joinCount, enabled                |
+| Email invite | `LIST#<l>`    | `EMAILINV#<hash>` |                       |              | address, token hash, sentAt, joined user                          |
 
 How each pattern is served:
 
@@ -754,13 +788,12 @@ code pages through). The design keeps every item far below it:
 
 ### Rounds: where they will plug in
 
-A round is a list that other people rank. Their states already fit: a
-`RANK#<user>` item under the list's partition, found by pattern 10. What is
-missing is membership (`MEMBER#<u>` items under the list, written when someone
-joins with a confirmed email) and the round's settings on the List item. The
-backend has one function per question, `canView`, `canEdit` and `canRank`
-(`packages/backend/src/authz.ts`), which today say "owner only" and will check
-membership.
+A round is a list that other people rank. Their states fit: a `RANK#<user>`
+item under the list's partition, found by pattern 10. Membership is built
+(`MEMBER#<u>`, see Sharing and invites); what is missing is the round's own
+settings on the List item. The backend has one function per question,
+`canView`, `canEdit` and `canRank` (`packages/backend/src/authz.ts`); they
+check ownership and membership.
 
 ## API
 
