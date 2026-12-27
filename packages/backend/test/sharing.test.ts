@@ -880,6 +880,7 @@ describe('narrow-down setting', () => {
       narrowDown: 'auto',
       joinMode: 'anyone',
       ownerRanks: true,
+      dragToOrder: true,
     });
     const res = await owner.json(`/api/lists/${id}`, {
       method: 'PATCH',
@@ -897,5 +898,55 @@ describe('narrow-down setting', () => {
         })
       ).status,
     ).toBe(400);
+  });
+});
+
+describe('order yourself for members', () => {
+  const order = (b: Browser, listId: string) =>
+    b.json(`/api/lists/${listId}/ranking/order-yourself`, {
+      method: 'POST',
+      json: { expectedVersion: 0 },
+    });
+
+  it('lets a member use it while on; only the owner can change it', async () => {
+    const owner = new Browser();
+    const { id, ids } = await newList(owner);
+    const link = await newLink(owner, id);
+    const guest = new Browser();
+    await join(guest, link.token);
+
+    const mine = await order(guest, id);
+    expect(mine.status).toBe(200);
+    expect(mine.body.state.sort.sorted).toEqual(ids);
+
+    const patch = await guest.json(`/api/lists/${id}`, {
+      method: 'PATCH',
+      json: { settings: { dragToOrder: false } },
+    });
+    expect(patch.status).toBe(403);
+    expect(
+      (await owner.json(`/api/lists/${id}`)).body.list.settings.dragToOrder,
+    ).toBe(true);
+  });
+
+  it('refuses a member once the owner turns it off', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    const link = await newLink(owner, id);
+    const guest = new Browser();
+    await join(guest, link.token);
+    await owner.json(`/api/lists/${id}`, {
+      method: 'PATCH',
+      json: { settings: { dragToOrder: false } },
+    });
+    expect((await order(guest, id)).status).toBe(403);
+    // The owner is bound by it too.
+    expect((await order(owner, id)).status).toBe(403);
+  });
+
+  it('refuses someone outside the list', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    expect((await order(new Browser(), id)).status).toBe(404);
   });
 });

@@ -242,3 +242,76 @@ describe('ranking state: choice, milestones and rank again', () => {
     expect(range.status).toBe(400);
   });
 });
+
+describe('order yourself', () => {
+  const order = (b: Browser, listId: string, expectedVersion = 0) =>
+    b.json(`/api/lists/${listId}/ranking/order-yourself`, {
+      method: 'POST',
+      json: { expectedVersion },
+    });
+
+  it('saves a finished ranking in the list order', async () => {
+    const { alice, listId, ids } = await setup(4);
+    const res = await order(alice, listId);
+    expect(res.status).toBe(200);
+    expect(res.body.version).toBe(1);
+    expect(res.body.state.sort.sorted).toEqual(ids);
+    const { ranking } = (await alice.json(`/api/lists/${listId}/ranking`)).body;
+    expect(ranking.state.sort).toMatchObject({ sorted: ids, pending: [] });
+    expect(ranking.unplacedItemIds).toEqual([]);
+  });
+
+  it('is on by default and refused once the owner turns it off', async () => {
+    const { alice, listId } = await setup(3);
+    const list = (await alice.json(`/api/lists/${listId}`)).body.list;
+    expect(list.settings.dragToOrder).toBe(true);
+    const off = await alice.json(`/api/lists/${listId}`, {
+      method: 'PATCH',
+      json: { settings: { dragToOrder: false } },
+    });
+    expect(off.body.list.settings.dragToOrder).toBe(false);
+    expect((await order(alice, listId)).status).toBe(403);
+    expect(
+      (await alice.json(`/api/lists/${listId}/ranking`)).body.ranking.state,
+    ).toBeNull();
+  });
+
+  it('still saves comparison rankings when it is off', async () => {
+    const { alice, listId, ids } = await setup(3);
+    await alice.json(`/api/lists/${listId}`, {
+      method: 'PATCH',
+      json: { settings: { dragToOrder: false } },
+    });
+    const res = await alice.json(`/api/lists/${listId}/ranking`, {
+      method: 'PUT',
+      json: { expectedVersion: 0, state: stateFor(ids, 1000) },
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it('refuses once ranking has started', async () => {
+    const { alice, listId, ids } = await setup(3);
+    await alice.json(`/api/lists/${listId}/ranking`, {
+      method: 'PUT',
+      json: { expectedVersion: 0, state: stateFor(ids, 1) },
+    });
+    expect((await order(alice, listId, 1)).status).toBe(409);
+    const again = await order(alice, listId, 0);
+    expect(again.body.error.code).toBe('conflict');
+  });
+
+  it('counts a list with only thrown-out items as started', async () => {
+    const { alice, listId, ids } = await setup(4);
+    await alice.json(`/api/lists/${listId}/ranking`, {
+      method: 'PUT',
+      json: {
+        expectedVersion: 0,
+        state: {
+          ...stateFor([]),
+          notInterested: [ids[1]],
+        },
+      },
+    });
+    expect((await order(alice, listId, 1)).status).toBe(409);
+  });
+});

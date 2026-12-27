@@ -229,3 +229,32 @@ export function personProgress(
     newItems: reconciled.unplacedItemIds.length,
   };
 }
+
+/**
+ * "Order them yourself": the state of someone who skips the comparisons and
+ * takes the list's own order as their ranking, to drag from there. Every item
+ * except the ones already thrown out is placed, nothing is waiting, no pass.
+ * `itemIds` is the list's items in the list's own order.
+ */
+export function orderedInListOrder(
+  state: RankingState | null,
+  itemIds: readonly string[],
+): RankingState {
+  const out = new Set(state?.notInterested ?? []);
+  const sorted = itemIds.filter((id) => !out.has(id));
+  return {
+    sort: { sorted, pending: [], lo: 0, hi: sorted.length, answered: 0 },
+    notInterested: itemIds.filter((id) => out.has(id)),
+    triage: null,
+    sidebar: state?.sidebar ?? null,
+    choice: null,
+    milestones: [],
+    again: null,
+    lastAgain: null,
+  };
+}
+
+/** Whether a state has begun: something placed, waiting, thrown out or in a pass. */
+export function hasBegun(state: RankingState | null): boolean {
+  return state !== null && (mentioned(state).size > 0 || state.choice !== null);
+}

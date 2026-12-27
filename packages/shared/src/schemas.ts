@@ -67,6 +67,8 @@ export const listSettingsSchema = z.object({
   joinMode: joinModeSchema,
   /** The owner ranks too ("I'm ranking too"). Off: the owner's ranking isn't counted or shown. */
   ownerRanks: z.boolean(),
+  /** People may skip the comparisons and order the items themselves, by dragging. */
+  dragToOrder: z.boolean(),
 });
 export type ListSettings = z.infer<typeof listSettingsSchema>;
 
@@ -76,6 +78,7 @@ export const defaultListSettings: ListSettings = {
   narrowDown: 'auto',
   joinMode: 'anyone',
   ownerRanks: true,
+  dragToOrder: true,
 };
 
 const label = z.string().trim().min(1).max(LIMITS.itemLabel);
@@ -264,6 +267,11 @@ export const saveRankingSchema = z.object({
   state: rankingStateSchema,
 });
 export type SaveRanking = z.infer<typeof saveRankingSchema>;
+
+/** "Order them yourself": the version this was made from, like a save. */
+export const orderYourselfSchema = z.object({
+  expectedVersion: z.number().int().min(0),
+});
 
 // ---- Sharing: members and invites ----
 

@@ -1,5 +1,8 @@
 import { Hono } from 'hono';
 import {
+  hasBegun,
+  orderedInListOrder,
+  orderYourselfSchema,
   reconcileRankingState,
   saveRankingSchema,
   validateRankingState,
@@ -7,7 +10,7 @@ import {
 } from 'shared';
 import { requireList } from '../access';
 import type { Deps } from '../deps';
-import { getItemIds } from '../db/lists';
+import { getItemIds, getItems } from '../db/lists';
 import { getRanking, saveRanking } from '../db/ranking';
 import { ApiError } from '../errors';
 import { validate } from '../http';
@@ -60,6 +63,57 @@ export function rankingRoutes(deps: Deps) {
         ranking: (await currentRanking(deps, list.id, userId)).ranking,
       });
     })
+    .post(
+      '/:id/ranking/order-yourself',
+      validate('json', orderYourselfSchema),
+      async (c) => {
+        const userId = c.get('userId');
+        const list = await requireList(
+          deps.db,
+          c.req.param('id'),
+          userId,
+          'rank',
+        );
+        if (!list.settings.dragToOrder)
+          throw new ApiError(
+            403,
+            'forbidden',
+            'This list needs its items compared; ordering by hand is turned off',
+          );
+        const { expectedVersion } = c.req.valid('json');
+        const [row, items] = await Promise.all([
+          getRanking(deps.db, list.id, userId),
+          getItems(deps.db, list.id),
+        ]);
+        if (hasBegun(row?.state ?? null))
+          throw new ApiError(
+            409,
+            'conflict',
+            'Ranking has already started on this list',
+          );
+        const state = orderedInListOrder(
+          row?.state ?? null,
+          items.map((i) => i.id),
+        );
+        const saved = await saveRanking(
+          deps.db,
+          list.id,
+          userId,
+          expectedVersion,
+          state,
+        );
+        if (!saved)
+          throw new ApiError(
+            409,
+            'version_conflict',
+            'The ranking was changed somewhere else',
+          );
+        return c.json(
+          { version: saved.version, updatedAt: saved.updatedAt, state },
+          200,
+        );
+      },
+    )
     .put('/:id/ranking', validate('json', saveRankingSchema), async (c) => {
       const userId = c.get('userId');
       const list = await requireList(

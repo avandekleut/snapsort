@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { answer, question, start } from './insertion';
 import { LIMITS } from './limits';
 import {
+  hasBegun,
+  orderedInListOrder,
   personProgress,
   reconcileRankingState,
   rerankItem,
@@ -279,5 +281,55 @@ describe('personProgress', () => {
     const p = personProgress(more, stateOf([...ids], 100));
     expect(p).toMatchObject({ done: false, newItems: 2 });
     expect(p.percent).toBeLessThan(100);
+  });
+});
+
+describe('orderedInListOrder', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+
+  it('places every item in list order, finished, no pass', () => {
+    const state = orderedInListOrder(null, ids);
+    expect(state.sort).toEqual({
+      sorted: ids,
+      pending: [],
+      lo: 0,
+      hi: 4,
+      answered: 0,
+    });
+    expect(state.triage).toBeNull();
+    expect(state.notInterested).toEqual([]);
+    expect(validateRankingState(state, new Set(ids))).toBeNull();
+    expect(rankingStateSchema.parse(state)).toEqual(state);
+  });
+
+  it('leaves out items already thrown out and keeps them thrown out', () => {
+    const base = { ...stateOf([]), notInterested: ['b'] };
+    const state = orderedInListOrder(base, ids);
+    expect(state.sort.sorted).toEqual(['a', 'c', 'd']);
+    expect(state.notInterested).toEqual(['b']);
+    expect(validateRankingState(state, new Set(ids))).toBeNull();
+  });
+
+  it('counts as done with nothing left to place', () => {
+    const summary = summarizeList(
+      {
+        id: 'l',
+        name: 'L',
+        itemCount: 4,
+        settings: { sidebar: true, offerNarrowDown: true },
+        updatedAt: '',
+      },
+      orderedInListOrder(null, ids),
+      null,
+    );
+    expect(summary.done).toBe(true);
+    expect(summary.placedCount).toBe(4);
+  });
+
+  it('knows whether a state has begun', () => {
+    expect(hasBegun(null)).toBe(false);
+    expect(hasBegun(stateOf([]))).toBe(false);
+    expect(hasBegun(stateOf(['a', 'b'], 1))).toBe(true);
+    expect(hasBegun({ ...stateOf([]), notInterested: ['a'] })).toBe(true);
   });
 });
