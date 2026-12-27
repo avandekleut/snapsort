@@ -736,7 +736,9 @@ than instant-runoff.
 
 - **Frontend:** Vite, React, TypeScript single-page app; Tailwind and
   shadcn-style components; Motion; dnd-kit; TanStack Router and Query; SheetJS
-  for Excel and CSV import in the browser.
+  for Excel and CSV import in the browser. Text fields are 16px below the
+  `sm` breakpoint (14px above), because iOS Safari zooms in on any field
+  under 16px when it gets focus and stays zoomed.
 - **Backend:** Hono on one Lambda (Function URL, Node 22, arm64) behind the
   same CloudFront as the site (`/api/*` to the Lambda, `/img/*` to the image
   bucket, the rest to the S3 site with an index.html fallback for routes),
