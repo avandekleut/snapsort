@@ -130,8 +130,8 @@ abstract than the bar.
    the pickup key are caught too: dnd-kit works each step out from the last
    rendered position and starts listening a tick late, so fast keys used to
    drop or repeat a step. Rows disable the iOS long-press callout and text
-   selection. A one-time hint above the list ("Hold a row to move it" on touch,
-   "Drag a row to move it" with a mouse) stays until the first move or a
+   selection. A one-time hint above the list ("Tap an item for options, hold and drag to reorder" on touch,
+   "Click an item for options, drag to reorder" with a mouse) stays until the first move or a
    dismissal, remembered in localStorage (`lib/drag-hint.ts`).
    **Drag feedback** (`useDragRanks`, `lib/drag-rank.ts`): while dragging, the
    lifted row's rank number shows where it would land, in the primary colour,
