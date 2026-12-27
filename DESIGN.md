@@ -505,6 +505,14 @@ strips (`FittedImage` in `thumb.tsx`).
   (`snapsort.keep-lists-dismissed`, browser-wide) and it never shows again in
   that browser. People who joined a list get their own done prompt (name and
   optional email) instead, not this card.
+- **Keep banner:** on the home page, above the lists, a guest (no email) who
+  owns 3 or more lists sees one quiet muted line: "Your lists are only on this
+  device. Add your email to keep them." "Add your email" links to `/account`
+  (the sign-in card, which says the lists will move). An X closes it; that sets
+  its own localStorage key (`snapsort.keep-banner-dismissed`, browser-wide,
+  separate from the card's) and it never shows again in that browser. Never
+  shown when signed in. Uses the `me` and lists-summary queries; the rule is
+  `showKeepBanner` in `lib/keep-banner.ts`.
 - Limits: 5 link requests per hour per user and per address; one confirmed
   address per account.
 - Trade-offs: a stolen cookie can't be revoked one by one (rotating

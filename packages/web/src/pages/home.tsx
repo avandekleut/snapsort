@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { FlaskConical, Plus } from 'lucide-react';
+import { KeepBanner } from '@/components/keep-banner';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { loadSampleLists } from '@/dev/samples';
@@ -27,6 +28,8 @@ export function HomePage() {
           </Button>
         </Link>
       </div>
+
+      {status === 'ready' && <KeepBanner ownCount={lists.length} />}
 
       {status === 'loading' ? (
         <p className="py-10 text-center text-sm text-muted-foreground">
