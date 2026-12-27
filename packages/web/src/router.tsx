@@ -17,13 +17,15 @@ import { NewListPage } from './pages/new-list';
 import { PrivacyPage } from './pages/privacy';
 import { RankPage } from './pages/rank';
 
-/** A small privacy link under the home page (the ranking screens use the whole height). */
-function HomeFooter() {
-  const home = useRouterState({ select: (s) => s.location.pathname === '/' });
-  if (!home) return null;
+/** A small privacy link at the foot of every page but the ranking screen (it uses the whole height). */
+function Footer() {
+  const ranking = useRouterState({
+    select: (s) => /\/rank\/?$/.test(s.location.pathname),
+  });
+  if (ranking) return null;
   return (
-    <footer className="shrink-0 pt-6 text-center text-xs text-muted-foreground">
-      <Link to="/privacy" className="underline">
+    <footer className="mt-auto shrink-0 pt-10 text-center text-xs text-muted-foreground">
+      <Link to="/privacy" className="hover:text-foreground hover:underline">
         Privacy
       </Link>
     </footer>
@@ -40,7 +42,7 @@ const rootRoute = createRootRoute({
         <UserMenu />
       </header>
       <Outlet />
-      <HomeFooter />
+      <Footer />
       <ToastHost />
     </div>
   ),

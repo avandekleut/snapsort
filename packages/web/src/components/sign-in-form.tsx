@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { Mail, MailCheck } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
@@ -12,10 +13,13 @@ import { requestSignIn, signInWithCode } from '@/lib/me';
 export function SignInForm({
   intro = 'Sign in to open your lists on other devices. If this address already has lists, you will see those.',
   sendLabel = 'Email me a sign-in link',
+  card = false,
   onSignedIn,
 }: {
   intro?: string;
   sendLabel?: string;
+  /** The standalone sign-in page: icon, heading and full-width controls. */
+  card?: boolean;
   /** Called once the code was accepted. */
   onSignedIn?: () => void;
 }) {
@@ -55,12 +59,26 @@ export function SignInForm({
   if (sentTo)
     return (
       <form onSubmit={(e) => void verify(e)} className="flex flex-col gap-3">
-        <p className="text-sm">
-          Check your email, or type the 8-digit code here.
-          <span className="block text-muted-foreground">
-            We sent a link and a code to {sentTo}.
-          </span>
-        </p>
+        {card ? (
+          <CardHead
+            icon={<MailCheck className="size-6" />}
+            title="Check your email"
+            sub={
+              <>
+                We sent a link and an 8-digit code to{' '}
+                <span className="text-foreground">{sentTo}</span>. Open the
+                link, or type the code here.
+              </>
+            }
+          />
+        ) : (
+          <p className="text-sm">
+            Check your email, or type the 8-digit code here.
+            <span className="block text-muted-foreground">
+              We sent a link and a code to {sentTo}.
+            </span>
+          </p>
+        )}
         <Input
           autoFocus
           inputMode="numeric"
@@ -75,13 +93,14 @@ export function SignInForm({
             {error}
           </p>
         )}
-        <div className="flex gap-2">
+        <div className={card ? 'flex flex-col gap-2' : 'flex gap-2'}>
           <Button type="submit" disabled={busy || code.trim() === ''}>
             Sign in
           </Button>
           <Button
             type="button"
             variant="ghost"
+            className={card ? 'text-muted-foreground' : undefined}
             onClick={() => {
               setSentTo(null);
               setCode('');
@@ -96,7 +115,15 @@ export function SignInForm({
 
   return (
     <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3">
-      {intro && <p className="text-sm text-muted-foreground">{intro}</p>}
+      {card ? (
+        <CardHead
+          icon={<Mail className="size-6" />}
+          title="Sign in"
+          sub="We'll email you a link and a code. No password."
+        />
+      ) : (
+        intro && <p className="text-sm text-muted-foreground">{intro}</p>
+      )}
       <Input
         type="email"
         required
@@ -111,9 +138,33 @@ export function SignInForm({
           {error}
         </p>
       )}
-      <Button type="submit" className="self-start" disabled={busy}>
+      <Button
+        type="submit"
+        className={card ? undefined : 'self-start'}
+        disabled={busy}
+      >
         {sendLabel}
       </Button>
     </form>
+  );
+}
+
+function CardHead({
+  icon,
+  title,
+  sub,
+}: {
+  icon: ReactNode;
+  title: string;
+  sub: ReactNode;
+}) {
+  return (
+    <div className="mb-2 flex flex-col items-center gap-2 text-center">
+      <span className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+        {icon}
+      </span>
+      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+      <p className="text-sm text-muted-foreground">{sub}</p>
+    </div>
   );
 }

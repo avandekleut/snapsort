@@ -11,24 +11,31 @@ export function AccountPage() {
   const navigate = useNavigate();
   const email = me.data?.email;
 
+  if (!me.isPending && !me.isError && !email)
+    return (
+      <main className="flex flex-1 flex-col items-center pt-[12vh] pb-8">
+        <div className="w-full max-w-sm rounded-xl border bg-card p-6 shadow-sm">
+          <SignInForm card onSignedIn={() => void navigate({ to: '/' })} />
+        </div>
+      </main>
+    );
+
   return (
     <main className="flex max-w-md flex-col gap-5 py-4">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        {email ? 'Account' : 'Sign in'}
-      </h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
       {me.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : me.isError ? (
         <p role="alert" className="text-sm text-destructive">
           {messageOf(me.error)}
         </p>
-      ) : email ? (
-        <>
-          <SignedIn email={email} />
-          <DeleteAccount />
-        </>
       ) : (
-        <SignInForm intro="" onSignedIn={() => void navigate({ to: '/' })} />
+        email && (
+          <>
+            <SignedIn email={email} />
+            <DeleteAccount />
+          </>
+        )
       )}
     </main>
   );

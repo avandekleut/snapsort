@@ -474,7 +474,11 @@ strips (`FittedImage` in `thumb.tsx`).
   confirmation dialog (not an undo toast: it can't be undone) listing what goes,
   with Cancel and a destructive "Delete account" button.
 - **Header:** signed out, a "Sign in" link to `/account`, which then shows
-  only the email field (and the code step); signing in goes home. Signed in, a
+  only a small centred card: a Mail icon, "Sign in", "We'll email you a link
+  and a code. No password.", the email field and a full-width button; then the
+  code step in the same card (MailCheck, "Check your email"). Signing in goes
+  home. A subtle centred "Privacy" footer shows on every page but the ranking
+  screen. Signed in, a
   user icon (CircleUser) opens a small menu: the address, Account, Sign out.
   The Account page has the address, Sign out and Delete my account.
 - Limits: 5 link requests per hour per user and per address; one confirmed
