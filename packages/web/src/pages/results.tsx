@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, ListRestart, Pencil } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ListRestart, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ItemActions } from '@/components/item-actions';
@@ -176,6 +176,13 @@ export function ResultsPage() {
         e.preventDefault();
       }}
     >
+      <Link
+        to="/"
+        className="-mb-4 -ml-2 inline-flex h-11 items-center gap-1 self-start rounded-md px-2 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ChevronLeft className="size-4" />
+        Your lists
+      </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-semibold tracking-tight">
@@ -189,7 +196,7 @@ export function ResultsPage() {
               : 'Ranked so far.'}
           </p>
         </div>
-        <div className="flex gap-1">
+        <div className="flex items-center gap-1">
           {done && ranked.length > 0 && (
             <Button
               variant={selecting ? 'secondary' : 'outline'}
