@@ -227,7 +227,9 @@ function PeopleList({ list, people }: { list: List; people: People }) {
       </ul>
       {people.members.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          Nobody yet. Share an invite link below.
+          {people.ownerHasEmail
+            ? 'Nobody yet. Share an invite link below.'
+            : 'Nobody yet.'}
         </p>
       )}
       <ConfirmDialog
