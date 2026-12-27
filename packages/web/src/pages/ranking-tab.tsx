@@ -30,7 +30,9 @@ import {
   dismiss,
   getList,
   hasStarted,
+  orderYourself,
   placeUnplaced,
+  restoreSnapshot,
   restoreItem,
   setSort,
   unplacedIds,
@@ -154,6 +156,16 @@ export function RankingTab({
     void navigate({ to: '/lists/$listId/rank', params: { listId } });
   }
 
+  /** Skip the comparisons: the list's own order becomes the ranking. */
+  async function orderThemselves() {
+    const before = await orderYourself(list.id);
+    if (!before) return;
+    showToast({
+      message: 'Ordered in list order',
+      undo: () => restoreSnapshot(before),
+    });
+  }
+
   function toggle(id: string) {
     setSelected((s) =>
       s.includes(id) ? s.filter((x) => x !== id) : [...s, id],
@@ -201,6 +213,15 @@ export function RankingTab({
                 <Button size="lg">Start ranking</Button>
               </Link>
             </div>
+            {list.settings.dragToOrder && (
+              <button
+                type="button"
+                className="cursor-pointer self-end text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                onClick={() => void orderThemselves()}
+              >
+                or order them yourself
+              </button>
+            )}
           </div>
         ))}
 

@@ -7,6 +7,7 @@ import {
   isDone,
   LIMITS,
   moveMidSort,
+  orderedInListOrder,
   progress,
   rankAgain,
   removeItem,
@@ -81,6 +82,8 @@ export interface ListSettings {
   joinMode: JoinMode;
   /** The owner ranks too. */
   ownerRanks: boolean;
+  /** People may order the items themselves instead of comparing them. */
+  dragToOrder: boolean;
 }
 
 export const defaultSettings: ListSettings = {
@@ -89,6 +92,7 @@ export const defaultSettings: ListSettings = {
   narrowDown: 'auto',
   joinMode: 'anyone',
   ownerRanks: true,
+  dragToOrder: true,
 };
 
 /** Lists with more items than this get the "not interested" pass by default. */
@@ -1001,6 +1005,53 @@ export function startRanking(id: string) {
   )
     updateSettings(id, { offerNarrowDown: true });
   placeUnplaced(id);
+}
+
+/**
+ * "Order them yourself": skip the comparisons and take the list's own order
+ * as this person's ranking, to drag from there. The server does it (and
+ * refuses when the owner turned it off); the app's copy follows once it has
+ * said yes. Returns how the list was, for Undo; undefined when it didn't
+ * happen (an error is shown).
+ */
+export async function orderYourself(
+  id: string,
+): Promise<ListSnapshot | undefined> {
+  const before = snapshot(id);
+  if (!before || hasStarted(before.list)) return undefined;
+  try {
+    await flush(id);
+    const res = await api.lists[':id'].ranking['order-yourself'].$post({
+      param: { id },
+      json: { expectedVersion: versionOf(id) },
+    });
+    if (!res.ok) throw await failure(res);
+    const body = await res.json();
+    setVersion(id, body.version);
+    const state = orderedInListOrder(
+      toRankingState(before.list),
+      before.list.items.map((i) => i.id),
+    );
+    update(
+      id,
+      (list) => ({
+        ...list,
+        sort: state.sort,
+        notInterested: state.notInterested,
+        triage: null,
+        choice: null,
+        milestones: [],
+        history: [],
+        again: null,
+        lastAgain: null,
+      }),
+      false,
+    );
+    return before;
+  } catch (error) {
+    showError(`Couldn't order the list: ${messageOf(error)}`);
+    return undefined;
+  }
 }
 
 /** The screen before ranking: narrow down first, or rank everything. */

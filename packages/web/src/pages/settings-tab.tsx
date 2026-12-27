@@ -74,6 +74,13 @@ export function SettingsTab({ list }: { list: List }) {
         onChange={(sidebar) => updateSettings(list.id, { sidebar })}
       />
 
+      <Toggle
+        label="Let people order by dragging"
+        hint="Adds “or order them yourself” on the Ranking tab, to skip the comparisons and drag the items into place."
+        checked={list.settings.dragToOrder}
+        onChange={(dragToOrder) => updateSettings(list.id, { dragToOrder })}
+      />
+
       <div className="flex flex-col gap-2 border-t pt-4">
         <Button
           variant="destructive"

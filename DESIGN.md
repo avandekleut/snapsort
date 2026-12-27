@@ -181,7 +181,7 @@ the comparisons. Top: a "‹ Your lists" back link and the list name.
   the people list (see "Sharing and invites").
 - **Settings** (`pages/settings-tab.tsx`): list name (rename here, saved on
   blur or Enter), who can join, "I'm ranking too", narrow down Auto/On/Off,
-  the sidebar toggle, and **Delete list** at the bottom (immediate,
+  the sidebar toggle, "Let people order by dragging", and **Delete list** at the bottom (immediate,
   undo toast on the home page).
 - No pencil or gear on the list page: the tabs replace them. The compare
   screen keeps its own gear for mid-ranking settings (sidebar, narrow down,
@@ -195,6 +195,31 @@ the comparisons. Top: a "‹ Your lists" back link and the list name.
   the pass at once. On a list not started yet, items are placed when ranking
   starts (`startRanking`: above 20 items the pass is offered). Code:
   `unplacedIds`, `hasStarted`, `placeUnplaced`, `startRanking` in `lib/lists.ts`.
+
+### Ordering them yourself
+
+Someone who doesn't want to compare can take the list's own item order as
+their ranking and drag from there.
+
+- **Where:** a quiet link "or order them yourself" under **Start ranking** on
+  the Ranking tab's "Not started" card, and only there (not on an unfinished
+  ranking). Everyone who can rank sees it, owner or not.
+- **What it does:** every item except ones already thrown out goes into the
+  ranking in the list's order; the ranking is done (everything in `sorted`,
+  nothing pending, no pass). It lands on the results view, where drag to
+  reorder and the item sheet work as usual. No milestones, no finish moment.
+  It acts at once and shows the shared undo toast "Ordered in list order";
+  Undo puts the list back to not started. Start over later brings
+  comparisons back as usual, and items added later show "N new items to place".
+- **Setting:** `settings.dragToOrder` ("Let people order by dragging", on by
+  default, existing lists on). Owner only, like the other list settings. Off:
+  the link is hidden for everyone.
+- **Enforcement:** the app asks `POST /lists/:id/ranking/order-yourself
+{expectedVersion}`; the server builds and saves the state itself
+  (`orderedInListOrder` in `shared/src/ranking.ts`), and answers 403 when the
+  setting is off, 409 `conflict` when the person has already started and 409
+  `version_conflict` when the version moved. Normal comparison saves
+  (`PUT /ranking`) are not policed.
 
 ### Settings
 
@@ -869,6 +894,7 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | `PATCH/DELETE /lists/:id/items/:itemId`                       | edit (label, copies, details, image link); delete                                                                                                                                          |
 | `GET /lists/:id/ranking`                                      | my state, `version`, and `unplacedItemIds` (items added since)                                                                                                                             |
 | `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list                                                                    |
+| `POST /lists/:id/ranking/order-yourself` `{expectedVersion}`  | save a finished ranking in the list's own order (not started yet only). 403 if `dragToOrder` is off; 409 `conflict` if already started                                                     |
 | `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                                                                                           |
 | `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image                                                                          |
 | `DELETE /lists/:id/items/:itemId/image`                       | remove the image                                                                                                                                                                           |
