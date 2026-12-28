@@ -169,9 +169,10 @@ export function ItemsTab({ list }: { list: List }) {
 
       {!started && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur">
-          <div className="mx-auto flex max-w-3xl justify-end px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto flex max-w-3xl justify-center px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:justify-end">
             <Button
               size="lg"
+              className="w-full sm:w-auto"
               disabled={list.items.length < 2}
               onClick={() =>
                 void navigate({

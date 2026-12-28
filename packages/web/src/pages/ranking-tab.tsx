@@ -248,9 +248,15 @@ export function RankingTab({
                 : 'Nothing to rank yet.'}
             </span>
             {isOwner && (
-              <div className="flex justify-end">
-                <Link to="/lists/$listId/items" params={{ listId }}>
-                  <Button size="lg">Go to Items</Button>
+              <div className="flex justify-center sm:justify-end">
+                <Link
+                  to="/lists/$listId/items"
+                  params={{ listId }}
+                  className="w-full sm:w-auto"
+                >
+                  <Button size="lg" className="w-full sm:w-auto">
+                    Go to Items
+                  </Button>
                 </Link>
               </div>
             )}
@@ -261,15 +267,21 @@ export function RankingTab({
               Not started · about {estimateQuestions(list.items.length)}{' '}
               comparisons
             </span>
-            <div className="flex justify-end">
-              <Link to="/lists/$listId/rank" params={{ listId }}>
-                <Button size="lg">Start ranking</Button>
+            <div className="flex justify-center sm:justify-end">
+              <Link
+                to="/lists/$listId/rank"
+                params={{ listId }}
+                className="w-full sm:w-auto"
+              >
+                <Button size="lg" className="w-full sm:w-auto">
+                  Start ranking
+                </Button>
               </Link>
             </div>
             {list.settings.dragToOrder && (
               <button
                 type="button"
-                className="cursor-pointer self-end text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                className="cursor-pointer self-center sm:self-end text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
                 onClick={() => void orderThemselves()}
               >
                 or order them yourself
