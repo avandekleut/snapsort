@@ -416,9 +416,11 @@ function InviteLinks({ list, people }: { list: List; people: People }) {
           }}
         >
           <label className="flex flex-col gap-1 text-sm font-medium">
-            Label{' '}
-            <span className="font-normal text-muted-foreground">
-              (optional, only you see it)
+            <span>
+              Label{' '}
+              <span className="font-normal text-muted-foreground">
+                (optional, only you see it)
+              </span>
             </span>
             <Input
               className="h-12 text-base"
@@ -443,9 +445,11 @@ function InviteLinks({ list, people }: { list: List; people: People }) {
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm font-medium">
-            Most people{' '}
-            <span className="font-normal text-muted-foreground">
-              (optional)
+            <span>
+              Most people{' '}
+              <span className="font-normal text-muted-foreground">
+                (optional)
+              </span>
             </span>
             <Input
               className="h-12 w-32 text-base"
