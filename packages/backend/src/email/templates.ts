@@ -26,7 +26,7 @@ function build(subject: string, content: EmailContent): RenderedEmail {
 }
 
 /** "1234 5678" from the 8-digit code. */
-export const spacedCode = (code: string) =>
+const spacedCode = (code: string) =>
   `${code.slice(0, 4)} ${code.slice(4)}`;
 
 export function signInEmail(a: {

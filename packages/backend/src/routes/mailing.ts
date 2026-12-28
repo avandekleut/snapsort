@@ -63,7 +63,7 @@ function unsubscribeHeaders(stopUrl: string) {
 }
 
 /** What a shared run means for one person, or null if they weren't counted. */
-export function resultsFor(list: List, mine: MyResults): ResultsFor | null {
+function resultsFor(list: List, mine: MyResults): ResultsFor | null {
   if (!mine.shared || !mine.included) return null;
   const v = mine.voting;
   if (!v) {
