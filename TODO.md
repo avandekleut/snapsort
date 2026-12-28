@@ -6,11 +6,10 @@ this is the backlog. Remove an item in the same commit that does it.
 ## Next
 
 2. Rounds, remaining: the owner overriding items per person when handing out
-   leftovers; undoing a hand-out (only a rerun does it now); emailing "Results
-   are in".
+   leftovers; undoing a hand-out (only a rerun does it now).
 
-- Results tab follow-ups: email reminders to people who haven't finished (after
-  SES); live results (maybe).
+- Results tab follow-ups: live results (maybe). Results and reminder emails are
+  built; they only send for real once SES is set up.
 
 - Copy reminder was clicked in a real tab but the clipboard text was not read
   back (the permission prompt blocked `readText`); the code path is the shared
