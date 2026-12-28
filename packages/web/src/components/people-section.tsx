@@ -204,7 +204,13 @@ function PeopleList({ list, people }: { list: List; people: People }) {
   }
 
   return (
-    <Sub title={`${persons(people.members.length)} joined`}>
+    <Sub
+      title={
+        people.members.length === 0
+          ? 'Just you'
+          : `${persons(people.members.length + 1)}, including you`
+      }
+    >
       <ul className="flex flex-col gap-1.5">
         <li className="flex min-h-14 flex-col justify-center rounded-lg border bg-card py-1 pr-1 pl-3">
           <OwnerName
@@ -231,8 +237,8 @@ function PeopleList({ list, people }: { list: List; people: People }) {
       {people.members.length === 0 && (
         <p className="text-sm text-muted-foreground">
           {people.ownerHasEmail
-            ? 'Nobody yet. Share an invite link below.'
-            : 'Nobody yet.'}
+            ? 'Nobody else yet. Share an invite link below.'
+            : 'Nobody else yet.'}
         </p>
       )}
       <ConfirmDialog
