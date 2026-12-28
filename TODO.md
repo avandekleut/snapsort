@@ -44,8 +44,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 12. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
 
-- Keyboard reorder: space, arrow, space sent in one burst does nothing (one at a
-  time works). Check whether the key queue drops the pickup.
 - Untested in a browser: replacing or removing an item's image in the item
   editor, a spreadsheet upload on the Items tab, reduced motion.
 

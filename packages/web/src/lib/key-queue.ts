@@ -22,6 +22,12 @@ export class KeyQueue<E> {
     private now: () => number = () => Date.now(),
     /** Longest to wait for the position to change (a step may not move it). */
     private patience = 150,
+    /**
+     * Whether everything that follows from the position has caught up too.
+     * dnd-kit works out the row being hovered in an effect after the render
+     * that moved the dragged row, and a drop in between lands nowhere.
+     */
+    private settled: () => boolean = () => true,
   ) {}
 
   /**
@@ -44,7 +50,7 @@ export class KeyQueue<E> {
     while (this.queue.length) {
       const waiting =
         this.lastKey !== null &&
-        this.position() === this.lastKey &&
+        (this.position() === this.lastKey || !this.settled()) &&
         this.now() - this.lastAt < this.patience;
       if (waiting) {
         this.later(this.drain);

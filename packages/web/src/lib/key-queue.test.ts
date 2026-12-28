@@ -3,6 +3,7 @@ import { KeyQueue } from './key-queue';
 
 function setup(start = 'p0') {
   let position = start;
+  let settled = true;
   let time = 0;
   const handled: string[] = [];
   const pending: (() => void)[] = [];
@@ -11,10 +12,16 @@ function setup(start = 'p0') {
     () => position,
     (fn) => pending.push(fn),
     () => time,
+    150,
+    () => settled,
   );
   return {
     queue,
     handled,
+    settle: (on: boolean) => {
+      settled = on;
+      pending.splice(0).forEach((fn) => fn());
+    },
     render: (p: string) => {
       position = p;
       pending.splice(0).forEach((fn) => fn());
@@ -84,5 +91,16 @@ describe('KeyQueue', () => {
     t.queue.push('down');
     t.tick(200);
     expect(t.handled).toEqual(['down']);
+  });
+
+  it('holds a drop until what follows from the new position has settled', () => {
+    const t = setup();
+    t.queue.push('down');
+    t.queue.push('drop');
+    t.settle(false);
+    t.render('p1'); // moved, but the hovered row has not caught up
+    expect(t.handled).toEqual(['down']);
+    t.settle(true);
+    expect(t.handled).toEqual(['down', 'drop']);
   });
 });

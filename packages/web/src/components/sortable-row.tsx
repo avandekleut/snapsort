@@ -66,10 +66,22 @@ class RowKeyboardSensor extends KeyboardSensor {
     const keys = new KeyQueue<Event>(
       (event) => handle(event),
       () => {
-        const rect = props.context.current.collisionRect;
-        return rect ? `${rect.left},${rect.top}` : '';
+        // Empty until dnd-kit knows both the dragged row and where every
+        // row is, which it only measures after the pickup has rendered.
+        const { collisionRect: rect, droppableRects } = props.context.current;
+        return rect && droppableRects.size > 0
+          ? `${rect.left},${rect.top}`
+          : '';
       },
       (fn) => requestAnimationFrame(fn),
+      undefined,
+      undefined,
+      () => {
+        // The hovered row follows from the dragged row's position a render
+        // later; a drop before that lands nowhere.
+        const { collisions, over } = props.context.current;
+        return (collisions?.[0]?.id ?? null) === (over?.id ?? null);
+      },
     );
     keys.hold();
     const seen = new WeakSet<Event>();
