@@ -4,9 +4,16 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { isConditionFailure, type Db } from './client';
-import { keys, memberIndexKeys, prefix, rankingIndexKeys } from './keys';
+import {
+  goneIndexKeys,
+  keys,
+  memberIndexKeys,
+  prefix,
+  rankingIndexKeys,
+} from './keys';
 import { listsOwnedBy } from './lists';
-import { membershipsOf } from './members';
+import { dropMember, goneRecordsOf, membershipsOf } from './members';
+import { rewriteRunUser } from './results';
 import { queryAllRows } from './query';
 
 export interface MergeResult {
@@ -28,11 +35,16 @@ export interface MergeResult {
  * 2. Memberships of the anonymous user move to the account (put `MEMBER#to`
  *    if absent, delete `MEMBER#from`), unless the account owns the list or is
  *    a member already: then the anonymous one is just deleted.
+ *    Dropping one takes it off the list's member count and its link's join
+ *    count, as removing it would. "Removed" and "left" records move to the
+ *    account too, so being removed from a list follows the person.
  * 3. Rankings by the anonymous user, except on lists they still own (a list
  *    that didn't fit keeps its ranking). A ranking moves with a transaction
  *    (put `RANK#to` if absent, delete `RANK#from`). If the account already has
  *    one on that list, theirs is kept and the anonymous one is deleted.
- * 4. The anonymous user row, only when nothing is left behind and it has no
+ * 4. Draft runs stored on those lists swap the anonymous id for the account's
+ *    (see `rewriteRunUser`), so the person isn't a stranger in an old run.
+ * 5. The anonymous user row, only when nothing is left behind and it has no
  *    email.
  *
  * Interrupted after 1: the lists are the account's already, the rankings
@@ -51,6 +63,8 @@ export async function mergeAnonymousUser(
   const moving = mine.slice(0, room);
   let left = mine.length - moving.length;
   let moved = 0;
+  /** Lists where this person's id may be in a stored draft run. */
+  const touched = new Set<string>();
   for (const list of moving) {
     try {
       await db.doc.send(
@@ -67,6 +81,7 @@ export async function mergeAnonymousUser(
         }),
       );
       moved++;
+      touched.add(list.id);
     } catch (error) {
       // Deleted or already moved by a parallel run: not ours to count.
       if (!isConditionFailure(error)) throw error;
@@ -82,6 +97,7 @@ export async function mergeAnonymousUser(
   // rankings on them. If the account owns the list or is a member already, the
   // anonymous membership is just dropped (its ranking follows the usual rule below).
   for (const m of await membershipsOf(db, fromId)) {
+    touched.add(m.listId);
     const { PK, SK } = keys.member(m.listId, fromId);
     try {
       await db.doc.send(
@@ -113,6 +129,39 @@ export async function mergeAnonymousUser(
       );
     } catch (error) {
       if (!isConditionFailure(error)) throw error;
+      // Not moved: the count of members (and of the link's uses) drops by one.
+      // Its ranking stays for the rule below.
+      await dropMember(db, m.listId, fromId, null, { keepRanking: true });
+    }
+  }
+
+  for (const g of await goneRecordsOf(db, fromId)) {
+    touched.add(g.listId);
+    const { PK, SK } = keys.gone(g.listId, fromId);
+    try {
+      await db.doc.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: db.table,
+                Item: {
+                  ...keys.gone(g.listId, toId),
+                  ...goneIndexKeys(toId, g.listId),
+                  listId: g.listId,
+                  userId: toId,
+                  how: g.how,
+                  at: g.at,
+                },
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+            { Delete: { TableName: db.table, Key: { PK, SK } } },
+          ],
+        }),
+      );
+    } catch (error) {
+      if (!isConditionFailure(error)) throw error;
       await db.doc.send(
         new DeleteCommand({ TableName: db.table, Key: { PK, SK } }),
       );
@@ -131,6 +180,7 @@ export async function mergeAnonymousUser(
   for (const row of rankings) {
     const listId = row.listId as string;
     if (stillOwned.has(listId)) continue;
+    touched.add(listId);
     const { PK, SK } = keys.ranking(listId, fromId);
     try {
       await db.doc.send(
@@ -160,6 +210,8 @@ export async function mergeAnonymousUser(
       );
     }
   }
+
+  for (const listId of touched) await rewriteRunUser(db, listId, fromId, toId);
 
   if (left === 0) {
     try {

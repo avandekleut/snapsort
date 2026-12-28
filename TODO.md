@@ -17,17 +17,12 @@ this is the backlog. Remove an item in the same commit that does it.
   `copyText`. The summary and the "Draft setup" section were checked at 330px
   only; 320 and 375 were measured for overflow, not screenshotted.
 
-- Draft results keep user ids: a sign-in merge after a run leaves the merged
-  person's id stale in that run, and a removed member stays in it until rerun.
-
 ## Sharing follow-ups
 
 - Public, searchable lists are parked (need reporting, takedown, spam, search).
 - Let a member leave a list.
 - The sidebar toggle is a personal display preference but is locked for
   non-owners with the other settings; make it per person.
-- `joinCount` isn't decremented when a sign-in merge drops a duplicate
-  membership.
 - Email invites: an invite for an address someone else already used on another
   account isn't linked to that account.
 - Delete list, Undo, then delete again: the home page still showed the list for a

@@ -15,7 +15,7 @@ import { requireAccess, requireList } from '../access';
 import type { Deps } from '../deps';
 import type { Db } from '../db/client';
 import { getItems } from '../db/lists';
-import { listMembers } from '../db/members';
+import { listGone, listMembers } from '../db/members';
 import { getRankingsForList, rankingVersions } from '../db/ranking';
 import { getRunData, getRunMeta, saveRun, type RunMeta } from '../db/results';
 import { countHits, ensureDisplayName } from '../db/users';
@@ -68,12 +68,32 @@ function renamed<T extends { userId: string; name: string }>(
   return people.map((p) => ({ ...p, name: name.get(p.userId) ?? p.name }));
 }
 
+/**
+ * Marks the people in a stored run who are no longer in the list: removed,
+ * left, or an account deleted (shown as left). The owner is never marked, even
+ * with "I'm ranking too" off.
+ */
+function markGone<T extends { userId: string; gone?: 'removed' | 'left' }>(
+  people: T[],
+  now: { userId: string }[],
+  gone: Map<string, 'removed' | 'left'>,
+  ownerId: string,
+): T[] {
+  const here = new Set(now.map((p) => p.userId));
+  return people.map((p) =>
+    here.has(p.userId) || p.userId === ownerId
+      ? p
+      : { ...p, gone: gone.get(p.userId) ?? 'left' },
+  );
+}
+
 async function ownerView(
   db: Db,
-  listId: string,
+  list: { id: string; ownerId: string },
   meta: RunMeta | null,
   who: { userId: string; name: string }[],
 ): Promise<OwnerResults> {
+  const listId = list.id;
   if (!meta)
     return {
       run: null,
@@ -82,9 +102,10 @@ async function ownerView(
       changedSince: 0,
       dropped: [],
     };
-  const [data, versions] = await Promise.all([
+  const [data, versions, gone] = await Promise.all([
     getRunData<ResultData>(db, listId, meta, 'a'),
     rankingVersions(db, listId),
+    listGone(db, listId),
   ]);
   const changedSince = who.filter(
     (p) => (versions.get(p.userId) ?? 0) !== (meta.versions[p.userId] ?? 0),
@@ -93,8 +114,8 @@ async function ownerView(
   return {
     run: {
       ...run,
-      people: renamed(run.people, who),
-      leftOut: renamed(run.leftOut, who),
+      people: markGone(renamed(run.people, who), who, gone, list.ownerId),
+      leftOut: markGone(renamed(run.leftOut, who), who, gone, list.ownerId),
       locks: run.locks ?? [],
       handedOut: run.handedOut ?? false,
       canHandOut: run.canHandOut ?? false,
@@ -177,7 +198,7 @@ export function resultsRoutes({ db }: Deps) {
       made.data,
       snapshot,
     );
-    return ownerView(db, list.id, saved, await candidatesOf(db, list));
+    return ownerView(db, list, saved, await candidatesOf(db, list));
   }
 
   return (
@@ -274,7 +295,7 @@ export function resultsRoutes({ db }: Deps) {
           made.data,
           snapshot,
         );
-        const view = await ownerView(db, list.id, meta, who);
+        const view = await ownerView(db, list, meta, who);
         return c.json({ ...view, dropped: kept.dropped }, 201);
       })
       // Locks and unlocks: rerun on the stored snapshot with the same seed.
@@ -318,7 +339,7 @@ export function resultsRoutes({ db }: Deps) {
           getRunMeta(db, list.id),
           candidatesOf(db, list),
         ]);
-        return c.json(await ownerView(db, list.id, meta, who));
+        return c.json(await ownerView(db, list, meta, who));
       })
       // What this person may see: nothing until the owner shares, then their own
       // items, and everyone's only when the owner allows it.
@@ -343,6 +364,7 @@ export function resultsRoutes({ db }: Deps) {
         const meta = await getRunMeta(db, list.id);
         if (!meta) return c.json(hidden);
         const data = await getRunData<ResultData>(db, list.id, meta, 'a');
+        const now = await candidatesOf(db, list);
         const label = new Map(data.items.map((i) => [i.id, i.label]));
         const received = (a: DraftAssignment): Received => ({
           itemId: a.itemId,
@@ -360,15 +382,20 @@ export function resultsRoutes({ db }: Deps) {
           everyone:
             list.settings.showEveryone && list.settings.resultsShared
               ? {
-                  people: renamed(
-                    meta.people,
-                    await candidatesOf(db, list),
-                  ).map((p) => ({
-                    ...p,
-                    items: data.assignments
-                      .filter((a) => a.userId === p.userId)
-                      .map(received),
-                  })),
+                  // People who have left or were removed don't show to the rest.
+                  people: markGone(
+                    renamed(meta.people, now),
+                    now,
+                    await listGone(db, list.id),
+                    list.ownerId,
+                  )
+                    .filter((p) => !p.gone)
+                    .map(({ gone: _g, ...p }) => ({
+                      ...p,
+                      items: data.assignments
+                        .filter((a) => a.userId === p.userId)
+                        .map(received),
+                    })),
                   leftover: meta.counts.leftover,
                 }
               : null,

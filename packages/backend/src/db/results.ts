@@ -6,7 +6,7 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 import { LIMITS, type DraftRun } from 'shared';
 import { ApiError } from '../errors';
-import type { Db } from './client';
+import { isConditionFailure, type Db } from './client';
 import { keys } from './keys';
 import { queryAllRows } from './query';
 
@@ -156,4 +156,75 @@ export async function getRunData<T>(
     startKey = page.LastEvaluatedKey;
   } while (startKey);
   return JSON.parse(rows.map((r) => r.data as string).join('')) as T;
+}
+
+/**
+ * Puts one person's new id in the latest run (their sign-in merged with an
+ * account): the run row's people, left-out people, locks and ranking versions,
+ * and the stored result and snapshot. Nothing changes if the run doesn't hold
+ * them, or already holds the new id (then the run keeps the old id and shows
+ * the person as gone until rerun). Returns whether it rewrote the run.
+ */
+export async function rewriteRunUser(
+  db: Db,
+  listId: string,
+  from: string,
+  to: string,
+): Promise<boolean> {
+  const meta = await getRunMeta(db, listId);
+  if (!meta) return false;
+  const holds = (id: string) =>
+    meta.people.some((p) => p.userId === id) ||
+    meta.leftOut.some((p) => p.userId === id);
+  if (!holds(from) || holds(to)) return false;
+  const swap = <T extends { userId: string }>(x: T): T =>
+    x.userId === from ? { ...x, userId: to } : x;
+  const result = await getRunData<{ assignments: { userId: string }[] }>(
+    db,
+    listId,
+    meta,
+    'a',
+  );
+  const snapshot = await getRunData<{ people: { userId: string }[] }>(
+    db,
+    listId,
+    meta,
+    's',
+  );
+  const a = split(
+    JSON.stringify({ ...result, assignments: result.assignments.map(swap) }),
+  );
+  const sn = split(
+    JSON.stringify({ ...snapshot, people: snapshot.people.map(swap) }),
+  );
+  await putChunks(db, listId, meta.runId, 'a', a);
+  await putChunks(db, listId, meta.runId, 's', sn);
+  const versions = { ...meta.versions };
+  if (from in versions) {
+    versions[to] = versions[from]!;
+    delete versions[from];
+  }
+  const next: RunMeta = {
+    ...meta,
+    people: meta.people.map(swap),
+    leftOut: meta.leftOut.map(swap),
+    locks: (meta.locks ?? []).map(swap),
+    versions,
+    chunks: { a: a.length, s: sn.length },
+  };
+  try {
+    await db.doc.send(
+      new PutCommand({
+        TableName: db.table,
+        Item: { ...keys.result(listId), ...next },
+        // A rerun that replaced this run meanwhile used the current ids.
+        ConditionExpression: 'runId = :r',
+        ExpressionAttributeValues: { ':r': meta.runId },
+      }),
+    );
+  } catch (error) {
+    if (!isConditionFailure(error)) throw error;
+    return false;
+  }
+  return true;
 }

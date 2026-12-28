@@ -678,7 +678,7 @@ function LatestRun({
             {run.leftOut
               .map(
                 (p) =>
-                  `${p.name} (${p.reason === 'notFinished' ? 'not finished' : 'nothing placed'})`,
+                  `${p.name} (${p.gone ? p.gone : p.reason === 'notFinished' ? 'not finished' : 'nothing placed'})`,
               )
               .join(', ')}
           </p>

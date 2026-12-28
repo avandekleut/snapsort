@@ -247,13 +247,15 @@ async function decrement(
  * `how` leaves a record that the person is gone: 'removed' (by the owner)
  * keeps them from rejoining through a link, 'left' (their own choice) doesn't.
  * Both let a draft run show them as gone. Null leaves nothing (a deleted
- * account, or two accounts merging).
+ * account, or two accounts merging, which also keeps the ranking so the merge
+ * can move it).
  */
 export async function dropMember(
   db: Db,
   listId: string,
   userId: string,
   how: GoneHow | null,
+  { keepRanking = false }: { keepRanking?: boolean } = {},
 ): Promise<boolean> {
   const { Attributes } = await db.doc.send(
     new DeleteCommand({
@@ -262,12 +264,13 @@ export async function dropMember(
       ReturnValues: 'ALL_OLD',
     }),
   );
-  await db.doc.send(
-    new DeleteCommand({
-      TableName: db.table,
-      Key: keys.ranking(listId, userId),
-    }),
-  );
+  if (!keepRanking)
+    await db.doc.send(
+      new DeleteCommand({
+        TableName: db.table,
+        Key: keys.ranking(listId, userId),
+      }),
+    );
   if (!Attributes) return false;
   if (how)
     await db.doc.send(

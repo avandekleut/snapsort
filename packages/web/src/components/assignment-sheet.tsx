@@ -117,7 +117,7 @@ export function AssignmentSheet({
             className="flex max-h-64 flex-col overflow-y-auto rounded-lg border"
           >
             {run.people
-              .filter((p) => p.userId !== assignment.userId)
+              .filter((p) => p.userId !== assignment.userId && !p.gone)
               .map((p) => (
                 <li key={p.userId} className="border-b last:border-b-0">
                   <button

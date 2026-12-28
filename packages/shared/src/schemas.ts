@@ -486,7 +486,15 @@ export const draftAssignmentSchema = z.object({
 });
 export type DraftAssignment = z.infer<typeof draftAssignmentSchema>;
 
-const draftPerson = z.object({ userId: idSchema, name: z.string() });
+const draftPerson = z.object({
+  userId: idSchema,
+  name: z.string(),
+  /**
+   * Set when the owner reads the run: this person is no longer in the list
+   * (removed by the owner, or left). Their old result stays until a rerun.
+   */
+  gone: z.enum(['removed', 'left']).optional(),
+});
 
 /** "This person gets this item", set by the owner. Not tied to a round. */
 export const draftLockSchema = z.object({ userId: idSchema, itemId: idSchema });

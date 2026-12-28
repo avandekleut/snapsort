@@ -561,6 +561,21 @@ strips (`FittedImage` in `thumb.tsx`).
     If the account already has a ranking on that list, the account's is kept
     and the anonymous one deleted. Later, rankings on other people's lists
     (rounds) follow the same rule.
+  - Memberships (lists others invited the anonymous user to) move to the
+    account, or are dropped when the account owns the list or is a member
+    already. A dropped membership takes one off the list's `memberCount` and
+    off its link's `joinCount` (`dropMember`), so the counts stay true. "Removed"
+    and "left" records move too, so a removal follows the person.
+  - **Draft runs:** a stored run holds user ids (the run row's people, left-out
+    people, locks and ranking versions, plus the stored result and snapshot).
+    After the move, the anonymous id is swapped for the account's in the run of
+    every list the merge touched (`rewriteRunUser`), so the person is still
+    themselves in an old run and their locks still hold. If the run already
+    holds the account's id (both were in it), it is left as it is. A person who
+    is no longer in the list (removed, left, or a deleted account) stays in the
+    old run, and the owner's view marks them (`gone`: `removed` or `left`)
+    instead of showing a broken row, until the next run. Other members' "see
+    everyone" view leaves them out.
   - **Order and retries:** merge, then use up the link, then start the session.
     A merge that fails part way leaves the link unused, so the same code or
     link can be tried again; a rerun re-reads what is left, so it finishes the

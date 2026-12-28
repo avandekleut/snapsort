@@ -36,6 +36,11 @@ export function ReceivedList({
 
 type View = 'person' | 'item';
 
+/** A person's name in a run; "(removed)" or "(left)" once they aren't in the list. */
+function shownName(p: { name: string; gone?: 'removed' | 'left' | undefined }) {
+  return p.gone ? `${p.name} (${p.gone})` : p.name;
+}
+
 /** The latest run, By person or By item, with each assignment's rank. */
 export function RunBreakdown({
   listId,
@@ -54,7 +59,7 @@ export function RunBreakdown({
   if (!run) return null;
   const label = new Map(results.items.map((i) => [i.id, i.label]));
   const name = new Map(
-    [...run.people, ...run.leftOut].map((p) => [p.userId, p.name]),
+    [...run.people, ...run.leftOut].map((p) => [p.userId, shownName(p)]),
   );
   const byPerson = new Map<string, DraftAssignment[]>();
   const byItem = new Map<string, DraftAssignment[]>();
@@ -107,7 +112,7 @@ export function RunBreakdown({
                     >
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm font-medium">
-                          {p.name}
+                          {shownName(p)}
                         </span>
                         <span className="line-clamp-2 text-sm break-words text-muted-foreground">
                           {label.get(a.itemId) ?? 'Item'}
@@ -128,7 +133,7 @@ export function RunBreakdown({
                   ) : (
                     <div className="flex min-h-12 flex-col justify-center px-3 py-1.5">
                       <span className="truncate text-sm font-medium">
-                        {p.name}
+                        {shownName(p)}
                       </span>
                       <span className="text-sm text-muted-foreground">
                         Nothing this time
@@ -149,7 +154,7 @@ export function RunBreakdown({
                   p.userId === ownerId && 'bg-accent',
                 )}
               >
-                <span className="font-medium">{p.name}</span>
+                <span className="font-medium">{shownName(p)}</span>
                 {(byPerson.get(p.userId) ?? []).length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     Nothing this time

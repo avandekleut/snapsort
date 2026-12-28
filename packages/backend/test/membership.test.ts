@@ -1,7 +1,15 @@
 import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { describe, expect, it } from 'vitest';
-import { LIMITS } from 'shared';
+import {
+  answer,
+  LIMITS,
+  ownerResultsSchema,
+  question,
+  start,
+  type RankingState,
+} from 'shared';
 import { findInvite, joinWithInvite } from '../src/db/members';
+import { getRunData, getRunMeta } from '../src/db/results';
 import { createUser } from '../src/db/users';
 import {
   Browser,
@@ -212,5 +220,160 @@ describe('the members-per-list cap', () => {
     );
     await join(new Browser(), link.token);
     expect((await metaOf(id)).memberCount).toBe(2);
+  });
+});
+
+/** Finishes a ranking by always answering "current". */
+function finishedRanking(ids: string[]): RankingState {
+  let sort = start(ids);
+  for (let i = 0; i < 1000 && question(sort); i++)
+    sort = answer(sort, 'current');
+  return {
+    sort,
+    notInterested: [],
+    triage: null,
+    sidebar: null,
+    choice: null,
+    milestones: [],
+    again: null,
+    lastAgain: null,
+  };
+}
+
+async function putRanking(b: Browser, listId: string, ids: string[]) {
+  const res = await b.json(`/api/lists/${listId}/ranking`, {
+    method: 'PUT',
+    json: { expectedVersion: 0, state: finishedRanking(ids) },
+  });
+  expect(res.status).toBe(200);
+}
+
+describe('a sign-in merge', () => {
+  it('rewrites the merged person in a stored draft run, and marks removed members', async () => {
+    const owner = await signedInOwner();
+    const { id, ids } = await newList(owner, 'Draft', 4);
+    await owner.json(`/api/lists/${id}`, {
+      method: 'PATCH',
+      json: { settings: { ownerRanks: false } },
+    });
+    const link = await newLink(owner, id);
+
+    const accountEmail = uniqueEmail();
+    const account = new Browser();
+    await signInAs(account, accountEmail);
+    const accountId = (await account.me()).id;
+
+    const guest = new Browser();
+    const other = new Browser();
+    const removed = new Browser();
+    for (const b of [guest, other, removed]) {
+      await join(b, link.token);
+      await putRanking(b, id, ids);
+    }
+    const guestAnonId = (await guest.me()).id;
+    const otherId = (await other.me()).id;
+    const removedId = (await removed.me()).id;
+
+    const first = ownerResultsSchema.parse(
+      (await owner.json(`/api/lists/${id}/results/run`, { method: 'POST' }))
+        .body,
+    );
+    expect(first.run!.people.map((p) => p.userId).sort()).toEqual(
+      [guestAnonId, otherId, removedId].sort(),
+    );
+    // A lock on the person who will merge.
+    const lockedItem = first.assignments.find((a) => a.userId === guestAnonId)!;
+    expect(
+      (
+        await owner.json(`/api/lists/${id}/results/locks`, {
+          method: 'PUT',
+          json: { locks: [{ userId: guestAnonId, itemId: lockedItem.itemId }] },
+        })
+      ).status,
+    ).toBe(200);
+    await owner.json(`/api/lists/${id}/members/${removedId}`, {
+      method: 'DELETE',
+    });
+
+    // The guest signs in to the account that already exists.
+    await signInAs(guest, accountEmail, 1);
+    expect((await guest.me()).id).toBe(accountId);
+
+    const view = ownerResultsSchema.parse(
+      (await owner.json(`/api/lists/${id}/results`)).body,
+    );
+    const byId = Object.fromEntries(view.run!.people.map((p) => [p.userId, p]));
+    expect(Object.keys(byId).sort()).toEqual(
+      [accountId, otherId, removedId].sort(),
+    );
+    expect(byId[accountId]!.gone).toBeUndefined();
+    expect(byId[otherId]!.gone).toBeUndefined();
+    // Removed: still in the old run, shown as removed, not a broken row.
+    expect(byId[removedId]!.gone).toBe('removed');
+    expect(view.assignments.some((a) => a.userId === guestAnonId)).toBe(false);
+    expect(view.assignments.filter((a) => a.userId === accountId)).toHaveLength(
+      first.assignments.filter((a) => a.userId === guestAnonId).length,
+    );
+    expect(view.run!.locks).toEqual([
+      { userId: accountId, itemId: lockedItem.itemId },
+    ]);
+    // The stored snapshot was rewritten too, so lock edits and hand-outs still work.
+    const meta = (await getRunMeta(deps.db, id))!;
+    const snapshot = await getRunData<{ people: { userId: string }[] }>(
+      deps.db,
+      id,
+      meta,
+      's',
+    );
+    expect(snapshot.people.map((p) => p.userId)).not.toContain(guestAnonId);
+    expect(snapshot.people.map((p) => p.userId)).toContain(accountId);
+    expect(
+      (
+        await owner.json(`/api/lists/${id}/results/locks`, {
+          method: 'PUT',
+          json: { locks: view.run!.locks },
+        })
+      ).status,
+    ).toBe(200);
+    // No change since the run: the merged person's ranking version carried over.
+    expect(view.changedSince).toBe(0);
+  });
+
+  it('takes the dropped membership off the member count and the link count', async () => {
+    const owner = await signedInOwner();
+    const { id } = await newList(owner);
+    const link = await newLink(owner, id);
+    const email = uniqueEmail();
+    const account = new Browser();
+    await signInAs(account, email);
+    await join(account, link.token);
+    const phone = new Browser();
+    await join(phone, link.token);
+    expect((await metaOf(id)).memberCount).toBe(2);
+    expect((await linkOf(id, link.id)).joinCount).toBe(2);
+
+    await signInAs(phone, email, 1);
+    // Both were the same person: one membership left.
+    expect((await metaOf(id)).memberCount).toBe(1);
+    expect((await linkOf(id, link.id)).joinCount).toBe(1);
+    const people = await owner.json(`/api/lists/${id}/people`);
+    expect(people.body.members).toHaveLength(1);
+  });
+
+  it('carries a removal over to the account', async () => {
+    const owner = await signedInOwner();
+    const { id } = await newList(owner);
+    const link = await newLink(owner, id);
+    const email = uniqueEmail();
+    const account = new Browser();
+    await signInAs(account, email);
+    const phone = new Browser();
+    await join(phone, link.token);
+    await owner.json(`/api/lists/${id}/members/${(await phone.me()).id}`, {
+      method: 'DELETE',
+    });
+    await signInAs(phone, email, 1);
+    expect((await join(phone, link.token)).status).toBe(403);
+    expect((await join(account, link.token)).status).toBe(403);
   });
 });
