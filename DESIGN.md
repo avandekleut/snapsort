@@ -733,6 +733,30 @@ re-rank for everyone, "Shared with you", leaving a list).
   results), not here.
 - Dev-only "Add test people" stays at the very bottom. "Who can join" stays in
   Settings.
+- **Built (2026-12-28).**
+  - **Files:** `invite-card.tsx` (card, Add by email sheet), `link-manager.tsx`
+    (Manage links), `people-list.tsx` (the one list and row menus), `sheet.tsx`
+    (bottom sheet and the row action sheet).
+  - **Invite card:** "Add by email" (and **Share** where `navigator.share`
+    exists, hidden otherwise) sit above a full-width **Copy link**. Copy uses the
+    first link that is on and not expired; with none, the button reads "Make and
+    copy a link" and creates one. "Your name in the email" moved into the Add by
+    email sheet (it edits the account name, as before). "From your other lists"
+    is a button in that sheet; opening it closes the email sheet.
+  - **List:** one bordered list with dividers and a small initial circle (a dashed
+    mail circle for an invite). The header counts the owner and members and adds
+    "· N invited" for pending invites instead of counting them as people. The
+    owner row reads "You" with progress or "Not ranking". Member rows read
+    "Joined · 40%" (with "via <label>" when the link has a label, so where people
+    came from is still visible), "Done" or "Not started".
+  - **Row menu:** a "more" (three dots) button opens a bottom action sheet on
+    every screen size: Rename / Remove, or Resend invite / Cancel invite. Remove
+    keeps its confirm; Cancel invite does not (re-inviting is one tap). Rename
+    edits in place with Save and Cancel.
+  - **Resend / Cancel:** `POST /lists/:id/email-invites/:inviteId/resend` sends a
+    fresh link (the old one stops) and counts one against the 50-a-day cap (429
+    past it); `DELETE /lists/:id/email-invites/:inviteId` removes a pending invite.
+    Both 404 for an invite that has already been joined.
 
 ### Inviting people from your other lists (agreed 2026-12-28)
 
@@ -1113,7 +1137,6 @@ one group ranking, so switching between them or changing N needs no rerun.
 7. **Snapshots, rerun, sharing, readiness card** work as in Draft.
 8. **Not now:** vote weights, anonymous voting, live results before a run.
 
-
 **Built (2026-12-28).** Pick one and Pick top N work end to end. Decisions
 beyond the text above:
 
@@ -1375,12 +1398,12 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | `POST /lists/:id/results/run`                                 | run the draft with the list's draft settings and a fresh seed (owner only; 20 an hour; 422 `invalid_state` if nobody counts); returns the owner's results                                  |
 | `PUT /lists/:id/results/locks` `{locks}`                      | owner only: replace the locks (400 with a message naming the person and item if one doesn't fit; 422 before the first run); reruns on the stored snapshot and seed; 300 changes an hour    |
 | `POST /lists/:id/results/hand-out`                            | owner only: give the leftovers out as a last resort, stored as a step (422 when no one could take any); the earlier rounds don't change                                                    |
-| `POST /lists/:id/results/hand-out-more` `{upTo}`              | owner only: raise items per person to `upTo` (2 to 100, or `'all'`) and continue the same rounds; also sets the list's setting (422 unless higher and `canHandMore`)                         |
-| `DELETE /lists/:id/results/steps/:stepId`                     | owner only: remove the newest hand-out (409 if it isn't the newest) and its locks; the result and the setting go back                                                                       |
+| `POST /lists/:id/results/hand-out-more` `{upTo}`              | owner only: raise items per person to `upTo` (2 to 100, or `'all'`) and continue the same rounds; also sets the list's setting (422 unless higher and `canHandMore`)                       |
+| `DELETE /lists/:id/results/steps/:stepId`                     | owner only: remove the newest hand-out (409 if it isn't the newest) and its locks; the result and the setting go back                                                                      |
 | `GET /lists/:id/results`                                      | the owner's view of the latest run: summary, every assignment, items with copies left, `changedSince`                                                                                      |
 | `GET /lists/:id/my-results`                                   | what this person may see: nothing until `resultsShared`; then their own items, and everyone's only if `showEveryone`; the owner always gets their own items                                |
 | `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                                                                                           |
-| `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image and clear any link                                                                |
+| `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image and clear any link                                                       |
 | `DELETE /lists/:id/items/:itemId/image`                       | remove the picture: an upload (files deleted) and any link                                                                                                                                 |
 | `GET /img/*` (local only)                                     | proxies MinIO; CloudFront serves it in production                                                                                                                                          |
 
