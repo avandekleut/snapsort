@@ -26,8 +26,7 @@ function build(subject: string, content: EmailContent): RenderedEmail {
 }
 
 /** "1234 5678" from the 8-digit code. */
-const spacedCode = (code: string) =>
-  `${code.slice(0, 4)} ${code.slice(4)}`;
+const spacedCode = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
 export function signInEmail(a: {
   appUrl: string;
@@ -136,7 +135,10 @@ export function reminderEmail(a: {
     appUrl: a.appUrl,
     preheader: state,
     heading: `Your ranking for ${a.listName}`,
-    paragraphs: [`${a.owner} is waiting on your ranking for ${a.listName}.`, state],
+    paragraphs: [
+      `${a.owner} is waiting on your ranking for ${a.listName}.`,
+      state,
+    ],
     button: { label: 'Continue ranking', href: a.url },
     footer: `You’re getting this because you’re on ${a.listName}.`,
     stop: { label: 'Stop emails about this list', href: a.stopUrl },
