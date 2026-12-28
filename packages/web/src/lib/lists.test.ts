@@ -199,6 +199,44 @@ describe('lists', () => {
     expect(get(list.id).triage!.queue[0]).toBe(c);
   });
 
+  it('restarts the pass: everything it saw goes back in the queue, its throw-outs come back', async () => {
+    const { createList, swipe, restartPass, restoreSnapshot, get } =
+      await load();
+    const list = createList('l', items(25));
+    const queue = [...list.triage!.queue];
+    swipe(list.id, false);
+    swipe(list.id, true);
+    swipe(list.id, false);
+    const before = restartPass(list.id)!;
+    const now = get(list.id);
+    expect(now.triage!.queue).toEqual(queue);
+    expect(now.triage!.kept).toEqual([]);
+    expect(now.triage!.log).toEqual([]);
+    expect(now.notInterested).toEqual([]);
+    // Undo puts the swipes back.
+    restoreSnapshot(before);
+    expect(get(list.id).triage!.log).toHaveLength(3);
+    expect(get(list.id).notInterested).toHaveLength(2);
+  });
+
+  it('turning narrow-down off mid-pass ends it: kept and unswiped go to ranking, thrown-out stay out', async () => {
+    const { createList, swipe, setNarrowDown, get } = await load();
+    const list = createList('l', items(25));
+    const [a, b, c] = list.triage!.queue as [string, string, string];
+    swipe(list.id, false);
+    swipe(list.id, true);
+    setNarrowDown(list.id, 'off');
+    const now = get(list.id);
+    expect(now.triage).toBeNull();
+    expect(now.notInterested).toEqual([a]);
+    expect(now.sort.pending.length + now.sort.sorted.length).toBe(24);
+    expect(
+      [...now.sort.sorted, ...now.sort.pending].includes(b) &&
+        [...now.sort.sorted, ...now.sort.pending].includes(c),
+    ).toBe(true);
+    expect(now.settings.offerNarrowDown).toBe(false);
+  });
+
   it('swipes, undoes, and ranks only the kept items', async () => {
     const { createList, swipe, undoSwipe, finishTriage, get } = await load();
     const list = createList('l', items(25));

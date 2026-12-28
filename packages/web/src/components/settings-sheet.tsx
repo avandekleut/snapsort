@@ -7,6 +7,7 @@ import { LeaveListButton } from '@/components/leave-list';
 import { Button } from '@/components/ui/button';
 import {
   resort,
+  restartPass,
   restoreSnapshot,
   setNarrowDown,
   setSidebar,
@@ -173,6 +174,9 @@ function SettingsBody({
         onChange={(on) => setNarrowDown(list.id, on ? 'on' : 'off')}
       />
       <div className="flex flex-col gap-2 border-t pt-3">
+        {list.triage && list.triage.log.length > 0 && (
+          <RestartPassButton list={list} onDone={onDone} />
+        )}
         <ResortButton list={list} onDone={onDone} />
         {notOwner && <LeaveListButton list={list} onDone={onDone} />}
       </div>
@@ -196,6 +200,33 @@ function useResort(list: List, onDone?: () => void) {
         },
       });
   };
+}
+
+/** Starts the swipe pass over; the toast's Undo puts the earlier swipes back. */
+function RestartPassButton({
+  list,
+  onDone,
+}: {
+  list: List;
+  onDone?: () => void;
+}) {
+  return (
+    <Button
+      variant="outline"
+      className="w-full"
+      onClick={() => {
+        onDone?.();
+        const before = restartPass(list.id);
+        if (before)
+          showToast({
+            message: 'Pass restarted',
+            undo: () => restoreSnapshot(before),
+          });
+      }}
+    >
+      <RotateCcw /> Restart the pass
+    </Button>
+  );
 }
 
 export function ResortButton({

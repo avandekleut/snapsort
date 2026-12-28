@@ -46,7 +46,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Ranking screen
 
-11. "Restart the pass" action; turning the narrow-down setting off mid-pass should end it.
 12. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
 
 - Keyboard reorder: space, arrow, space sent in one burst does nothing (one at a

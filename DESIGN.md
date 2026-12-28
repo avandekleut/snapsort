@@ -270,6 +270,14 @@ not interested on each, then rank only the keepers.
   halves of the bottom bar: Keep is the filled primary button, Not interested
   is neutral grey. The faint red/green tint behind a dragged card and the
   stamps show which way a swipe goes. Undo is on the left, settings on the right.
+  **Restart the pass** is in the settings (gear) once something has been swiped:
+  every item the pass saw (kept, thrown out or still waiting) goes back in the
+  queue in the list's order and the pass's throw-outs come back (items thrown
+  out before the pass stay out); a toast offers Undo. **Turning "offer to
+  narrow down" off mid-pass ends the pass** for the person who turned it off
+  (the owner): what they kept and what they hadn't swiped yet go on to ranking
+  as if kept, and what they threw out stays out. A member's own running pass
+  isn't cut short by the owner's change; it finishes as usual.
   The card shows the item's details quietly under its name (as on the Items
   tab). Below 400px the two buttons drop their icons and, below 340px, use
   13px text, so "Not interested" fits a 320px phone without overflow.

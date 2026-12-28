@@ -1161,6 +1161,30 @@ export function finishTriage(id: string) {
   });
 }
 
+/**
+ * Start the swipe pass over: every item the pass has seen (swiped either way,
+ * or still waiting) goes back in the queue in the list's own order, and the
+ * ones thrown out in it are no longer thrown out. Items thrown out before the
+ * pass (not part of it) stay out. Returns how the list was, for Undo.
+ */
+export function restartPass(id: string): ListSnapshot | undefined {
+  const before = snapshot(id);
+  const t = before?.list.triage;
+  if (!before || !t) return undefined;
+  const seen = new Set([...t.log.map((l) => l.id), ...t.queue]);
+  const thrown = new Set(t.log.filter((l) => !l.keep).map((l) => l.id));
+  update(id, (list) => ({
+    ...list,
+    notInterested: list.notInterested.filter((i) => !thrown.has(i)),
+    triage: {
+      queue: list.items.map((i) => i.id).filter((i) => seen.has(i)),
+      kept: [],
+      log: [],
+    },
+  }));
+  return before;
+}
+
 /** Bring a thrown-out item back: it is placed with the existing ranking. */
 export function restoreItem(id: string, itemId: string) {
   update(id, (list) => {
@@ -1262,11 +1286,12 @@ export function updateSettings(id: string, change: Partial<ListSettings>) {
 export function setNarrowDown(id: string, mode: NarrowDown) {
   const list = getList(id);
   if (!list) return;
-  updateSettings(id, {
-    narrowDown: mode,
-    offerNarrowDown:
-      mode === 'auto' ? list.items.length > PASS_THRESHOLD : mode === 'on',
-  });
+  const offer =
+    mode === 'auto' ? list.items.length > PASS_THRESHOLD : mode === 'on';
+  updateSettings(id, { narrowDown: mode, offerNarrowDown: offer });
+  // Turning it off ends the pass under way: what was kept and what wasn't
+  // swiped yet go on to ranking; what was thrown out stays out.
+  if (!offer && list.triage) finishTriage(id);
 }
 
 /** Whether the ranked list shows while this person ranks: their own choice, else the list's default. */
