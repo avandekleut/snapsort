@@ -3,6 +3,7 @@ import { answer, question, start } from './insertion';
 import { LIMITS } from './limits';
 import {
   countsInDraft,
+  countsInVoting,
   hasBegun,
   orderedInListOrder,
   personProgress,
@@ -268,6 +269,7 @@ describe('personProgress', () => {
       percent: 0,
       done: false,
       placed: false,
+      votes: false,
       newItems: 0,
     });
   });
@@ -278,6 +280,7 @@ describe('personProgress', () => {
       percent: 100,
       done: true,
       placed: true,
+      votes: true,
       newItems: 0,
     });
     const more = new Set([...ids, 'e', 'f']);
@@ -382,5 +385,24 @@ describe('orderedInListOrder', () => {
     expect(hasBegun(stateOf([]))).toBe(false);
     expect(hasBegun(stateOf(['a', 'b'], 1))).toBe(true);
     expect(hasBegun({ ...stateOf([]), notInterested: ['a'] })).toBe(true);
+  });
+});
+
+describe('countsInVoting', () => {
+  it('needs a decided pair, then finished or include unfinished', () => {
+    expect(countsInVoting({ votes: true, done: true }, false)).toBe(true);
+    expect(countsInVoting({ votes: true, done: false }, false)).toBe(false);
+    expect(countsInVoting({ votes: true, done: false }, true)).toBe(true);
+    expect(countsInVoting({ votes: false, done: true }, true)).toBe(false);
+  });
+
+  it('a swipe-only person has votes but has placed nothing', () => {
+    const state = {
+      ...stateOf([], 0),
+      notInterested: ['c'],
+      triage: { queue: ['d'], kept: ['a'], log: [] },
+    };
+    const p = personProgress(new Set(['a', 'c', 'd']), state);
+    expect(p).toMatchObject({ placed: false, votes: true, done: false });
   });
 });

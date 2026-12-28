@@ -78,6 +78,10 @@ export const defaultDraftSettings: DraftSettings = {
   includeUnfinished: false,
 };
 
+/** What the Results tab decides: hand items out, pick one winner, or pick a shortlist. */
+export const resultsModeSchema = z.enum(['draft', 'pickOne', 'topN']);
+export type ResultsMode = z.infer<typeof resultsModeSchema>;
+
 export const listSettingsSchema = z.object({
   /** Show the progress sidebar while ranking. */
   sidebar: z.boolean(),
@@ -91,7 +95,11 @@ export const listSettingsSchema = z.object({
   ownerRanks: z.boolean(),
   /** People may skip the comparisons and order the items themselves, by dragging. */
   dragToOrder: z.boolean(),
-  /** The Results tab's draft settings. */
+  /** The Results tab's mode. Pick one and Pick top N share one group ranking. */
+  mode: resultsModeSchema,
+  /** The N of Pick top N. */
+  topN: z.number().int().min(1).max(100),
+  /** The Results tab's draft settings (`includeUnfinished` also serves the voting modes). */
   draft: draftSettingsSchema,
   /** Results are private to the owner until shared; off hides them again. */
   resultsShared: z.boolean(),
@@ -107,6 +115,8 @@ export const defaultListSettings: ListSettings = {
   joinMode: 'anyone',
   ownerRanks: true,
   dragToOrder: true,
+  mode: 'draft',
+  topN: 3,
   draft: defaultDraftSettings,
   resultsShared: false,
   showEveryone: true,
@@ -399,6 +409,8 @@ export const personProgressSchema = z.object({
   done: z.boolean(),
   /** At least one item is in their ranked order (a swipe-only start has none). */
   placed: z.boolean(),
+  /** Their ranking decides at least one pair, so it can count in Pick one and Pick top N (a swipe-only start does). */
+  votes: z.boolean(),
   /** Items added since they last ranked, still to place. */
   newItems: z.number().int().min(0),
 });
@@ -539,9 +551,70 @@ export const draftItemSchema = z.object({
   left: z.number().int(),
 });
 
+// ---- Results (Pick one and Pick top N) ----
+
+export const tieResolutionSchema = z.object({
+  cut: z.number().int().min(1),
+  tied: z.array(idSchema),
+  chosen: z.array(idSchema),
+  how: z.enum(['picked', 'random', 'all']),
+  by: z.string(),
+  at: timestamp,
+});
+
+export const votingRunSchema = z.object({
+  runId: idSchema,
+  ranAt: timestamp,
+  seed: z.string(),
+  /** Counted rankings that weren't finished too. */
+  includeUnfinished: z.boolean(),
+  people: z.array(draftPerson),
+  leftOut: z.array(
+    draftPerson.extend({ reason: z.enum(['notFinished', 'nothingPlaced']) }),
+  ),
+  /** Counted people who have only swiped (kept and thrown out, nothing ranked). */
+  swipeOnly: z.number().int().min(0),
+  resolutions: z.array(tieResolutionSchema),
+  condorcetWinner: idSchema.nullable(),
+});
+export type VotingRun = z.infer<typeof votingRunSchema>;
+
+export const votingEntrySchema = z.object({
+  id: idSchema,
+  label: z.string(),
+  place: z.number().int().min(1),
+  tied: z.boolean(),
+  beat: z.number().int().min(0),
+  of: z.number().int().min(0),
+});
+export type VotingEntry = z.infer<typeof votingEntrySchema>;
+
+/** The group ranking: best first, with who preferred what, by position in `order`. */
+export const groupRankingSchema = z.object({
+  order: z.array(votingEntrySchema),
+  matrix: z.array(z.array(z.number().int().min(0))),
+});
+export type GroupRanking = z.infer<typeof groupRankingSchema>;
+
+/** Each counted person's own order of the items they placed. */
+export const byPersonSchema = z.array(
+  z.object({ name: z.string(), items: z.array(z.string()) }),
+);
+
+export const ownerVotingSchema = z.object({
+  run: votingRunSchema,
+  ranking: groupRankingSchema,
+  byPerson: byPersonSchema,
+});
+export type OwnerVoting = z.infer<typeof ownerVotingSchema>;
+
 /** The owner's view of the latest run. */
 export const ownerResultsSchema = z.object({
+  /** Which kind the latest run is (null: none yet). */
+  kind: z.enum(['draft', 'voting']).nullable().default(null),
   run: draftRunSchema.nullable(),
+  /** Set for a Pick one or Pick top N run. */
+  voting: ownerVotingSchema.nullable().default(null),
   assignments: z.array(draftAssignmentSchema),
   items: z.array(draftItemSchema),
   /** People whose ranking has changed since the run (or who joined). */
@@ -568,6 +641,29 @@ export const myResultsSchema = z.object({
   /** Was counted in the run. */
   included: z.boolean(),
   mine: z.array(receivedSchema),
+  /** Pick one and Pick top N: the group ranking, once shared. */
+  voting: z
+    .object({
+      run: z.object({
+        ranAt: timestamp,
+        resolutions: z.array(tieResolutionSchema),
+        condorcetWinner: idSchema.nullable(),
+        peopleCount: z.number().int(),
+      }),
+      ranking: groupRankingSchema,
+      /** This person's own favourite among the counted items, with its place. */
+      mineTop: z
+        .object({
+          label: z.string(),
+          place: z.number().int(),
+          tied: z.boolean(),
+        })
+        .nullable(),
+      /** Individual rankings, only when "Show everyone's rankings" is on. */
+      byPerson: byPersonSchema.nullable(),
+    })
+    .nullable()
+    .default(null),
   everyone: z
     .object({
       people: z.array(

@@ -13,6 +13,7 @@ import type {
   PersonProgress,
   RankingState,
 } from './schemas';
+import { ballotHasVotes, ballotOf } from './schulze';
 
 /** The ids a state mentions as placed, waiting, thrown out or in a pass. */
 function mentioned(state: RankingState): Set<string> {
@@ -222,11 +223,13 @@ export function personProgress(
   itemIds: ReadonlySet<string>,
   state: RankingState | null,
 ): PersonProgress {
-  if (!state) return {
+  if (!state)
+    return {
       started: false,
       percent: 0,
       done: false,
       placed: false,
+      votes: false,
       newItems: 0,
     };
   const reconciled = reconcileRankingState(state, itemIds);
@@ -255,6 +258,7 @@ export function personProgress(
         ),
     done: summary.done && !reconciled.state.triage,
     placed: reconciled.state.sort.sorted.length > 0,
+    votes: ballotHasVotes(ballotOf(reconciled.state)),
     newItems: reconciled.unplacedItemIds.length,
   };
 }
@@ -269,6 +273,18 @@ export function countsInDraft(
   includeUnfinished: boolean,
 ): boolean {
   return p.placed && (p.done || includeUnfinished);
+}
+
+/**
+ * Whether a person's ranking counts in a Pick one or Pick top N run: it must
+ * decide at least one pair (a swipe-only start does), and be finished, or
+ * unfinished rankings be included.
+ */
+export function countsInVoting(
+  p: Pick<PersonProgress, 'votes' | 'done'>,
+  includeUnfinished: boolean,
+): boolean {
+  return p.votes && (p.done || includeUnfinished);
 }
 
 /**
