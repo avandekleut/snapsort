@@ -23,6 +23,11 @@ export const keys = {
     PK: `LIST#${listId}`,
     SK: `MEMBER#${userId}`,
   }),
+  /** Why someone is no longer in a list: removed by the owner, or left. */
+  gone: (listId: string, userId: string) => ({
+    PK: `LIST#${listId}`,
+    SK: `GONE#${userId}`,
+  }),
   /** The latest draft run: small facts and the pointer to its data. */
   result: (listId: string) => ({ PK: `LIST#${listId}`, SK: 'RESULT' }),
   /** A chunk of a run's data (`kind` a: the result, s: the rankings it used). */
@@ -46,6 +51,7 @@ export const prefix = {
   ranking: 'RANK#',
   list: 'LIST#',
   member: 'MEMBER#',
+  gone: 'GONE#',
   inviteLink: 'INVITE#',
   emailInvite: 'EMAILINV#',
 };
@@ -63,6 +69,11 @@ export function rankingIndexKeys(userId: string, listId: string) {
 /** GSI1 keys of a Member item: the lists a person was invited to. */
 export function memberIndexKeys(userId: string, listId: string) {
   return { GSI1PK: `USER#${userId}`, GSI1SK: `MEMBER#${listId}` };
+}
+
+/** GSI1 keys of a Gone item: finds a person's records when their accounts merge or are deleted. */
+export function goneIndexKeys(userId: string, listId: string) {
+  return { GSI1PK: `USER#${userId}`, GSI1SK: `GONE#${listId}` };
 }
 
 /** GSI1 keys of an invite (link or email): finds the list from a token's hash. */

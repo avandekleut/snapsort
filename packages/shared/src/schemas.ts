@@ -443,7 +443,18 @@ export const membershipSchema = z.object({
 export type Membership = z.infer<typeof membershipSchema>;
 
 export const joinPreviewSchema = z.object({
-  status: z.enum(['ok', 'invalid', 'disabled', 'expired', 'full', 'used']),
+  status: z.enum([
+    'ok',
+    'invalid',
+    'disabled',
+    'expired',
+    'full',
+    'used',
+    /** The owner removed this person from the list: a link won't let them back in. */
+    'removed',
+    /** The list has its most members. */
+    'listFull',
+  ]),
   list: z
     .object({
       id: idSchema,

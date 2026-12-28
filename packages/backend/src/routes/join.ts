@@ -4,9 +4,11 @@ import type { Deps } from '../deps';
 import { getList } from '../db/lists';
 import {
   findInvite,
+  getGone,
   getMember,
   inviteStatus,
   joinWithInvite,
+  listIsFull,
   listMembers,
 } from '../db/members';
 import { ensureUser, getUser } from '../db/users';
@@ -28,6 +30,9 @@ export function joinName(
   if (accountName && !lower.has(accountName.toLowerCase())) return accountName;
   return randomName(taken);
 }
+
+const removedMessage = 'The list owner removed you from this list.';
+const fullMessage = 'This list is full. Ask the list owner to make room.';
 
 const reasons = {
   disabled: 'This invite link has been turned off',
@@ -57,7 +62,23 @@ export function joinRoutes({ db }: Deps) {
         list.ownerId === userId ? null : getMember(db, list.id, userId),
       ]);
       const alreadyMember = list.ownerId === userId || member !== null;
-      const status = alreadyMember ? 'ok' : inviteStatus(invite, userId);
+      let status: JoinPreview['status'] = alreadyMember
+        ? 'ok'
+        : inviteStatus(invite, userId);
+      // A link doesn't work for someone the owner removed (an email invite does).
+      if (
+        status === 'ok' &&
+        !alreadyMember &&
+        invite.kind === 'link' &&
+        (await getGone(db, list.id, userId)) === 'removed'
+      )
+        status = 'removed';
+      else if (
+        status === 'ok' &&
+        !alreadyMember &&
+        (await listIsFull(db, list.id))
+      )
+        status = 'listFull';
       const preview: JoinPreview = {
         status,
         // Only a usable invite shows the list (a turned-off one reveals nothing).
@@ -92,6 +113,11 @@ export function joinRoutes({ db }: Deps) {
       const status = inviteStatus(invite, userId);
       if (status !== 'ok')
         throw new ApiError(409, 'invite_unavailable', reasons[status]);
+      if (
+        invite.kind === 'link' &&
+        (await getGone(db, list.id, userId)) === 'removed'
+      )
+        throw new ApiError(403, 'forbidden', removedMessage);
       const user = await ensureUser(db, userId);
       if (list.settings.joinMode === 'email' && !user.email)
         throw new ApiError(
@@ -113,6 +139,10 @@ export function joinRoutes({ db }: Deps) {
       );
       if (result === 'joined' || result === 'already')
         return c.json({ listId: list.id, joined: result === 'joined' });
+      if (result === 'removed')
+        throw new ApiError(403, 'forbidden', removedMessage);
+      if (result === 'listFull')
+        throw new ApiError(409, 'limit_reached', fullMessage);
       throw new ApiError(
         409,
         'invite_unavailable',

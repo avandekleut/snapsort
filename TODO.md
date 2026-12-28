@@ -24,12 +24,10 @@ this is the backlog. Remove an item in the same commit that does it.
 
 - Public, searchable lists are parked (need reporting, takedown, spam, search).
 - Let a member leave a list.
-- The members-per-list cap is not enforced in join (and wouldn't be atomic).
 - The sidebar toggle is a personal display preference but is locked for
   non-owners with the other settings; make it per person.
 - `joinCount` isn't decremented when a sign-in merge drops a duplicate
   membership.
-- Removed members can rejoin through a link that is still on.
 - Email invites: an invite for an address someone else already used on another
   account isn't linked to that account.
 - Delete list, Undo, then delete again: the home page still showed the list for a

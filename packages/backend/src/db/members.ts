@@ -7,6 +7,7 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import {
+  LIMITS,
   personProgress,
   rankingStateSchema,
   rerankItem,
@@ -16,7 +17,13 @@ import {
 import { ApiError } from '../errors';
 import { newId, newToken, sha256 } from '../ids';
 import { cancellationCodes, isConditionFailure, type Db } from './client';
-import { inviteIndexKeys, keys, memberIndexKeys, prefix } from './keys';
+import {
+  goneIndexKeys,
+  inviteIndexKeys,
+  keys,
+  memberIndexKeys,
+  prefix,
+} from './keys';
 import { queryAllRows } from './query';
 
 export interface MemberRow {
@@ -109,15 +116,144 @@ export async function renameMember(
   }
 }
 
-/**
- * Takes someone out of a list: their member row and their ranking on it, and
- * one off the join count of the link they came through. False if they weren't
- * a member. Safe to repeat.
- */
-export async function removeMember(
+/** Why someone isn't in a list any more. Only 'removed' keeps them out. */
+export type GoneHow = 'removed' | 'left';
+
+export async function getGone(
   db: Db,
   listId: string,
   userId: string,
+): Promise<GoneHow | null> {
+  const { Item } = await db.doc.send(
+    new GetCommand({
+      TableName: db.table,
+      Key: keys.gone(listId, userId),
+      ConsistentRead: true,
+    }),
+  );
+  return (Item?.how as GoneHow | undefined) ?? null;
+}
+
+/** Everyone who was removed from or left a list, by user id. */
+export async function listGone(
+  db: Db,
+  listId: string,
+): Promise<Map<string, GoneHow>> {
+  const rows = await queryAllRows(db, {
+    TableName: db.table,
+    KeyConditionExpression: 'PK = :p AND begins_with(SK, :s)',
+    ExpressionAttributeValues: {
+      ':p': keys.listPartition(listId),
+      ':s': prefix.gone,
+    },
+  });
+  return new Map(rows.map((r) => [r.userId as string, r.how as GoneHow]));
+}
+
+/** The "removed" and "left" records a person has on any list (GSI1 `USER#u` / `GONE#`). */
+export async function goneRecordsOf(db: Db, userId: string) {
+  const rows = await queryAllRows(db, {
+    TableName: db.table,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :p AND begins_with(GSI1SK, :s)',
+    ExpressionAttributeValues: {
+      ':p': `USER#${userId}`,
+      ':s': prefix.gone,
+    },
+  });
+  return rows.map((r) => ({
+    listId: r.listId as string,
+    how: r.how as GoneHow,
+    at: r.at as string,
+  }));
+}
+
+/**
+ * The list's member counter (`memberCount` on the META row), which the join
+ * cap is checked against. Lists made before the counter existed get it set
+ * from their real member rows the first time a join needs it.
+ */
+async function ensureMemberCount(db: Db, listId: string): Promise<void> {
+  const row = await db.doc.send(
+    new GetCommand({
+      TableName: db.table,
+      Key: keys.list(listId),
+      ProjectionExpression: 'memberCount',
+      ConsistentRead: true,
+    }),
+  );
+  if (!row.Item || row.Item.memberCount !== undefined) return;
+  const count = (await listMembers(db, listId)).length;
+  try {
+    await db.doc.send(
+      new UpdateCommand({
+        TableName: db.table,
+        Key: keys.list(listId),
+        UpdateExpression: 'SET memberCount = :n',
+        ConditionExpression:
+          'attribute_exists(PK) AND attribute_not_exists(memberCount)',
+        ExpressionAttributeValues: { ':n': count },
+      }),
+    );
+  } catch (error) {
+    if (!isConditionFailure(error)) throw error;
+  }
+}
+
+/** Whether the list has no room for another member (a read: joining checks again). */
+export async function listIsFull(
+  db: Db,
+  listId: string,
+  cap: number = LIMITS.membersPerList,
+): Promise<boolean> {
+  await ensureMemberCount(db, listId);
+  const { Item } = await db.doc.send(
+    new GetCommand({
+      TableName: db.table,
+      Key: keys.list(listId),
+      ProjectionExpression: 'memberCount',
+    }),
+  );
+  return ((Item?.memberCount as number | undefined) ?? 0) >= cap;
+}
+
+/** One off a counter, never below zero, and only if the row is still there. */
+async function decrement(
+  db: Db,
+  key: { PK: string; SK: string },
+  field: 'joinCount' | 'memberCount',
+): Promise<void> {
+  try {
+    await db.doc.send(
+      new UpdateCommand({
+        TableName: db.table,
+        Key: key,
+        UpdateExpression: `ADD ${field} :minus`,
+        ConditionExpression: `attribute_exists(PK) AND ${field} > :zero`,
+        ExpressionAttributeValues: { ':minus': -1, ':zero': 0 },
+      }),
+    );
+  } catch (error) {
+    if (!isConditionFailure(error)) throw error;
+  }
+}
+
+/**
+ * Takes someone out of a list: their member row and their ranking on it, one
+ * off the list's member counter and one off the join count of the link they
+ * came through. False if they weren't a member. Safe to repeat: only the call
+ * that deletes the member row counts.
+ *
+ * `how` leaves a record that the person is gone: 'removed' (by the owner)
+ * keeps them from rejoining through a link, 'left' (their own choice) doesn't.
+ * Both let a draft run show them as gone. Null leaves nothing (a deleted
+ * account, or two accounts merging).
+ */
+export async function dropMember(
+  db: Db,
+  listId: string,
+  userId: string,
+  how: GoneHow | null,
 ): Promise<boolean> {
   const { Attributes } = await db.doc.send(
     new DeleteCommand({
@@ -133,24 +269,38 @@ export async function removeMember(
     }),
   );
   if (!Attributes) return false;
+  if (how)
+    await db.doc.send(
+      new PutCommand({
+        TableName: db.table,
+        Item: {
+          ...keys.gone(listId, userId),
+          ...goneIndexKeys(userId, listId),
+          listId,
+          userId,
+          how,
+          at: new Date().toISOString(),
+        },
+      }),
+    );
+  await decrement(db, keys.list(listId), 'memberCount');
   const via = (Attributes as { joinedVia?: JoinedVia }).joinedVia;
-  if (via?.type === 'link') {
-    try {
-      await db.doc.send(
-        new UpdateCommand({
-          TableName: db.table,
-          Key: keys.inviteLink(listId, via.linkId),
-          UpdateExpression: 'ADD joinCount :minus',
-          ConditionExpression: 'attribute_exists(PK) AND joinCount > :zero',
-          ExpressionAttributeValues: { ':minus': -1, ':zero': 0 },
-        }),
-      );
-    } catch (error) {
-      if (!isConditionFailure(error)) throw error;
-    }
-  }
+  if (via?.type === 'link')
+    await decrement(db, keys.inviteLink(listId, via.linkId), 'joinCount');
+  // An email invite is for one person: once the owner removes them, its link
+  // must not let them straight back in. Inviting the address again does.
+  if (via?.type === 'email' && how === 'removed')
+    await deleteEmailInvite(db, listId, via.address);
   return true;
 }
+
+/** The owner removes a person: they can't rejoin through a link. */
+export const removeMember = (db: Db, listId: string, userId: string) =>
+  dropMember(db, listId, userId, 'removed');
+
+/** A member leaves: nothing stops them rejoining. */
+export const leaveList = (db: Db, listId: string, userId: string) =>
+  dropMember(db, listId, userId, 'left');
 
 /** "Remove everyone who joined from this link". Returns how many went. */
 export async function removeMembersOfLink(
@@ -173,7 +323,15 @@ export async function removeMembershipsOf(
   userId: string,
 ): Promise<void> {
   for (const m of await membershipsOf(db, userId))
-    await removeMember(db, m.listId, userId);
+    await dropMember(db, m.listId, userId, null);
+  // Records of having been removed or having left go with the account.
+  for (const g of await goneRecordsOf(db, userId))
+    await db.doc.send(
+      new DeleteCommand({
+        TableName: db.table,
+        Key: keys.gone(g.listId, userId),
+      }),
+    );
 }
 
 // ---- Invite links ----
@@ -474,15 +632,22 @@ export function inviteStatus(
 
 /**
  * Adds a member through an invite, in one transaction: the member row (if
- * absent), the invite's own conditions and count, and the list still existing.
- * Returns 'already' if they were a member, or the status that stopped it.
+ * absent), the invite's own conditions and count, the list's member counter
+ * (refused at `cap`, so two people can't take the last place together), and,
+ * for a link, that the person wasn't removed from the list. An email invite
+ * skips that last check: only the owner can send one, so it is the owner
+ * letting them back in.
+ * Returns 'already' if they were a member, or what stopped it: the invite's
+ * status, 'listFull' or 'removed'.
  */
 export async function joinWithInvite(
   db: Db,
   invite: Invite,
   userId: string,
   name: string,
-): Promise<'joined' | 'already' | InviteStatus> {
+  cap: number = LIMITS.membersPerList,
+): Promise<'joined' | 'already' | 'listFull' | 'removed' | InviteStatus> {
+  await ensureMemberCount(db, invite.listId);
   const now = new Date().toISOString();
   const via: JoinedVia =
     invite.kind === 'link'
@@ -546,19 +711,43 @@ export async function joinWithInvite(
           },
           inviteUpdate,
           {
-            ConditionCheck: {
+            Update: {
               TableName: db.table,
               Key: keys.list(invite.listId),
-              ConditionExpression: 'attribute_exists(PK)',
+              UpdateExpression: 'ADD memberCount :one',
+              ConditionExpression:
+                'attribute_exists(PK) AND (attribute_not_exists(memberCount) OR memberCount < :cap)',
+              ExpressionAttributeValues: { ':one': 1, ':cap': cap },
             },
           },
+          ...(invite.kind === 'link'
+            ? [
+                {
+                  ConditionCheck: {
+                    TableName: db.table,
+                    Key: keys.gone(invite.listId, userId),
+                    ConditionExpression:
+                      'attribute_not_exists(PK) OR how <> :removed',
+                    ExpressionAttributeValues: { ':removed': 'removed' },
+                  },
+                },
+              ]
+            : []),
         ],
+      }),
+    );
+    // Coming back after leaving (or after an email invite lifted a removal).
+    await db.doc.send(
+      new DeleteCommand({
+        TableName: db.table,
+        Key: keys.gone(invite.listId, userId),
       }),
     );
     return 'joined';
   } catch (error) {
     if (!isConditionFailure(error)) throw error;
-    const [memberCode, inviteCode] = cancellationCodes(error);
+    const [memberCode, inviteCode, listCode, goneCode] =
+      cancellationCodes(error);
     if (memberCode === 'ConditionalCheckFailed') return 'already';
     if (inviteCode === 'ConditionalCheckFailed') {
       if (invite.kind === 'email') return 'used';
@@ -566,6 +755,17 @@ export async function joinWithInvite(
       if (!now || now.token !== invite.link.token) return 'disabled';
       const status = inviteStatus({ ...invite, link: now }, userId);
       return status === 'ok' ? 'disabled' : status;
+    }
+    if (goneCode === 'ConditionalCheckFailed') return 'removed';
+    if (listCode === 'ConditionalCheckFailed') {
+      const { Item } = await db.doc.send(
+        new GetCommand({
+          TableName: db.table,
+          Key: keys.list(invite.listId),
+          ProjectionExpression: 'PK',
+        }),
+      );
+      return Item ? 'listFull' : 'disabled';
     }
     // The list is gone.
     return 'disabled';

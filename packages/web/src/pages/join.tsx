@@ -24,6 +24,11 @@ const problems = {
     'This invite link has reached its limit',
     'Ask the person who sent it for a new one.',
   ],
+  removed: [
+    'The list owner removed you from this list',
+    'Ask the owner to send you an email invite if you should be back in.',
+  ],
+  listFull: ['This list is full', 'Ask the list owner to make room.'],
   used: [
     'This email invite has already been used',
     'Each email invite is for one person. Ask for a new one.',

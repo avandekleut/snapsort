@@ -648,8 +648,25 @@ mode), leaving a list.
   invite, and it shows "not joined yet" until then. Capped at 50 a day per
   owner (`countHits`).
 - **Removing a person** asks for confirmation (their ranking is deleted and
-  can't be undone). They can rejoin while a link is on, so "Turn off" or
-  "Remove everyone from this link" plus "New address" is the real lockout.
+  can't be undone). It leaves a "removed" record (`GONE#<u>`, `how: removed`):
+  joining through any link of that list is refused ("The list owner removed you
+  from this list.", 403; the preview says `removed`), even a new link. An email
+  invite from the owner to that person lifts it (it is the owner letting them
+  back in; the invite they used before is deleted when they are removed, so it
+  can't be reused), and so would the owner re-adding them if that ever exists.
+  The record is per account: someone on an anonymous session can clear their
+  cookies and arrive as a new person, so for a real lockout use "Confirmed email
+  required" or turn the link off and make a new one. "Remove everyone from this
+  link" removes the same way.
+- **Members per list** are capped at `LIMITS.membersPerList` (500). The List
+  item holds a `memberCount`; joining adds one in the same `TransactWrite` as
+  the member row, conditional on `memberCount < cap` (so two people can't take
+  the last place together), and removing, leaving and a sign-in merge that drops
+  a duplicate membership take one off. A full list answers a join with 409
+  `limit_reached` ("This list is full. Ask the list owner to make room.", and
+  the preview says `listFull`). Lists made before the counter existed get it
+  set from their real member rows the first time someone joins. The owner
+  doesn't count.
 - **The owner ranks too** by default ("I'm ranking too", can be turned off, for
   example when only running a draft).
 - **Shared lists on the home page** show under "Shared with you" and open the
@@ -684,7 +701,9 @@ how they joined, link id or email-invite id, joinedAt), `INVITE#<id>` (label,
 plaintext token, expiry, max uses, `joinCount`, enabled; GSI1 `JOIN#<sha256
 token>` / `JOIN` finds it from a link), `EMAILINV#<hash>` (address, token hash,
 status). Joining is one `TransactWrite`: member put (if absent), `joinCount`
-increment with the max-uses condition. Routes (all under `/api`):
+increment with the max-uses condition, `memberCount` increment on the list with
+the cap condition, and (for a link) a check that there is no `removed` record
+for the person. Routes (all under `/api`):
 `GET /join/:token` (preview, no side effects) and `POST /join/:token`;
 `GET /lists/:id/people`, `GET /lists/:id/membership`, `PATCH /lists/:id/members/me`
 (own name), `PATCH` and `DELETE /lists/:id/members/:userId`;
@@ -994,10 +1013,11 @@ that knows the layout.
 | Email        | `EMAIL#<e>`   | `EMAIL`                       |                       |              | userId (uniqueness and lookup by address)                                     |
 | Magic link   | `LINK#<hash>` | `LINK`                        |                       |              | userId of the requester, email, `ttl` (SHA-256 of the token)                  |
 | Rate counter | `RATE#<s>`    | `RATE`                        |                       |              | count, `ttl`; `<s>` is `user:<u>:<hour>` or `email:<e>:<hour>`                |
-| List         | `LIST#<l>`    | `META`                        | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, ownerId, timestamps                                |
+| List         | `LIST#<l>`    | `META`                        | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, memberCount, ownerId, timestamps                   |
 | Item         | `LIST#<l>`    | `ITEM#<i>`                    |                       |              | label, copies, details, image link, imageKey, thumbhash, position             |
 | Ranking      | `LIST#<l>`    | `RANK#<u>`                    | `USER#<u>`            | `RANK#<l>`   | the person's whole ranking state, `version`, updatedAt                        |
 | Member       | `LIST#<l>`    | `MEMBER#<u>`                  | `USER#<u>`            | `MEMBER#<l>` | name, how they joined (link or email invite), joinedAt                        |
+| Gone         | `LIST#<l>`    | `GONE#<u>`                    | `USER#<u>`            | `GONE#<l>`   | `how` (`removed` or `left`), at: why a person isn't in the list any more      |
 | Draft run    | `LIST#<l>`    | `RESULT`                      |                       |              | latest run: runId, seed, settings used, who counted, counts, ranking versions |
 | Run data     | `LIST#<l>`    | `RESULTDATA#<run>#<a\|s>#<n>` |                       |              | chunks of JSON: the result (`a`) and the rankings it used (`s`)               |
 | Invite link  | `LIST#<l>`    | `INVITE#<i>`                  | `JOIN#<sha256 token>` | `JOIN`       | label, token, expiry, max uses, joinCount, enabled                            |

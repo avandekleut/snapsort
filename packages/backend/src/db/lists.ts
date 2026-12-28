@@ -139,6 +139,8 @@ export async function createList(
               ...keys.list(list.id),
               ...listIndexKeys(ownerId, list.id),
               ...list,
+              // Members who joined, checked against the cap when someone joins.
+              memberCount: 0,
             },
             ConditionExpression: 'attribute_not_exists(PK)',
           },
