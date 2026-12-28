@@ -1,5 +1,5 @@
 /** The one-time "hold a row to move it" hint: shown until the first move or a dismissal. */
-export const HINT_KEY = 'snapsort:drag-hint-done';
+const HINT_KEY = 'snapsort:drag-hint-done';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 

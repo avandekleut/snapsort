@@ -29,7 +29,7 @@ export interface SnapshotPerson {
   unwanted: string[];
 }
 
-export interface SnapshotItem {
+interface SnapshotItem {
   id: string;
   label: string;
   copies: number;

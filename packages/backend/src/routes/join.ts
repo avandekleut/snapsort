@@ -22,7 +22,7 @@ import type { SessionEnv } from '../session';
  * random "Colour Animal". It is a copy: renaming on the list doesn't touch the
  * account.
  */
-export function joinName(
+function joinName(
   accountName: string | null | undefined,
   taken: ReadonlySet<string>,
 ): string {

@@ -58,7 +58,7 @@ export async function signOut() {
 }
 
 /** Everything held here belongs to the old identity: drop it and load again. */
-export function afterIdentityChange() {
+function afterIdentityChange() {
   resetSession();
   void queryClient.invalidateQueries({ queryKey: meKey });
 }

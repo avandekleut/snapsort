@@ -4,7 +4,8 @@
  * position in React state, which only updates after a render. Keys pressed
  * faster than that (key repeat, automation, a busy phone) all saw the same
  * old position, so a second ArrowUp repeated the first: one move, not two,
- * and a scrolling step could swallow a key outright.
+ * and a scrolling step could swallow a key outright. The same goes for the
+ * first key after the pickup: see `hold`.
  */
 export class KeyQueue<E> {
   private queue: E[] = [];
@@ -22,6 +23,17 @@ export class KeyQueue<E> {
     /** Longest to wait for the position to change (a step may not move it). */
     private patience = 150,
   ) {}
+
+  /**
+   * Call right after the pickup key, before the screen has caught up: the
+   * first queued key then waits for the position to appear (the dragged row
+   * isn't known to dnd-kit until it renders), instead of running at once
+   * against no position and being lost.
+   */
+  hold() {
+    this.lastKey = this.position();
+    this.lastAt = this.now();
+  }
 
   push(event: E) {
     this.queue.push(event);

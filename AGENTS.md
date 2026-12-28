@@ -6,8 +6,9 @@
   commit that does it.
 - `docs/rank-maximal-allocation.md` holds the research behind the allocation
   algorithm and its test cases.
-- Node 22 (`.nvmrc`), Yarn 4. Run `yarn test:unit` and `yarn type-check`
-  before calling work done.
+- Node 22 (`.nvmrc`), Yarn 4. Run `yarn test:unit`, `yarn type-check`,
+  `yarn lint` and `yarn knip` before calling work done (and
+  `yarn test:integration` when the backend changed).
 - Write the allocation tests listed in `DESIGN.md` before the allocation code.
 - Commit straight to `main` as work goes, in small commits. No branches or
   pull requests. There is no remote yet, so don't push.

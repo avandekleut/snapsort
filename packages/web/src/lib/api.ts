@@ -34,7 +34,7 @@ export const request: typeof fetch = async (input, init) => {
 };
 
 /** The typed client: `api.api.lists.$get()` etc. (the app mounts everything under /api). */
-export const client = hc<App>(
+const client = hc<App>(
   typeof location === 'undefined' ? 'http://localhost' : location.origin,
   { fetch: request },
 );

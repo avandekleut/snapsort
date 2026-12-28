@@ -2,7 +2,7 @@
 export const KEEP_BANNER_KEY = 'snapsort.keep-banner-dismissed';
 
 /** Guests with this many lists or more get the "only on this device" line. */
-export const KEEP_BANNER_MIN_LISTS = 3;
+const KEEP_BANNER_MIN_LISTS = 3;
 
 export const showKeepBanner = (s: {
   hasEmail: boolean;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { KeyQueue } from './key-queue';
 
-function setup() {
-  let position = 'p0';
+function setup(start = 'p0') {
+  let position = start;
   let time = 0;
   const handled: string[] = [];
   const pending: (() => void)[] = [];
@@ -63,5 +63,26 @@ describe('KeyQueue', () => {
     t.render('p1');
     t.queue.push('b');
     expect(t.handled).toEqual(['a', 'b']);
+  });
+
+  it('after hold(), keeps the first key back until the position appears', () => {
+    // Space, arrow, space in one burst: the pickup has not rendered yet.
+    const t = setup('');
+    t.queue.hold();
+    t.queue.push('down');
+    t.queue.push('drop');
+    expect(t.handled).toEqual([]);
+    t.render('p0');
+    expect(t.handled).toEqual(['down']);
+    t.render('p1');
+    expect(t.handled).toEqual(['down', 'drop']);
+  });
+
+  it('after hold(), still runs the first key if the position never appears', () => {
+    const t = setup('');
+    t.queue.hold();
+    t.queue.push('down');
+    t.tick(200);
+    expect(t.handled).toEqual(['down']);
   });
 });

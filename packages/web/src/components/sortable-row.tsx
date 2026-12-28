@@ -71,6 +71,7 @@ class RowKeyboardSensor extends KeyboardSensor {
       },
       (fn) => requestAnimationFrame(fn),
     );
+    keys.hold();
     const seen = new WeakSet<Event>();
     const accept = (event: Event) => {
       if (event === props.event || seen.has(event)) return;

@@ -61,7 +61,6 @@ export async function mergeAnonymousUser(
   const mine = await listsOwnedBy(db, fromId);
   const room = Math.max(0, cap - (await listsOwnedBy(db, toId)).length);
   const moving = mine.slice(0, room);
-  let left = mine.length - moving.length;
   let moved = 0;
   /** Lists where this person's id may be in a stored draft run. */
   const touched = new Set<string>();
@@ -91,7 +90,7 @@ export async function mergeAnonymousUser(
   const stillOwned = new Set(
     (await listsOwnedBy(db, fromId)).map((list) => list.id),
   );
-  left = stillOwned.size;
+  const left = stillOwned.size;
 
   // Memberships (lists others invited the anonymous user to) move before the
   // rankings on them. If the account owns the list or is a member already, the

@@ -417,7 +417,7 @@ export function resultsRoutes({ db }: Deps) {
           tied: tie.ids,
           chosen,
           how: body.how,
-          by: owner?.name ?? 'The owner',
+          by: owner?.name ?? 'the owner',
           at: new Date().toISOString(),
           ...(body.how === 'random' ? { seed } : {}),
         };

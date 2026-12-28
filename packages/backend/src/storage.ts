@@ -16,9 +16,9 @@ import type { Config } from './config';
 const SIZES: ImageSize[] = ['full', 'thumb'];
 const UPLOAD_SECONDS = 300;
 
-export const tmpKey = (listId: string, uploadId: string, size: ImageSize) =>
+const tmpKey = (listId: string, uploadId: string, size: ImageSize) =>
   `tmp/${listId}/${uploadId}/${size}`;
-export const imageKey = (listId: string, key: string, size: ImageSize) =>
+const imageKey = (listId: string, key: string, size: ImageSize) =>
   `img/lists/${listId}/${key}/${size}`;
 
 export interface Storage {

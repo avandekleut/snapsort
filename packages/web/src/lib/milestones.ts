@@ -10,7 +10,7 @@ export interface Milestone {
 }
 
 /** Estimated comparisons below which a list has no milestones (about 12 items). */
-export const MILESTONES_FROM = 30;
+const MILESTONES_FROM = 30;
 
 const HALFWAY: Milestone = { at: 50, label: 'Halfway' };
 const QUARTER: Milestone = { at: 25, label: '25%' };
