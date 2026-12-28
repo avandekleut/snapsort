@@ -229,13 +229,7 @@ function RestartPassButton({
   );
 }
 
-export function ResortButton({
-  list,
-  onDone,
-}: {
-  list: List;
-  onDone?: () => void;
-}) {
+function ResortButton({ list, onDone }: { list: List; onDone?: () => void }) {
   const doResort = useResort(list, onDone);
   return (
     <Button variant="outline" className="w-full" onClick={doResort}>

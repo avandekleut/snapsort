@@ -19,13 +19,13 @@ import {
 import { LIMITS } from 'shared';
 
 /** "Key: value" lines, in order. */
-export function detailsToText(details: Item['details']): string {
+function detailsToText(details: Item['details']): string {
   return Object.entries(details ?? {})
     .map(([k, v]) => `${k}: ${v}`)
     .join('\n');
 }
 
-export function textToDetails(text: string): Record<string, string> | null {
+function textToDetails(text: string): Record<string, string> | null {
   const out: Record<string, string> = {};
   for (const line of text.split('\n')) {
     const at = line.indexOf(':');
