@@ -481,6 +481,7 @@ function DraftSettingsCard({
         open={confirm}
         title="Run the draft again?"
         confirmLabel="Run again"
+        neutral
         onConfirm={() => void run()}
         onClose={() => setConfirm(false)}
       >
@@ -514,7 +515,10 @@ function LatestRun({
   });
   const got = new Set(results.assignments.map((a) => a.userId)).size;
 
+  const [confirm, setConfirm] = useState(false);
+
   async function again() {
+    setConfirm(false);
     setBusy(true);
     try {
       onDropped(await runDraft(list.id));
@@ -547,8 +551,8 @@ function LatestRun({
         </div>
         <ul aria-label="How choices went" className="flex flex-wrap gap-1.5">
           <Stat label="1st" n={c.first} tone="good" />
-          <Stat label="2nd" n={c.second} />
-          <Stat label="3rd+" n={c.later} />
+          {c.second > 0 && <Stat label="2nd" n={c.second} />}
+          {c.later > 0 && <Stat label="3rd+" n={c.later} />}
           {c.unwanted > 0 && (
             <Stat label="Unwanted" n={c.unwanted} tone="bad" />
           )}
@@ -609,7 +613,9 @@ function LatestRun({
                 variant="outline"
                 className="h-11"
                 disabled={busy}
-                onClick={() => void again()}
+                onClick={() =>
+                  list.settings.resultsShared ? setConfirm(true) : void again()
+                }
               >
                 Run again with latest rankings
               </Button>
@@ -617,6 +623,20 @@ function LatestRun({
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={confirm}
+        title="Run the draft again?"
+        confirmLabel="Run again"
+        neutral
+        onConfirm={() => void again()}
+        onClose={() => setConfirm(false)}
+      >
+        <p>Results are shared, so everyone will see the new ones.</p>
+        <p className="text-muted-foreground">
+          They can change for everyone, not only for people who changed their
+          ranking.
+        </p>
+      </ConfirmDialog>
       <RunBreakdown listId={list.id} results={results} />
       <ShareCard list={list} />
     </section>

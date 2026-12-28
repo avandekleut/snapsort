@@ -12,6 +12,7 @@ export function ConfirmDialog({
   children,
   confirmLabel,
   busy = false,
+  neutral = false,
   error,
   onConfirm,
   onClose,
@@ -21,6 +22,8 @@ export function ConfirmDialog({
   children: ReactNode;
   confirmLabel: string;
   busy?: boolean;
+  /** For a step that isn't a loss (like running again): a normal button. */
+  neutral?: boolean;
   error?: string | null;
   onConfirm: () => void;
   onClose: () => void;
@@ -60,7 +63,11 @@ export function ConfirmDialog({
             Cancel
           </Button>
           <Button
-            className="bg-destructive text-white hover:bg-destructive/90"
+            className={
+              neutral
+                ? undefined
+                : 'bg-destructive text-white hover:bg-destructive/90'
+            }
             disabled={busy}
             onClick={onConfirm}
           >

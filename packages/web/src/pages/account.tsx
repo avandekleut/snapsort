@@ -115,7 +115,7 @@ function DeleteAccount() {
     <section className="flex flex-col gap-2 border-t pt-5">
       <h2 className="text-sm font-medium">Delete my account</h2>
       <p className="text-sm text-muted-foreground">
-        'Deletes your email address and all your lists, rankings and images.'
+        Deletes your email address and all your lists, rankings and images.
       </p>
       <Button
         variant="destructive"
