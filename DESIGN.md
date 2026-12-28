@@ -1267,6 +1267,20 @@ and can be retried from the item. Nothing is kept in the browser afterwards:
 pictures are shown from `/img/...`. Deleting an item or list deletes its images
 on the server; replacing an item's image deletes the old one.
 
+### Editing items: order and picture (agreed 2026-12-28)
+
+- **Order.** The list's own order sets the swipe pass order and the start of
+  "or order them yourself". The owner can drag to reorder on the Items tab
+  (same drag and hold-to-drag as the ranking list) and use a **Sort** menu: A–Z
+  or Shuffle. Saved as one request with new positions. It never changes
+  anyone's ranking, only order for what hasn't started.
+- **Picture.** The item editor offers **Upload** or **Paste link**. A link must
+  be `https://`, previews at once, and says "Couldn't load this image" when
+  broken but can still be saved (still shown straight from its address, never
+  fetched by the server). An item has one picture: uploading replaces a link
+  and the other way round. **Remove picture** clears either. A spreadsheet
+  re-import doesn't fix links on existing items.
+
 ### Importing a spreadsheet
 
 A spreadsheet whose first row is a header (an exact Name/Label/Title/Item,
