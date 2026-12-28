@@ -452,6 +452,10 @@ strips (`FittedImage` in `thumb.tsx`).
   credential: single use, 15 minutes, and only hashes are stored (SHA-256 of
   the link token; HMAC-SHA256 keyed by `SESSION_SECRET` and the link's hash for
   the code, since 8 digits would fall to brute force from a leaked table).
+  If the mail transport refuses the message (SES `MessageRejected`, an
+  unverified sender, a network error), the API answers 502 `email_failed`
+  ("We couldn’t send the email. Try again in a bit.", shown as is) and logs the
+  real cause server-side; the request still counts against the rate limit.
 - **The link is bound to the browser that asked for it.** The request sets a
   random binding cookie (`lb`, or `__Secure-lb` over https): httpOnly,
   `SameSite=Lax` (so it still arrives when the link is opened from an email),

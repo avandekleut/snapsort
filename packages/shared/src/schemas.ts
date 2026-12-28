@@ -603,6 +603,7 @@ export const errorCodes = [
   'wrong_browser',
   'email_required',
   'invite_unavailable',
+  'email_failed',
 ] as const;
 export type ErrorCode = (typeof errorCodes)[number];
 

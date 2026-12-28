@@ -316,21 +316,32 @@ export function emailRoutes(deps: Deps) {
         codeHash: codeHash(config, hash, code),
       });
       const url = `${config.APP_URL}/api/auth/verify?token=${token}`;
-      await mailer.send({
-        to: email,
-        subject: 'Your snapsort link',
-        text: [
-          'Open this link in the same browser where you asked for it, to confirm your email address and sign in:',
-          '',
-          url,
-          '',
-          'If you are reading this on another device, or the link says it is the wrong browser, go back to the browser where you asked and type this code there instead:',
-          '',
-          `Code: ${code.slice(0, 4)} ${code.slice(4)}`,
-          '',
-          `The link and the code work once, for ${LIMITS.linkMinutes} minutes. Never give the code to anyone or type it anywhere else: we will never ask for it. If you didn’t ask for this email, ignore it.`,
-        ].join('\n'),
-      });
+      try {
+        await mailer.send({
+          to: email,
+          subject: 'Your snapsort link',
+          text: [
+            'Open this link in the same browser where you asked for it, to confirm your email address and sign in:',
+            '',
+            url,
+            '',
+            'If you are reading this on another device, or the link says it is the wrong browser, go back to the browser where you asked and type this code there instead:',
+            '',
+            `Code: ${code.slice(0, 4)} ${code.slice(4)}`,
+            '',
+            `The link and the code work once, for ${LIMITS.linkMinutes} minutes. Never give the code to anyone or type it anywhere else: we will never ask for it. If you didn’t ask for this email, ignore it.`,
+          ].join('\n'),
+        });
+      } catch (error) {
+        // The real cause (SES MessageRejected, a bad sender, a network error)
+        // goes to the log; the person only learns that the email didn't go.
+        console.error('Sign-in email failed to send', error);
+        throw new ApiError(
+          502,
+          'email_failed',
+          'We couldn’t send the email. Try again in a bit.',
+        );
+      }
       // The same answer whether or not the address already has an account.
       return c.json({ sent: true }, 202);
     })
