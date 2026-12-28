@@ -46,6 +46,11 @@ export function MyResultsCard({
     <section aria-label="Draft results" className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 rounded-lg border bg-accent p-4">
         <h2 className="font-medium">You got</h2>
+        {!list.settings.resultsShared && (
+          <p className="text-sm text-muted-foreground">
+            Only you can see this until you share the results.
+          </p>
+        )}
         {results.included ? (
           <ReceivedList items={results.mine} empty="No items this time." />
         ) : (

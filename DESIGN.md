@@ -822,9 +822,29 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   `settings.showEveryone`), and the participant card and Check marks in the
   ranking list. A ranking counts as finished like the people list says; a person
   who placed nothing is always left out. Unplaced, pending and swipe-pass items
-  are unlisted, so unwanted. Not built yet: locks and unlocking, "Hand them
-  out" for leftovers, the owner's own "You got" (the owner reads their items
-  in the results), emailing "Results are in", the mode being stored.
+  are unlisted, so unwanted. Not built yet: emailing "Results are in", the mode
+  being stored.
+- **Built (second pass, 2026-12-28):**
+  - **Locks.** Tap an assignment: a sheet with **Lock** / **Unlock** and
+    **Give to…** (pick a counted person; it locks the item to them, replacing
+    the old lock if there was one). Locked rows show a lucide Lock. Each change
+    reruns the stored snapshot with the same seed (undo toast puts the old
+    locks back). Someone who didn't count in the run can't be given an item.
+    A lock to an item the person threw out counts at the unwanted rank, in
+    their standing too (allocation test), and shows as unwanted.
+  - **Hand them out.** With unwanted items "never given" and copies left, the
+    summary offers **Hand them out** when someone could take them: it continues
+    the same rounds as a last resort, within items per person (the owner can't
+    override that yet). Handed-out rows say so. A rerun forgets it, so it is
+    offered again; locks and unlocks keep it.
+  - **Run again keeps locks** that still fit and says which were dropped.
+  - **Owner's own "You got"** card and Check marks on their Ranking tab when
+    they rank too, shared or not ("Only you can see this until you share the
+    results").
+  - **Summary** counts clearly: "13 items to 7 people · 5 first choices · 3
+    second · 5 third or later", then locks and leftovers.
+  - **Spreadsheets:** the header picks name, quantity (copies) and image
+    columns; every other headed column becomes a detail.
 - **Rule for every setting:** a choice that can be reversed is a setting that
   can be changed later, not only a one-off step.
 

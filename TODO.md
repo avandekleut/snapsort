@@ -5,11 +5,9 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Next
 
-2. Rounds, second pass (the Results tab's Draft mode is built, see DESIGN.md):
-   locks and unlocking (rerun on the stored snapshot), "Hand them out" for
-   leftovers (offer it again after a rerun, which drops leftover rounds), the
-   owner's own "You got" card and marks when they rank too, setup from a
-   spreadsheet of items.
+2. Rounds, remaining: the owner overriding items per person when handing out
+   leftovers; undoing a hand-out (only a rerun does it now); emailing "Results
+   are in"; storing the chosen mode.
 
 - Results tab follow-ups: email reminders to people who haven't finished (after
   SES); Pick one and Pick top N modes; live results (maybe).
@@ -70,6 +68,3 @@ this is the backlog. Remove an item in the same commit that does it.
 16. Reordering items on the Items tab; editing an item's image link.
 
 ## Allocation
-
-14. Confirm: someone locked to an unwanted item counts it at the unwanted rank
-    in their "done worst so far" average (helps them in later tie-breaks).

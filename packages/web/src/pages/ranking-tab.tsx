@@ -122,7 +122,11 @@ export function RankingTab({
   const unplaced = unplacedIds(list);
   const done = isDone(list.sort) && !list.triage;
   // Participants hear about the draft here; what they got is marked in the list.
-  const myResults = useMyResults(list.id, !isOwner).data;
+  // The owner too, when they rank: they always see their own items.
+  const myResults = useMyResults(
+    list.id,
+    !isOwner || list.settings.ownerRanks,
+  ).data;
   const received = new Set(
     myResults?.shared ? myResults.mine.map((m) => m.itemId) : [],
   );
@@ -216,7 +220,7 @@ export function RankingTab({
         e.preventDefault();
       }}
     >
-      {!isOwner && (
+      {(!isOwner || (list.settings.ownerRanks && myResults?.shared)) && (
         <MyResultsCard
           list={list}
           results={myResults}

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { Play, Share2, EyeOff, Copy } from 'lucide-react';
+import { Play, Share2, EyeOff, Copy, Gift, X } from 'lucide-react';
 import { useState } from 'react';
 import type { DraftSettings, InviteLink, People, OwnerResults } from 'shared';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -13,7 +13,12 @@ import { Progress } from '@/components/ui/progress';
 import { messageOf } from '@/lib/api';
 import { updateSettings, type List } from '@/lib/lists';
 import { joinUrl, usePeople } from '@/lib/people';
-import { refreshMyResults, runDraft, useOwnerResults } from '@/lib/results';
+import {
+  handOutLeftovers,
+  refreshMyResults,
+  runDraft,
+  useOwnerResults,
+} from '@/lib/results';
 import { showError, showNote, showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
@@ -54,6 +59,7 @@ function whoCounts(people: People): Who[] {
 export function ResultsTab({ list }: { list: List }) {
   const people = usePeople(list.id);
   const results = useOwnerResults(list.id);
+  const [dropped, setDropped] = useState<Dropped>([]);
 
   if (people.isPending || results.isPending)
     return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -79,14 +85,24 @@ export function ResultsTab({ list }: { list: List }) {
   const ran = results.data.run !== null;
   return (
     <section aria-label="Results" className="flex flex-col gap-6">
-      {ran && <LatestRun list={list} results={results.data} />}
+      {dropped.length > 0 && (
+        <DroppedNotice dropped={dropped} onClose={() => setDropped([])} />
+      )}
+      {ran && (
+        <LatestRun list={list} results={results.data} onDropped={setDropped} />
+      )}
       {!ran && <ModePicker />}
       {people.data.members.length === 0 && !ran ? (
         <Explainer listId={list.id} />
       ) : (
         <>
           <Readiness list={list} people={people.data} who={who} />
-          <DraftSettingsCard list={list} who={who} ran={ran} />
+          <DraftSettingsCard
+            list={list}
+            who={who}
+            ran={ran}
+            onDropped={setDropped}
+          />
         </>
       )}
     </section>
@@ -234,14 +250,58 @@ function Readiness({
   );
 }
 
+type Dropped = Awaited<ReturnType<typeof runDraft>>;
+
+/** Locks a rerun couldn't keep, with the reason for each. */
+function DroppedNotice({
+  dropped,
+  onClose,
+}: {
+  dropped: Dropped;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2 rounded-lg border bg-accent p-3 text-sm"
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="font-medium">
+          {dropped.length === 1
+            ? '1 lock no longer fits and was dropped'
+            : `${dropped.length} locks no longer fit and were dropped`}
+        </p>
+        <ul className="text-muted-foreground">
+          {dropped.map((d, i) => (
+            <li key={i}>
+              {d.label} for {d.name}: {d.reason}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="-mt-1 -mr-1 size-11 shrink-0"
+        aria-label="Close"
+        onClick={onClose}
+      >
+        <X />
+      </Button>
+    </div>
+  );
+}
+
 function DraftSettingsCard({
   list,
   who,
   ran,
+  onDropped,
 }: {
   list: List;
   who: Who[];
   ran: boolean;
+  onDropped: (d: Dropped) => void;
 }) {
   const d = list.settings.draft;
   const [busy, setBusy] = useState(false);
@@ -257,7 +317,7 @@ function DraftSettingsCard({
     setConfirm(false);
     setBusy(true);
     try {
-      await runDraft(list.id);
+      onDropped(await runDraft(list.id));
     } catch (e) {
       showError(messageOf(e));
     } finally {
@@ -362,7 +422,15 @@ function DraftSettingsCard({
   );
 }
 
-function LatestRun({ list, results }: { list: List; results: OwnerResults }) {
+function LatestRun({
+  list,
+  results,
+  onDropped,
+}: {
+  list: List;
+  results: OwnerResults;
+  onDropped: (d: Dropped) => void;
+}) {
   const run = results.run!;
   const c = run.counts;
   const [busy, setBusy] = useState(false);
@@ -372,11 +440,29 @@ function LatestRun({ list, results }: { list: List; results: OwnerResults }) {
     hour: 'numeric',
     minute: '2-digit',
   });
+  const got = new Set(results.assignments.map((a) => a.userId)).size;
+  const choices = [
+    `${c.first} first ${c.first === 1 ? 'choice' : 'choices'}`,
+    `${c.second} second`,
+    `${c.later} third or later`,
+    ...(c.unwanted > 0 ? [`${c.unwanted} unwanted`] : []),
+  ];
 
   async function again() {
     setBusy(true);
     try {
-      await runDraft(list.id);
+      onDropped(await runDraft(list.id));
+    } catch (e) {
+      showError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handOut() {
+    setBusy(true);
+    try {
+      await handOutLeftovers(list.id);
     } catch (e) {
       showError(messageOf(e));
     } finally {
@@ -389,18 +475,41 @@ function LatestRun({ list, results }: { list: List; results: OwnerResults }) {
       <div className="flex flex-col gap-2 rounded-lg border bg-card p-4">
         <h2 className="text-lg font-semibold tracking-tight">Draft results</h2>
         <p className="text-sm text-muted-foreground">
-          Run {when} · {persons(run.people.length)}
+          Run {when} · {persons(run.people.length)} counted
         </p>
         <p className="text-sm">
-          {c.first} got their 1st choice, {c.second} their 2nd, {c.later} their
-          3rd or later
-          {c.unwanted > 0 ? `, ${c.unwanted} an unwanted item` : ''}.
+          {plural(c.assigned, 'item')} to {persons(got)} · {choices.join(' · ')}
         </p>
+        {run.locks.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {run.locks.length} locked
+          </p>
+        )}
         <p className="text-sm">
           {c.leftover === 0
             ? 'Every item was handed out.'
             : `${plural(c.leftover, 'item')} left over.`}
+          {run.handedOut && c.assigned > 0
+            ? ' The leftovers were handed out as a last resort.'
+            : ''}
         </p>
+        {run.canHandOut && (
+          <div className="flex flex-col items-end gap-2">
+            <p className="self-start text-sm text-muted-foreground">
+              Hand them out gives people items they threw out, only after
+              everything they wanted is gone, and within the items-per-person
+              limit.
+            </p>
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={busy}
+              onClick={() => void handOut()}
+            >
+              <Gift /> Hand them out
+            </Button>
+          </div>
+        )}
         {run.leftOut.length > 0 && (
           <p className="text-sm text-muted-foreground">
             Not counted:{' '}
@@ -433,7 +542,7 @@ function LatestRun({ list, results }: { list: List; results: OwnerResults }) {
           </div>
         )}
       </div>
-      <RunBreakdown results={results} />
+      <RunBreakdown listId={list.id} results={results} />
       <ShareCard list={list} />
     </section>
   );

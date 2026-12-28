@@ -1,39 +1,10 @@
+import { Lock } from 'lucide-react';
 import { useState } from 'react';
 import type { DraftAssignment, OwnerResults, Received } from 'shared';
+import { AssignmentSheet } from '@/components/assignment-sheet';
 import { CopiesPill } from '@/components/copies-pill';
+import { RankChip } from '@/components/rank-chip';
 import { Segmented } from '@/components/segmented';
-import { cn } from '@/lib/utils';
-
-/** 1st, 2nd, 3rd, 4th, 11th ... */
-export function ordinal(n: number): string {
-  const rest = n % 100;
-  if (rest >= 11 && rest <= 13) return `${n}th`;
-  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`;
-}
-
-/** How the item ranked for the person who got it. */
-export function RankChip({
-  rank,
-  unwanted,
-}: {
-  rank: number;
-  unwanted: boolean;
-}) {
-  return (
-    <span
-      className={cn(
-        'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums',
-        unwanted
-          ? 'bg-destructive/10 text-destructive'
-          : rank === 1
-            ? 'bg-primary/15 text-primary'
-            : 'bg-muted text-muted-foreground',
-      )}
-    >
-      {unwanted ? 'unwanted' : `${ordinal(rank)} choice`}
-    </span>
-  );
-}
 
 /** A person's items with the rank each had for them. */
 export function ReceivedList({
@@ -63,8 +34,15 @@ export function ReceivedList({
 type View = 'person' | 'item';
 
 /** The latest run, By person or By item, with each assignment's rank. */
-export function RunBreakdown({ results }: { results: OwnerResults }) {
+export function RunBreakdown({
+  listId,
+  results,
+}: {
+  listId: string;
+  results: OwnerResults;
+}) {
   const [view, setView] = useState<View>('person');
+  const [open, setOpen] = useState<DraftAssignment | null>(null);
   const run = results.run;
   if (!run) return null;
   const label = new Map(results.items.map((i) => [i.id, i.label]));
@@ -77,12 +55,12 @@ export function RunBreakdown({ results }: { results: OwnerResults }) {
     byPerson.set(a.userId, [...(byPerson.get(a.userId) ?? []), a]);
     byItem.set(a.itemId, [...(byItem.get(a.itemId) ?? []), a]);
   }
-  const received = (a: DraftAssignment): Received => ({
-    itemId: a.itemId,
-    label: label.get(a.itemId) ?? 'Item',
-    rank: a.rank,
-    unwanted: a.unwanted,
-  });
+  // The sheet reads the assignment fresh, so it follows the rerun after a change.
+  const current = open
+    ? (results.assignments.find(
+        (a) => a.userId === open.userId && a.itemId === open.itemId,
+      ) ?? null)
+    : null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -103,10 +81,22 @@ export function RunBreakdown({ results }: { results: OwnerResults }) {
                 className="flex flex-col gap-1 rounded-lg border bg-card p-3"
               >
                 <span className="font-medium">{p.name}</span>
-                <ReceivedList
-                  items={(byPerson.get(p.userId) ?? []).map(received)}
-                  empty="Nothing this time"
-                />
+                {(byPerson.get(p.userId) ?? []).length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Nothing this time
+                  </p>
+                ) : (
+                  <ul className="flex flex-col">
+                    {(byPerson.get(p.userId) ?? []).map((a) => (
+                      <AssignmentRow
+                        key={a.itemId}
+                        assignment={a}
+                        text={label.get(a.itemId) ?? 'Item'}
+                        onOpen={() => setOpen(a)}
+                      />
+                    ))}
+                  </ul>
+                )}
               </li>
             ))
           : results.items.map((i) => {
@@ -128,17 +118,14 @@ export function RunBreakdown({ results }: { results: OwnerResults }) {
                   {got.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Nobody</p>
                   ) : (
-                    <ul className="flex flex-col gap-1.5">
-                      {got.map((a) => (
-                        <li
-                          key={a.userId}
-                          className="flex min-h-9 items-center justify-between gap-2 text-sm"
-                        >
-                          <span className="min-w-0 flex-1 truncate">
-                            {name.get(a.userId) ?? 'Someone'}
-                          </span>
-                          <RankChip rank={a.rank} unwanted={a.unwanted} />
-                        </li>
+                    <ul className="flex flex-col">
+                      {got.map((a, k) => (
+                        <AssignmentRow
+                          key={`${a.userId}-${k}`}
+                          assignment={a}
+                          text={name.get(a.userId) ?? 'Someone'}
+                          onOpen={() => setOpen(a)}
+                        />
                       ))}
                     </ul>
                   )}
@@ -146,6 +133,50 @@ export function RunBreakdown({ results }: { results: OwnerResults }) {
               );
             })}
       </ul>
+      {current && (
+        <AssignmentSheet
+          listId={listId}
+          results={results}
+          assignment={current}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </div>
+  );
+}
+
+/** One assignment in the owner's results: tap it to lock it or give it to someone else. */
+function AssignmentRow({
+  assignment: a,
+  text,
+  onOpen,
+}: {
+  assignment: DraftAssignment;
+  text: string;
+  onOpen: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`${text}${a.locked ? ', locked' : ''}, change`}
+        className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent"
+      >
+        <span className="min-w-0 flex-1 truncate">{text}</span>
+        {a.handedOut && (
+          <span className="shrink-0 text-xs text-muted-foreground">
+            handed out
+          </span>
+        )}
+        {a.locked && (
+          <Lock
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+        )}
+        <RankChip rank={a.rank} unwanted={a.unwanted} />
+      </button>
+    </li>
   );
 }

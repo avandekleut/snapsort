@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { MyResults, OwnerResults } from 'shared';
+import type { DraftLock, MyResults, OwnerResults } from 'shared';
 import { api, failure } from './api';
 import { queryClient } from './query';
 
@@ -39,14 +39,43 @@ export function useMyResults(listId: string, enabled = true) {
   });
 }
 
-/** Runs the draft with the list's saved settings and shows the new result. */
+/** Shows a changed run to the owner, and refreshes what participants may see. */
+function show(listId: string, results: OwnerResults) {
+  queryClient.setQueryData(ownerKey(listId), results);
+  void queryClient.invalidateQueries({ queryKey: mineKey(listId) });
+}
+
+/**
+ * Runs the draft with the list's saved settings and shows the new result.
+ * Returns the locks the new run had to drop (they no longer fit).
+ */
 export async function runDraft(listId: string) {
   const res = await api.lists[':id'].results.run.$post({
     param: { id: listId },
   });
   if (!res.ok) throw await failure(res);
-  queryClient.setQueryData(ownerKey(listId), await res.json());
-  void queryClient.invalidateQueries({ queryKey: mineKey(listId) });
+  const results = await res.json();
+  show(listId, results);
+  return results.dropped;
+}
+
+/** Replaces the locks; the server reruns the stored snapshot around them. */
+export async function setLocks(listId: string, locks: DraftLock[]) {
+  const res = await api.lists[':id'].results.locks.$put({
+    param: { id: listId },
+    json: { locks },
+  });
+  if (!res.ok) throw await failure(res);
+  show(listId, await res.json());
+}
+
+/** Gives the leftovers out as a last resort. */
+export async function handOutLeftovers(listId: string) {
+  const res = await api.lists[':id'].results['hand-out'].$post({
+    param: { id: listId },
+  });
+  if (!res.ok) throw await failure(res);
+  show(listId, await res.json());
 }
 
 /** After the owner changes who may see results. */
