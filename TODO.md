@@ -47,9 +47,11 @@ this is the backlog. Remove an item in the same commit that does it.
 ## Going live
 
 8. Per-IP limit on creating anonymous users (CloudFront WAF rule).
-9. Site deploy step (the stack only outputs bucket names), set `AppUrl` after
-   the first deploy, SES production access; run the SES and Lambda code paths
-   for real.
+9. Verify the owner's address in SES (ca-central-1) so sign-in emails send
+   (the deploy already uses it as MailFrom); then a sending domain
+   (snapsort.page, to be bought) with DKIM/DMARC, SES production access, and a
+   CloudFront alias, certificate and `AppUrl` for it.
+   Sign-in and invites are untested end to end until SES sends.
 10. Fill in the contact address on the privacy page (marked `TODO` in
     `packages/web/src/pages/privacy.tsx`).
 
