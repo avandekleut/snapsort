@@ -164,18 +164,17 @@ function AssignmentRow({
         className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent"
       >
         <span className="min-w-0 flex-1 truncate">{text}</span>
-        {a.handedOut && (
-          <span className="shrink-0 text-xs text-muted-foreground">
-            handed out
-          </span>
-        )}
         {a.locked && (
           <Lock
             aria-hidden
             className="size-3.5 shrink-0 text-muted-foreground"
           />
         )}
-        <RankChip rank={a.rank} unwanted={a.unwanted} />
+        <RankChip
+          rank={a.rank}
+          unwanted={a.unwanted}
+          lastResort={a.handedOut === true}
+        />
       </button>
     </li>
   );

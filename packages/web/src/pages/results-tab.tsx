@@ -1,8 +1,18 @@
 import { Link } from '@tanstack/react-router';
-import { Play, Share2, EyeOff, Copy, Gift, X } from 'lucide-react';
+import {
+  ChevronRight,
+  Copy,
+  EyeOff,
+  Gift,
+  Lock,
+  Play,
+  Share2,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { DraftSettings, InviteLink, People, OwnerResults } from 'shared';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { OwnerName } from '@/components/name-field';
 import { copyText, Sub } from '@/components/people-section';
 import { RunBreakdown } from '@/components/results-view';
 import { Segmented } from '@/components/segmented';
@@ -22,7 +32,8 @@ import {
 import { showError, showNote, showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n: number, word: string) =>
+  `${n} ${n === 1 ? word : word === 'copy' ? 'copies' : `${word}s`}`;
 const persons = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 
 /** An invite link someone can still join through. */
@@ -83,20 +94,22 @@ export function ResultsTab({ list }: { list: List }) {
 
   const who = whoCounts(people.data);
   const ran = results.data.run !== null;
-  return (
-    <section aria-label="Results" className="flex flex-col gap-6">
-      {dropped.length > 0 && (
-        <DroppedNotice dropped={dropped} onClose={() => setDropped([])} />
-      )}
-      {ran && (
-        <LatestRun list={list} results={results.data} onDropped={setDropped} />
-      )}
-      {!ran && <ModePicker />}
+  const setup = (
+    <>
+      <ModePicker />
       {people.data.members.length === 0 && !ran ? (
         <Explainer listId={list.id} />
       ) : (
         <>
           <Readiness list={list} people={people.data} who={who} />
+          {people.data.owner.ranking && people.data.owner.name && (
+            <div className="rounded-lg border bg-card py-1 pr-1 pl-3">
+              <OwnerName
+                name={people.data.owner.name}
+                hint="You rank too. This is the name everyone sees for you."
+              />
+            </div>
+          )}
           <DraftSettingsCard
             list={list}
             who={who}
@@ -105,6 +118,65 @@ export function ResultsTab({ list }: { list: List }) {
           />
         </>
       )}
+    </>
+  );
+  return (
+    <section aria-label="Results" className="flex flex-col gap-6">
+      {dropped.length > 0 && (
+        <DroppedNotice dropped={dropped} onClose={() => setDropped([])} />
+      )}
+      {ran ? (
+        <>
+          <LatestRun
+            list={list}
+            results={results.data}
+            onDropped={setDropped}
+          />
+          <Disclosure
+            title="Draft setup"
+            hint="Who counts, the rules, and running again"
+          >
+            {setup}
+          </Disclosure>
+        </>
+      ) : (
+        setup
+      )}
+    </section>
+  );
+}
+
+/** A section folded away until opened. */
+function Disclosure({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section aria-label={title} className="flex flex-col gap-4">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((x) => !x)}
+        className="flex min-h-14 w-full cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 text-left hover:bg-accent"
+      >
+        <ChevronRight
+          className={cn(
+            'size-4 shrink-0 text-muted-foreground transition-transform',
+            open && 'rotate-90',
+          )}
+        />
+        <span className="flex min-w-0 flex-col">
+          <span className="font-medium">{title}</span>
+          <span className="truncate text-xs text-muted-foreground">{hint}</span>
+        </span>
+      </button>
+      {open && <div className="flex flex-col gap-6">{children}</div>}
     </section>
   );
 }
@@ -441,12 +513,6 @@ function LatestRun({
     minute: '2-digit',
   });
   const got = new Set(results.assignments.map((a) => a.userId)).size;
-  const choices = [
-    `${c.first} first ${c.first === 1 ? 'choice' : 'choices'}`,
-    `${c.second} second`,
-    `${c.later} third or later`,
-    ...(c.unwanted > 0 ? [`${c.unwanted} unwanted`] : []),
-  ];
 
   async function again() {
     setBusy(true);
@@ -472,42 +538,51 @@ function LatestRun({
 
   return (
     <section aria-label="Draft results" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 rounded-lg border bg-card p-4">
-        <h2 className="text-lg font-semibold tracking-tight">Draft results</h2>
-        <p className="text-sm text-muted-foreground">
-          Run {when} · {persons(run.people.length)} counted
-        </p>
-        <p className="text-sm">
-          {plural(c.assigned, 'item')} to {persons(got)} · {choices.join(' · ')}
-        </p>
-        {run.locks.length > 0 && (
-          <p className="text-sm text-muted-foreground">
-            {run.locks.length} locked
-          </p>
-        )}
-        <p className="text-sm">
-          {c.leftover === 0
-            ? 'Every item was handed out.'
-            : `${plural(c.leftover, 'item')} left over.`}
-          {run.handedOut && c.assigned > 0
-            ? ' The leftovers were handed out as a last resort.'
-            : ''}
-        </p>
-        {run.canHandOut && (
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-lg font-semibold tracking-tight">
+            {plural(c.assigned, 'item')} to {persons(got)}
+          </h2>
+          <p className="text-sm text-muted-foreground">Run {when}</p>
+        </div>
+        <ul aria-label="How choices went" className="flex flex-wrap gap-1.5">
+          <Stat label="1st" n={c.first} tone="good" />
+          <Stat label="2nd" n={c.second} />
+          <Stat label="3rd+" n={c.later} />
+          {c.unwanted > 0 && (
+            <Stat label="Unwanted" n={c.unwanted} tone="bad" />
+          )}
+          {run.locks.length > 0 && (
+            <Stat
+              label="Locked"
+              n={run.locks.length}
+              icon={<Lock aria-hidden className="size-3" />}
+            />
+          )}
+        </ul>
+        {c.leftover > 0 && (
           <div className="flex flex-col items-end gap-2">
-            <p className="self-start text-sm text-muted-foreground">
-              Hand them out gives people items they threw out, only after
-              everything they wanted is gone, and within the items-per-person
-              limit.
+            <p className="self-start text-sm">
+              <span className="font-medium">
+                {plural(c.leftover, 'item')} left over
+              </span>
+              {run.canHandOut && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  · last resort, within each person’s limit
+                </span>
+              )}
             </p>
-            <Button
-              variant="outline"
-              className="h-11"
-              disabled={busy}
-              onClick={() => void handOut()}
-            >
-              <Gift /> Hand them out
-            </Button>
+            {run.canHandOut && (
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={busy}
+                onClick={() => void handOut()}
+              >
+                <Gift /> Hand them out
+              </Button>
+            )}
           </div>
         )}
         {run.leftOut.length > 0 && (
@@ -522,7 +597,7 @@ function LatestRun({
           </p>
         )}
         {results.changedSince > 0 && (
-          <div className="mt-1 flex flex-col gap-2 rounded-md bg-accent p-3">
+          <div className="flex flex-col gap-2 rounded-md bg-accent p-3">
             <p className="text-sm">
               {results.changedSince === 1
                 ? '1 person has'
@@ -545,6 +620,33 @@ function LatestRun({
       <RunBreakdown listId={list.id} results={results} />
       <ShareCard list={list} />
     </section>
+  );
+}
+
+/** One count in the summary: "1st ×2". */
+function Stat({
+  label,
+  n,
+  tone,
+  icon,
+}: {
+  label: string;
+  n: number;
+  tone?: 'good' | 'bad';
+  icon?: React.ReactNode;
+}) {
+  return (
+    <li
+      className={cn(
+        'flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums',
+        tone === 'good' && 'bg-primary/15 text-primary',
+        tone === 'bad' && 'bg-destructive/10 text-destructive',
+        !tone && 'bg-muted text-muted-foreground',
+      )}
+    >
+      {icon}
+      {label} ×{n}
+    </li>
   );
 }
 

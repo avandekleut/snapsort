@@ -101,3 +101,33 @@ describe('dev: add test people', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('dev: renaming test people', () => {
+  it('lets the owner rename a test person, and results use the new name', async () => {
+    const owner = new Browser();
+    const listId = await newList(owner, 10, { ownerRanks: false });
+    const added = (await post(owner, listId)).body.added as {
+      userId: string;
+      kind: string;
+    }[];
+    const who = added.find((p) => p.kind === 'finished')!;
+    const res = await owner.json(`/api/lists/${listId}/members/${who.userId}`, {
+      method: 'PATCH',
+      json: { name: 'Renamed Tester' },
+    });
+    expect(res.status).toBe(200);
+    const people = peopleSchema.parse(
+      (await owner.json(`/api/lists/${listId}/people`)).body,
+    );
+    expect(people.members.find((m) => m.userId === who.userId)!.name).toBe(
+      'Renamed Tester',
+    );
+    const ran = await owner.json(`/api/lists/${listId}/results/run`, {
+      method: 'POST',
+    });
+    expect(ran.status).toBe(201);
+    expect(ran.body.run.people.map((p: { name: string }) => p.name)).toContain(
+      'Renamed Tester',
+    );
+  });
+});

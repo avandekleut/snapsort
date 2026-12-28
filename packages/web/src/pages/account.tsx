@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
+import { YourNameForm } from '@/components/name-field';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { messageOf } from '@/lib/api';
@@ -15,7 +16,11 @@ export function AccountPage() {
     return (
       <main className="flex flex-1 flex-col items-center pt-[12vh] pb-8">
         <div className="w-full max-w-sm rounded-xl border bg-card p-6 shadow-sm">
-          <SignInForm card mergeNote onSignedIn={() => void navigate({ to: '/' })} />
+          <SignInForm
+            card
+            mergeNote
+            onSignedIn={() => void navigate({ to: '/' })}
+          />
         </div>
       </main>
     );
@@ -33,11 +38,25 @@ export function AccountPage() {
         email && (
           <>
             <SignedIn email={email} />
+            <MyName name={me.data?.name ?? ''} />
             <DeleteAccount />
           </>
         )
       )}
     </main>
+  );
+}
+
+function MyName({ name }: { name: string }) {
+  return (
+    <section className="flex flex-col gap-2 border-t pt-5">
+      <h2 className="text-sm font-medium">Your name</h2>
+      <p className="text-sm text-muted-foreground">
+        Shown to people on lists you own and in their results. You can change it
+        any time.
+      </p>
+      <YourNameForm key={name} initial={name} />
+    </section>
   );
 }
 

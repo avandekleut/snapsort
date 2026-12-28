@@ -23,6 +23,7 @@ import {
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { SignInForm } from '@/components/sign-in-form';
 import { Segmented } from '@/components/segmented';
+import { OwnerName } from '@/components/name-field';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
@@ -205,13 +206,15 @@ function PeopleList({ list, people }: { list: List; people: People }) {
   return (
     <Sub title={`${persons(people.members.length)} joined`}>
       <ul className="flex flex-col gap-1.5">
-        <li className="flex min-h-14 flex-col justify-center rounded-lg border bg-card px-3 py-2">
-          <span className="font-medium">You</span>
-          <span className="text-xs text-muted-foreground">
-            {people.owner.ranking && people.owner.progress
-              ? progressText(people.owner.progress)
-              : 'not ranking'}
-          </span>
+        <li className="flex min-h-14 flex-col justify-center rounded-lg border bg-card py-1 pr-1 pl-3">
+          <OwnerName
+            name={people.owner.name ?? 'You'}
+            hint={`You · ${
+              people.owner.ranking && people.owner.progress
+                ? progressText(people.owner.progress)
+                : 'not ranking'
+            }`}
+          />
         </li>
         {people.members.map((m) => (
           <PersonRow
@@ -743,13 +746,13 @@ function AccountName({ initial }: { initial: string }) {
   return (
     <Input
       className="h-12 text-base"
-      placeholder="Your email address is shown if empty"
       value={name ?? initial}
       maxLength={LIMITS.memberName}
       onChange={(e) => setName(e.target.value)}
       onBlur={() => {
-        if (name === null || name.trim() === initial) return;
-        setAccountName(name.trim() || null)
+        if (name === null || !name.trim() || name.trim() === initial)
+          return setName(null);
+        setAccountName(name.trim())
           .then(() => queryClient.invalidateQueries({ queryKey: meKey }))
           .then(() => setName(null))
           .catch((e: unknown) => showError(`Couldn’t save: ${messageOf(e)}`));

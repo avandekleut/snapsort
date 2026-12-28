@@ -18,7 +18,7 @@ import { getItems } from '../db/lists';
 import { listMembers } from '../db/members';
 import { getRankingsForList, rankingVersions } from '../db/ranking';
 import { getRunData, getRunMeta, saveRun, type RunMeta } from '../db/results';
-import { countHits, getUser } from '../db/users';
+import { countHits, ensureDisplayName } from '../db/users';
 import {
   checkLocks,
   computeDraft,
@@ -43,23 +43,36 @@ async function candidatesOf(
   db: Db,
   list: { id: string; ownerId: string; settings: { ownerRanks: boolean } },
 ): Promise<Omit<Candidate, 'row'>[]> {
-  const [owner, members] = await Promise.all([
-    list.settings.ownerRanks ? getUser(db, list.ownerId) : null,
-    listMembers(db, list.id),
-  ]);
+  const members = await listMembers(db, list.id);
+  const ownerName = list.settings.ownerRanks
+    ? await ensureDisplayName(
+        db,
+        list.ownerId,
+        new Set(members.map((m) => m.name)),
+      )
+    : null;
   return [
     ...(list.settings.ownerRanks
-      ? [{ userId: list.ownerId, name: owner?.name ?? 'The owner' }]
+      ? [{ userId: list.ownerId, name: ownerName ?? 'The owner' }]
       : []),
     ...members.map((m) => ({ userId: m.userId, name: m.name })),
   ];
+}
+
+/** Names as they are now: a rename shows in results without a rerun. */
+function renamed<T extends { userId: string; name: string }>(
+  people: T[],
+  now: { userId: string; name: string }[],
+): T[] {
+  const name = new Map(now.map((p) => [p.userId, p.name]));
+  return people.map((p) => ({ ...p, name: name.get(p.userId) ?? p.name }));
 }
 
 async function ownerView(
   db: Db,
   listId: string,
   meta: RunMeta | null,
-  who: { userId: string }[],
+  who: { userId: string; name: string }[],
 ): Promise<OwnerResults> {
   if (!meta)
     return {
@@ -80,6 +93,8 @@ async function ownerView(
   return {
     run: {
       ...run,
+      people: renamed(run.people, who),
+      leftOut: renamed(run.leftOut, who),
       locks: run.locks ?? [],
       handedOut: run.handedOut ?? false,
       canHandOut: run.canHandOut ?? false,
@@ -345,7 +360,10 @@ export function resultsRoutes({ db }: Deps) {
           everyone:
             list.settings.showEveryone && list.settings.resultsShared
               ? {
-                  people: meta.people.map((p) => ({
+                  people: renamed(
+                    meta.people,
+                    await candidatesOf(db, list),
+                  ).map((p) => ({
                     ...p,
                     items: data.assignments
                       .filter((a) => a.userId === p.userId)

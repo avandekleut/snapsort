@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
+import { NameInput } from '@/components/name-field';
 import { SignInForm } from '@/components/sign-in-form';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
 import { useMe } from '@/lib/me';
 import { setMyName, useMembership } from '@/lib/people';
-import { LIMITS } from 'shared';
 
 const seenKey = (listId: string) => `snapsort.done-prompt.${listId}`;
 
@@ -69,13 +68,7 @@ export function MemberDonePrompt({ listId }: { listId: string }) {
       className="flex flex-col gap-3 rounded-lg border bg-accent p-4"
     >
       <h2 className="font-medium">Done! Add your name</h2>
-      <Input
-        aria-label="Your name"
-        className="h-12 text-base"
-        value={name ?? current}
-        maxLength={LIMITS.memberName}
-        onChange={(e) => setName(e.target.value)}
-      />
+      <NameInput value={name ?? current} onChange={setName} />
       {!hasEmail && (
         <div className="flex flex-col gap-2 text-sm">
           <p>

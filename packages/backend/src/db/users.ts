@@ -9,6 +9,7 @@ import type { User } from 'shared';
 import { cancellationCodes, isConditionFailure, type Db } from './client';
 import { keys } from './keys';
 import { newId } from '../ids';
+import { randomName } from '../names';
 
 interface UserRow {
   id: string;
@@ -278,6 +279,38 @@ export async function countHits(
     }),
   );
   return Attributes?.hits as number;
+}
+
+/**
+ * The name everyone sees for this person. Someone who never chose one gets a
+ * random name ("Blue Otter", not in `taken`) that is kept, so it stays the same
+ * until they change it.
+ */
+export async function ensureDisplayName(
+  db: Db,
+  id: string,
+  taken: ReadonlySet<string>,
+): Promise<string | null> {
+  const user = await getUser(db, id);
+  if (!user) return null;
+  if (user.name) return user.name;
+  const name = randomName(taken);
+  try {
+    await db.doc.send(
+      new UpdateCommand({
+        TableName: db.table,
+        Key: keys.user(id),
+        UpdateExpression: 'SET #n = :n',
+        ConditionExpression: 'attribute_not_exists(#n)',
+        ExpressionAttributeNames: { '#n': 'name' },
+        ExpressionAttributeValues: { ':n': name },
+      }),
+    );
+    return name;
+  } catch (error) {
+    if (!isConditionFailure(error)) throw error;
+    return (await getUser(db, id))?.name ?? name;
+  }
 }
 
 /** Sets (or with null, removes) the name a person is shown to others by. */

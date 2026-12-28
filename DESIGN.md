@@ -616,6 +616,15 @@ mode), leaving a list.
   - **Confirmed email required** (needed for drafts): confirm an email first,
     then rank. A draft only runs with this setting, since items go to real
     people and anonymous joining lets one person join several times.
+- **Display names.** Everyone has one, the owner too. The owner's is the
+  account name (`PATCH /me`, same length rule as members). An owner without one
+  gets a random "Colour Animal" the first time it is needed (the People tab or a
+  draft where the owner ranks), kept for good, so "The owner" never shows. Set it
+  on the Account page, from the pencil on the owner's row (People tab, and the
+  Draft setup section), or any time. Participants set theirs in "Done! Add your
+  name"; both use `NameInput`. Results store ids, not names: names resolve at
+  read time from current membership, so a rename shows on the next read with no
+  rerun. Test people are ordinary members, so the owner can rename them too.
 - **The owner's people list:** name (the owner can rename anyone), how they
   joined, progress (joined, N% ranked, done, new items to place), remove.
 - **Settings** (`settings.joinMode`: `anyone` | `email`; `settings.ownerRanks`;
@@ -796,8 +805,14 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   When rankings changed since, the owner sees "3 people changed their ranking
   since this run" and **Run again with latest rankings** (warns that results
   can change for everyone; keeps locks). Live results: maybe later.
-- **Owner results:** a summary card (date, people, how many got their 1st, 2nd,
-  3rd+ choice; leftovers with "Hand them out"), then By person / By item, each
+- **Layout after a run:** results first; the mode picker, readiness, owner
+  name and draft settings fold into a collapsed **Draft setup** section (open
+  by default before the first run). A summary card: headline "7 items to 5
+  people", stat chips (1st ×2, 2nd ×2, 3rd+ ×1, Unwanted, Locked), one
+  leftovers line with **Hand them out**. Rows carry one marker: a rank chip,
+  which reads "last resort" for handed-out leftovers and "unwanted" for
+  unwanted items.
+- **Owner results:** the summary card above, then By person / By item, each
   assignment with its rank and a lock mark. Tap an assignment to lock it or
   give the item to someone else (a lock), then rerun.
 - **Sharing results.** Results are private to the owner until **Share

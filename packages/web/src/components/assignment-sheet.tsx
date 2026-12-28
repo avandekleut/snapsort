@@ -89,7 +89,11 @@ export function AssignmentSheet({
             </h2>
             <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>{name(assignment.userId)}</span>
-              <RankChip rank={assignment.rank} unwanted={assignment.unwanted} />
+              <RankChip
+                rank={assignment.rank}
+                unwanted={assignment.unwanted}
+                lastResort={assignment.handedOut === true}
+              />
             </p>
           </div>
           <Button

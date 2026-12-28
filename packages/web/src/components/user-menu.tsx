@@ -58,9 +58,16 @@ export function UserMenu() {
           role="menu"
           className="absolute top-12 right-0 z-50 w-60 overflow-hidden rounded-lg border bg-card py-1 shadow-lg"
         >
-          <p className="truncate px-3 py-2 text-xs text-muted-foreground">
-            {email}
-          </p>
+          <div className="flex flex-col px-3 py-2">
+            {me.data?.name && (
+              <span className="truncate text-sm font-medium">
+                {me.data.name}
+              </span>
+            )}
+            <span className="truncate text-xs text-muted-foreground">
+              {email}
+            </span>
+          </div>
           <Link
             to="/account"
             role="menuitem"

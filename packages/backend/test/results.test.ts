@@ -535,3 +535,57 @@ describe('draft: leftovers and the owner', () => {
     expect(ownerId).toBeTruthy();
   });
 });
+
+describe('draft: names', () => {
+  it('gives an owner who ranks a random name, keeps it, and follows a change in results', async () => {
+    const s = await setup(3, { ownerRanks: true });
+    const [a, b, c] = s.ids as [string, string, string];
+    await rank(s.owner, s.listId, state([a, b, c]), 0);
+    const ran = ownerResultsSchema.parse((await run(s)).body);
+    const ownerId = (await s.owner.me()).id;
+    const first = ran.run!.people.find((p) => p.userId === ownerId)!.name;
+    expect(first).toMatch(/^\S+ \S+/);
+    expect(first).not.toBe('The owner');
+    // The same name next time, and the people screen agrees.
+    const people = (await s.owner.json(`/api/lists/${s.listId}/people`)).body;
+    expect(people.owner.name).toBe(first);
+    // Changing the account name shows up without running again.
+    expect(
+      (
+        await s.owner.json('/api/me', {
+          method: 'PATCH',
+          json: { name: 'Sam Owner' },
+        })
+      ).status,
+    ).toBe(200);
+    const read = ownerResultsSchema.parse(
+      (await s.owner.json(`/api/lists/${s.listId}/results`)).body,
+    );
+    expect(read.run!.people.find((p) => p.userId === ownerId)!.name).toBe(
+      'Sam Owner',
+    );
+    expect(read.run!.runId).toBe(ran.run!.runId);
+  });
+
+  it('shows a renamed member in results and in what others see, on the next read', async () => {
+    const s = await setup(3, { ownerRanks: false });
+    const [a, b, c] = s.ids as [string, string, string];
+    const p = await member(s, state([a, b, c]));
+    await member(s, state([b, a, c]));
+    ownerResultsSchema.parse((await run(s)).body);
+    const renameRes = await s.owner.json(
+      `/api/lists/${s.listId}/members/${p.id}`,
+      { method: 'PATCH', json: { name: 'Pat Renamed' } },
+    );
+    expect(renameRes.status).toBe(200);
+    const read = ownerResultsSchema.parse(
+      (await s.owner.json(`/api/lists/${s.listId}/results`)).body,
+    );
+    expect(read.run!.people.map((x) => x.name)).toContain('Pat Renamed');
+    await setSettings(s, { resultsShared: true });
+    const seen = myResultsSchema.parse(
+      (await p.b.json(`/api/lists/${s.listId}/my-results`)).body,
+    );
+    expect(seen.everyone!.people.map((x) => x.name)).toContain('Pat Renamed');
+  });
+});

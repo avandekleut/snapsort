@@ -11,9 +11,12 @@ export function ordinal(n: number): string {
 export function RankChip({
   rank,
   unwanted,
+  lastResort,
 }: {
   rank: number;
   unwanted: boolean;
+  /** Given out by "Hand them out": one marker instead of "unwanted". */
+  lastResort?: boolean;
 }) {
   return (
     <span
@@ -26,7 +29,11 @@ export function RankChip({
             : 'bg-muted text-muted-foreground',
       )}
     >
-      {unwanted ? 'unwanted' : `${ordinal(rank)} choice`}
+      {lastResort
+        ? 'last resort'
+        : unwanted
+          ? 'unwanted'
+          : `${ordinal(rank)} choice`}
     </span>
   );
 }

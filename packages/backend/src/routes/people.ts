@@ -30,8 +30,13 @@ import {
   rerankItemForEveryone,
   resetInviteLink,
 } from '../db/members';
-import { countHits, ensureUser, peekHits } from '../db/users';
-import { getUser } from '../db/users';
+import {
+  countHits,
+  ensureDisplayName,
+  ensureUser,
+  getUser,
+  peekHits,
+} from '../db/users';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
 import { newToken } from '../ids';
@@ -102,13 +107,18 @@ export function peopleRoutes(deps: Deps) {
           listEmailInvites(db, list.id),
           getItemIds(db, list.id),
         ]);
+        const ownerName = await ensureDisplayName(
+          db,
+          list.ownerId,
+          new Set(members.map((m) => m.name)),
+        );
         const progress = await progressByUser(db, list.id, itemIds);
         const none = personProgress(itemIds, null);
         const used = await peekHits(db, `invite:${list.ownerId}`, DAY);
         const body: People = {
           owner: {
             userId: list.ownerId,
-            name: owner?.name ?? null,
+            name: ownerName ?? owner?.name ?? null,
             ranking: list.settings.ownerRanks,
             progress: list.settings.ownerRanks
               ? (progress.get(list.ownerId) ?? none)
