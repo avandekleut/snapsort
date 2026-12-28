@@ -407,7 +407,7 @@ function DraftSettingsCard({
           options={[
             { value: 'one', label: 'One' },
             { value: 'upTo', label: 'Up to N' },
-            { value: 'all', label: 'Until gone' },
+            { value: 'all', label: 'Unlimited' },
           ]}
           onChange={(items) => change({ items })}
         />
