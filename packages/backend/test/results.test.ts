@@ -277,6 +277,9 @@ describe('draft: snapshots and seeds', () => {
           assigned: 0,
           leftover: 0,
         },
+        locks: [],
+        handedOut: false,
+        canHandOut: false,
         versions: {},
       },
       { assignments: [], items: [] },
@@ -284,5 +287,251 @@ describe('draft: snapshots and seeds', () => {
     );
     expect(meta.chunks.s).toBeGreaterThan(1);
     expect(await getRunData(deps.db, s.listId, meta, 's')).toEqual(snapshot);
+  });
+});
+
+type S = Awaited<ReturnType<typeof setup>>;
+const putLocks = (s: S, locks: { userId: string; itemId: string }[]) =>
+  s.owner.json(`/api/lists/${s.listId}/results/locks`, {
+    method: 'PUT',
+    json: { locks },
+  });
+const handOut = (s: S) =>
+  s.owner.json(`/api/lists/${s.listId}/results/hand-out`, { method: 'POST' });
+const draft = (over: object) => ({
+  items: 'one',
+  max: 3,
+  unwanted: 'never',
+  sameItemTwice: false,
+  includeUnfinished: false,
+  ...over,
+});
+const got = (
+  r: { assignments: { userId: string; itemId: string }[] },
+  u: string,
+) => r.assignments.filter((a) => a.userId === u).map((a) => a.itemId);
+
+describe('draft: locks', () => {
+  it('locks rerun on the stored snapshot, and unlocking everything gives back the original', async () => {
+    const s = await setup(4, { ownerRanks: false });
+    const [a, b, c, d] = s.ids as [string, string, string, string];
+    const p1 = await member(s, state([a, b, c, d]));
+    const p2 = await member(s, state([a, c, b, d]));
+    await member(s, state([a, d, c, b]));
+    await setSettings(s, { draft: draft({ items: 'upTo', max: 2 }) });
+    const original = ownerResultsSchema.parse((await run(s)).body);
+    const winner = original.assignments.find((x) => x.itemId === a)!.userId;
+    const loser = [p1.id, p2.id].find((u) => u !== winner) ?? p1.id;
+
+    const locked = await putLocks(s, [{ userId: loser, itemId: a }]);
+    expect(locked.status).toBe(200);
+    const after = ownerResultsSchema.parse(locked.body);
+    expect(after.run!.seed).toBe(original.run!.seed);
+    expect(after.run!.ranAt).toBe(original.run!.ranAt);
+    expect(after.run!.locks).toEqual([{ userId: loser, itemId: a }]);
+    expect(got(after, loser)).toContain(a);
+    expect(after.assignments.filter((x) => x.itemId === a)).toEqual([
+      expect.objectContaining({ userId: loser, locked: true }),
+    ]);
+    // The same answer when read back.
+    const read = ownerResultsSchema.parse(
+      (await s.owner.json(`/api/lists/${s.listId}/results`)).body,
+    );
+    expect(read.assignments).toEqual(after.assignments);
+
+    const back = ownerResultsSchema.parse((await putLocks(s, [])).body);
+    expect(back.assignments).toEqual(original.assignments);
+    expect(back.items).toEqual(original.items);
+    expect(back.run!.counts).toEqual(original.run!.counts);
+    expect(back.run!.locks).toEqual([]);
+  });
+
+  it('refuses locks that do not fit, saying why, and only for the owner', async () => {
+    const s = await setup(3, { ownerRanks: false });
+    const [a, b, c] = s.ids as [string, string, string];
+    const p1 = await member(s, state([a, b, c]));
+    const p2 = await member(s, state([b, a, c]));
+    await setSettings(s, { draft: draft({ items: 'upTo', max: 2 }) });
+    ownerResultsSchema.parse((await run(s)).body);
+
+    const tooMany = await putLocks(s, [
+      { userId: p1.id, itemId: a },
+      { userId: p2.id, itemId: a },
+    ]);
+    expect(tooMany.status).toBe(400);
+    expect(tooMany.body.error.message).toMatch(/all 1 copy of .* locked/);
+    const full = await putLocks(s, [
+      { userId: p1.id, itemId: a },
+      { userId: p1.id, itemId: b },
+      { userId: p1.id, itemId: c },
+    ]);
+    expect(full.status).toBe(400);
+    expect(full.body.error.message).toMatch(/all 2 of their items/);
+    const stranger = await putLocks(s, [{ userId: 'nobody0000', itemId: a }]);
+    expect(stranger.status).toBe(400);
+    expect(stranger.body.error.message).toMatch(/not in this draft/);
+    const unknownItem = await putLocks(s, [
+      { userId: p1.id, itemId: 'nothing0000' },
+    ]);
+    expect(unknownItem.status).toBe(400);
+    // Nothing was stored by the refused ones.
+    const still = ownerResultsSchema.parse(
+      (await s.owner.json(`/api/lists/${s.listId}/results`)).body,
+    );
+    expect(still.run!.locks).toEqual([]);
+
+    const mine = await p1.b.json(`/api/lists/${s.listId}/results/locks`, {
+      method: 'PUT',
+      json: { locks: [] },
+    });
+    expect(mine.status).toBe(403);
+  });
+
+  it('refuses the same item twice only when that is off', async () => {
+    const s = await setup(2, { ownerRanks: false });
+    const [a, b] = s.ids as [string, string];
+    const p = await member(s, state([a, b]));
+    await setSettings(s, { draft: draft({ items: 'upTo', max: 2 }) });
+    await s.owner.json(`/api/lists/${s.listId}/items/${a}`, {
+      method: 'PATCH',
+      json: { copies: 2 },
+    });
+    ownerResultsSchema.parse((await run(s)).body);
+    const twice = [
+      { userId: p.id, itemId: a },
+      { userId: p.id, itemId: a },
+    ];
+    const no = await putLocks(s, twice);
+    expect(no.status).toBe(400);
+    expect(no.body.error.message).toMatch(/twice/);
+    await setSettings(s, {
+      draft: draft({ items: 'upTo', max: 2, sameItemTwice: true }),
+    });
+    ownerResultsSchema.parse((await run(s)).body);
+    expect((await putLocks(s, twice)).status).toBe(200);
+  });
+
+  it('counts a lock to an unwanted item at the unwanted rank, and flags it', async () => {
+    const s = await setup(3, { ownerRanks: false });
+    const [a, b, c] = s.ids as [string, string, string];
+    const p = await member(s, state([a, b], [], [c]));
+    ownerResultsSchema.parse((await run(s)).body);
+    const r = ownerResultsSchema.parse(
+      (await putLocks(s, [{ userId: p.id, itemId: c }])).body,
+    );
+    expect(r.assignments).toEqual([
+      expect.objectContaining({
+        itemId: c,
+        unwanted: true,
+        locked: true,
+        rank: 3,
+      }),
+    ]);
+    expect(r.run!.counts.unwanted).toBe(1);
+  });
+
+  it('keeps valid locks on a rerun and says which it dropped', async () => {
+    const s = await setup(3, { ownerRanks: false });
+    const [a, b, c] = s.ids as [string, string, string];
+    const p = await member(s, state([a, b, c]));
+    await setSettings(s, { draft: draft({ items: 'upTo', max: 2 }) });
+    ownerResultsSchema.parse((await run(s)).body);
+    await putLocks(s, [
+      { userId: p.id, itemId: c },
+      { userId: p.id, itemId: b },
+    ]);
+    // Same settings: both stay.
+    const same = ownerResultsSchema.parse((await run(s)).body);
+    expect(same.dropped).toEqual([]);
+    expect(same.run!.locks).toHaveLength(2);
+    // One item each: only the first lock fits.
+    await setSettings(s, { draft: draft({ items: 'one' }) });
+    const fewer = ownerResultsSchema.parse((await run(s)).body);
+    expect(fewer.run!.locks).toEqual([{ userId: p.id, itemId: c }]);
+    expect(fewer.dropped).toEqual([
+      expect.objectContaining({
+        label: expect.any(String),
+        reason: expect.any(String),
+      }),
+    ]);
+    expect(typeof fewer.dropped[0]!.name).toBe('string');
+    expect(got(fewer, p.id)).toEqual([c]);
+  });
+});
+
+describe('draft: leftovers and the owner', () => {
+  const twoPeople = async () => {
+    const s = await setup(4, { ownerRanks: false });
+    const [a, b, c, d] = s.ids as [string, string, string, string];
+    const p1 = await member(s, state([a, b], [], [c, d]));
+    const p2 = await member(s, state([a, b], [], [c, d]));
+    return { s, a, b, c, d, p1, p2 };
+  };
+
+  it('hands the leftovers out as a last resort without changing the earlier rounds', async () => {
+    const { s, c, d } = await twoPeople();
+    await setSettings(s, { draft: draft({ items: 'upTo', max: 3 }) });
+    const before = ownerResultsSchema.parse((await run(s)).body);
+    expect(before.run!.counts.leftover).toBe(2);
+    expect(before.run!.canHandOut).toBe(true);
+    expect(before.run!.handedOut).toBe(false);
+
+    const res = await handOut(s);
+    expect(res.status).toBe(200);
+    const after = ownerResultsSchema.parse(res.body);
+    expect(after.run!.handedOut).toBe(true);
+    expect(after.run!.canHandOut).toBe(false);
+    expect(after.run!.counts.leftover).toBe(0);
+    expect(after.assignments.slice(0, before.assignments.length)).toEqual(
+      before.assignments,
+    );
+    const extra = after.assignments.slice(before.assignments.length);
+    expect(extra.map((x) => x.itemId).sort()).toEqual([c, d].sort());
+    expect(extra.every((x) => x.unwanted && x.handedOut)).toBe(true);
+    // Locks edited afterwards keep the hand-out; a rerun offers it again.
+    expect(
+      ownerResultsSchema.parse((await putLocks(s, [])).body).run!.handedOut,
+    ).toBe(true);
+    const rerun = ownerResultsSchema.parse((await run(s)).body);
+    expect(rerun.run!.handedOut).toBe(false);
+    expect(rerun.run!.canHandOut).toBe(true);
+  });
+
+  it('respects items per person: nobody has room, so there is nothing to hand out', async () => {
+    const { s } = await twoPeople();
+    await setSettings(s, { draft: draft({ items: 'one' }) });
+    const r = ownerResultsSchema.parse((await run(s)).body);
+    expect(r.run!.counts.leftover).toBe(2);
+    expect(r.run!.canHandOut).toBe(false);
+    expect((await handOut(s)).status).toBe(422);
+  });
+
+  it('does not offer it when unwanted items are already last resort', async () => {
+    const { s } = await twoPeople();
+    await setSettings(s, {
+      draft: draft({ items: 'upTo', max: 3, unwanted: 'lastResort' }),
+    });
+    const r = ownerResultsSchema.parse((await run(s)).body);
+    expect(r.run!.canHandOut).toBe(false);
+    expect(r.run!.counts.leftover).toBe(0);
+  });
+
+  it('shows the owner their own items, shared or not, when they rank too', async () => {
+    const s = await setup(3, { ownerRanks: true });
+    const [a, b, c] = s.ids as [string, string, string];
+    await rank(s.owner, s.listId, state([a, b, c]), 0);
+    const ownerId = (await s.owner.me()).id;
+    const none = myResultsSchema.parse(
+      (await s.owner.json(`/api/lists/${s.listId}/my-results`)).body,
+    );
+    expect(none.shared).toBe(false);
+    ownerResultsSchema.parse((await run(s)).body);
+    const mine = myResultsSchema.parse(
+      (await s.owner.json(`/api/lists/${s.listId}/my-results`)).body,
+    );
+    expect(mine.shared).toBe(true);
+    expect(mine.included).toBe(true);
+    expect(mine.mine.map((m) => m.itemId)).toEqual([a]);
+    expect(ownerId).toBeTruthy();
   });
 });

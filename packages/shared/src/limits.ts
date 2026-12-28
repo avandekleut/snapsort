@@ -27,6 +27,10 @@ export const LIMITS = {
   emailInvitesPerRequest: 100,
   /** Draft runs per list per hour. */
   draftRunsPerHour: 20,
+  /** Lock, unlock and hand-out changes per list per hour. */
+  draftEditsPerHour: 300,
+  /** Most locks one run holds. */
+  draftLocks: 2000,
   /** Stored size of one run (result plus the rankings it used), in characters of JSON. */
   draftBytes: 5_000_000,
   /** Magic link requests per hour, per user and per email address. */

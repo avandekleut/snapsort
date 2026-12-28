@@ -1000,6 +1000,19 @@ chunks are deleted after. A run over 5,000,000 characters is refused (409
 `limit_reached`). Only the latest run is kept. Deleting the list removes it
 with the partition.
 
+The `RESULT` row also holds the owner's **locks** (`{userId, itemId}` pairs, at
+most 2000), `handedOut` and `canHandOut`. A lock or hand-out change rereads the
+snapshot and reruns it with the same seed, then stores the run again under a new
+`runId` (same `ranAt`, same seed); no locks and no hand-out is exactly the
+original result. `canHandOut` is worked out at each run: unwanted is "never
+given", copies are left and the allocation's `giveLeftovers` would give someone
+something, so it is false when everyone is full. Lock checks are done in the
+backend with names, before the allocation's own: unknown person (not counted in
+the run) or item, the person's items per person, the same item twice when off,
+and copies. A rerun keeps the previous run's locks in order, drops any that no
+longer fit and returns them as `dropped` (name, item, reason); it also forgets
+the hand-out, so it is offered again.
+
 ### Rounds: where they will plug in
 
 A round is a list that other people rank. Their states fit: a `RANK#<user>`
@@ -1036,8 +1049,10 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list                                                                    |
 | `POST /lists/:id/ranking/order-yourself` `{expectedVersion}`  | save a finished ranking in the list's own order (not started yet only). 403 if `dragToOrder` is off; 409 `conflict` if already started                                                     |
 | `POST /lists/:id/results/run`                                 | run the draft with the list's draft settings and a fresh seed (owner only; 20 an hour; 422 `invalid_state` if nobody counts); returns the owner's results                                  |
+| `PUT /lists/:id/results/locks` `{locks}`                      | owner only: replace the locks (400 with a message naming the person and item if one doesn't fit; 422 before the first run); reruns on the stored snapshot and seed; 300 changes an hour    |
+| `POST /lists/:id/results/hand-out`                            | owner only: give the leftovers out as a last resort (422 when no one could take any); the earlier rounds don't change                                                                      |
 | `GET /lists/:id/results`                                      | the owner's view of the latest run: summary, every assignment, items with copies left, `changedSince`                                                                                      |
-| `GET /lists/:id/my-results`                                   | what this person may see: nothing until `resultsShared`; then their own items, and everyone's only if `showEveryone`                                                                       |
+| `GET /lists/:id/my-results`                                   | what this person may see: nothing until `resultsShared`; then their own items, and everyone's only if `showEveryone`; the owner always gets their own items                                |
 | `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                                                                                           |
 | `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image                                                                          |
 | `DELETE /lists/:id/items/:itemId/image`                       | remove the image                                                                                                                                                                           |

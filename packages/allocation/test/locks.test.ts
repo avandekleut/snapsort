@@ -83,6 +83,18 @@ describe('locks', () => {
     expect(res.leftover.map((l) => l.itemId).sort()).toEqual(['w', 'x']);
   });
 
+  it('counts a lock to an unwanted item at the unwanted rank in standing', () => {
+    const res = allocate({
+      people: [person('a', strict('x'), ['y'])],
+      items: [{ id: 'x' }, { id: 'y' }],
+      settings: { seed: 's' },
+      locks: [{ personId: 'a', itemId: 'y' }],
+    });
+    // The longest list has one item, so the unwanted tier is rank 2.
+    expect(res.locked[0]).toMatchObject({ rank: 2, unwanted: true });
+    expect(res.finalStanding.a).toBe(2);
+  });
+
   it('rejects invalid locks with a clear error', () => {
     const run = (locks: AllocationInput['locks'], settings = {}) =>
       allocate({

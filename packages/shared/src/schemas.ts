@@ -466,10 +466,18 @@ export const draftAssignmentSchema = z.object({
   /** The person's own rank for it (1 = their first choice); the unwanted tier is one past their longest list. */
   rank: z.number().int().min(1),
   unwanted: z.boolean(),
+  /** Kept by the owner: this person gets this item, whatever the rounds say. */
+  locked: z.boolean().optional(),
+  /** Given out by "Hand them out", as a last resort after the rounds. */
+  handedOut: z.boolean().optional(),
 });
 export type DraftAssignment = z.infer<typeof draftAssignmentSchema>;
 
 const draftPerson = z.object({ userId: idSchema, name: z.string() });
+
+/** "This person gets this item", set by the owner. Not tied to a round. */
+export const draftLockSchema = z.object({ userId: idSchema, itemId: idSchema });
+export type DraftLock = z.infer<typeof draftLockSchema>;
 
 export const draftRunSchema = z.object({
   runId: idSchema,
@@ -493,6 +501,12 @@ export const draftRunSchema = z.object({
     /** Copies nobody got. */
     leftover: z.number().int(),
   }),
+  /** The owner's locks. They survive reruns while they stay valid. */
+  locks: z.array(draftLockSchema),
+  /** "Hand them out" was used: the leftovers went out as a last resort. */
+  handedOut: z.boolean(),
+  /** Handing out the leftovers would give someone something. */
+  canHandOut: z.boolean(),
 });
 export type DraftRun = z.infer<typeof draftRunSchema>;
 
@@ -511,6 +525,10 @@ export const ownerResultsSchema = z.object({
   items: z.array(draftItemSchema),
   /** People whose ranking has changed since the run (or who joined). */
   changedSince: z.number().int().min(0),
+  /** Locks a rerun had to drop, and why (only on the answer to a run). */
+  dropped: z.array(
+    z.object({ name: z.string(), label: z.string(), reason: z.string() }),
+  ),
 });
 export type OwnerResults = z.infer<typeof ownerResultsSchema>;
 
