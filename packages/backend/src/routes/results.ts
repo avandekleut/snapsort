@@ -4,6 +4,7 @@ import {
   LIMITS,
   cutOf,
   draftLockSchema,
+  type DraftStep,
   idSchema,
   rankingStateSchema,
   seededPick,
@@ -22,7 +23,7 @@ import {
 import { requireAccess, requireList } from '../access';
 import type { Deps } from '../deps';
 import type { Db } from '../db/client';
-import { getItems } from '../db/lists';
+import { getItems, updateList } from '../db/lists';
 import { listGone, listMembers } from '../db/members';
 import { getRankingsForList, rankingVersions } from '../db/ranking';
 import {
@@ -30,6 +31,7 @@ import {
   getRunMeta,
   isVoting,
   saveRun,
+  stepsOf,
   updateRunMeta,
   type DraftMeta,
   type RunMeta,
@@ -42,6 +44,7 @@ import {
   countRun,
   keepValidLocks,
   pickPeople,
+  settingsFor,
   type Candidate,
   type Snapshot,
 } from '../draft';
@@ -265,6 +268,19 @@ async function ownerView(
   }
   const data = await getRunData<ResultData>(db, listId, meta, 'a');
   const { chunks: _c, versions: _v, kind: _k, ...run } = meta;
+  const steps = stepsOf(
+    meta,
+    data.assignments.filter((a) => a.handedOut).length,
+  );
+  // Runs from before "Hand out more" don't hold the flag: work it out once per read.
+  const canHandMore =
+    meta.canHandMore ??
+    computeDraft(
+      await getRunData<Snapshot>(db, listId, meta, 's'),
+      meta.settings,
+      meta.seed,
+      { locks: meta.locks ?? [], steps },
+    ).canHandMore;
   return {
     kind: 'draft',
     voting: null,
@@ -273,8 +289,10 @@ async function ownerView(
       people: markGone(renamed(run.people, who), who, gone, list.ownerId),
       leftOut: markGone(renamed(run.leftOut, who), who, gone, list.ownerId),
       locks: run.locks ?? [],
-      handedOut: run.handedOut ?? false,
+      handedOut: steps.some((x) => x.kind === 'lastResort'),
       canHandOut: run.canHandOut ?? false,
+      canHandMore,
+      steps,
     },
     assignments: data.assignments,
     items: data.items,
@@ -312,9 +330,9 @@ function resultOf(
   settings: DraftSettings,
   seed: string,
   locks: DraftLock[],
-  handOut: boolean,
+  steps: DraftStep[],
 ) {
-  const output = computeDraft(snapshot, settings, seed, { locks, handOut });
+  const output = computeDraft(snapshot, settings, seed, { locks, steps });
   const left = new Map(output.leftover.map((l) => [l.itemId, l.copies]));
   const data: ResultData = {
     assignments: output.assignments,
@@ -324,14 +342,20 @@ function resultOf(
     data,
     counts: countRun(output),
     locks,
-    handedOut: handOut,
+    steps: steps.map((x, i) => ({ ...x, gave: output.gave[i] ?? 0 })),
+    handedOut: steps.some((x) => x.kind === 'lastResort'),
     canHandOut: output.canHandOut,
+    canHandMore: output.canHandMore,
   };
 }
 
 const tieBody = z.object({
   how: z.enum(['picked', 'random', 'all']),
   itemIds: z.array(idSchema).max(100).optional(),
+});
+
+const handOutMoreBody = z.object({
+  upTo: z.union([z.number().int().min(2).max(100), z.literal('all')]),
 });
 
 const locksBody = z.object({
@@ -366,9 +390,10 @@ export function resultsRoutes({ db }: Deps) {
     meta: DraftMeta,
     snapshot: Snapshot,
     locks: DraftLock[],
-    handOut: boolean,
+    steps: DraftStep[],
+    settings: DraftSettings = meta.settings,
   ) {
-    const made = resultOf(snapshot, meta.settings, meta.seed, locks, handOut);
+    const made = resultOf(snapshot, settings, meta.seed, locks, steps);
     const { chunks: _c, ...rest } = meta;
     const saved = await saveRun(
       db,
@@ -376,10 +401,13 @@ export function resultsRoutes({ db }: Deps) {
       {
         ...rest,
         runId: newId(),
+        settings,
         counts: made.counts,
         locks: made.locks,
+        steps: made.steps,
         handedOut: made.handedOut,
         canHandOut: made.canHandOut,
+        canHandMore: made.canHandMore,
       },
       made.data,
       snapshot,
@@ -614,7 +642,7 @@ export function resultsRoutes({ db }: Deps) {
           ),
           new Map(snapshot.items.map((i) => [i.id, i.label] as const)),
         );
-        const made = resultOf(snapshot, settings, seed, kept.kept, false);
+        const made = resultOf(snapshot, settings, seed, kept.kept, []);
         const meta = await saveRun(
           db,
           list.id,
@@ -627,8 +655,10 @@ export function resultsRoutes({ db }: Deps) {
             leftOut,
             counts: made.counts,
             locks: made.locks,
+            steps: made.steps,
             handedOut: made.handedOut,
             canHandOut: made.canHandOut,
+            canHandMore: made.canHandMore,
             versions: Object.fromEntries(
               candidates.map((p) => [p.userId, p.row?.version ?? 0]),
             ),
@@ -648,9 +678,27 @@ export function resultsRoutes({ db }: Deps) {
         const { locks } = c.req.valid('json');
         const problem = checkLocks(snapshot, meta.settings, locks);
         if (problem) throw new ApiError(400, 'bad_request', problem);
-        return c.json(
-          await rewrite(list, meta, snapshot, locks, meta.handedOut ?? false),
+        const data = await getRunData<ResultData>(db, list.id, meta, 'a');
+        const steps = stepsOf(
+          meta,
+          data.assignments.filter((a) => a.handedOut).length,
         );
+        // A lock made on an item a hand-out gave goes with that hand-out.
+        const key = (l: { userId: string; itemId: string }) =>
+          `${l.userId}\u0000${l.itemId}`;
+        const before = new Map((meta.locks ?? []).map((l) => [key(l), l.step]));
+        const given = new Map(
+          data.assignments.filter((a) => a.step).map((a) => [key(a), a.step]),
+        );
+        const stamped = locks.map((l): DraftLock => {
+          const step = before.has(key(l))
+            ? before.get(key(l))
+            : given.get(key(l));
+          return step
+            ? { userId: l.userId, itemId: l.itemId, step }
+            : { userId: l.userId, itemId: l.itemId };
+        });
+        return c.json(await rewrite(list, meta, snapshot, stamped, steps));
       })
       // Gives the leftovers out as a last resort; earlier rounds don't change.
       .post('/:id/results/hand-out', async (c) => {
@@ -664,8 +712,128 @@ export function resultsRoutes({ db }: Deps) {
             'invalid_state',
             'There is nothing left that anyone could be given',
           );
+        const step: DraftStep = {
+          id: newId(),
+          kind: 'lastResort',
+          at: new Date().toISOString(),
+          gave: 0,
+        };
         return c.json(
-          await rewrite(list, meta, snapshot, meta.locks ?? [], true),
+          await rewrite(list, meta, snapshot, meta.locks ?? [], [
+            ...stepsOf(meta),
+            step,
+          ]),
+        );
+      })
+      // Raises items per person and continues the same rounds: nothing already given changes.
+      .post(
+        '/:id/results/hand-out-more',
+        validate('json', handOutMoreBody),
+        async (c) => {
+          const { list, meta, snapshot } = await editable(
+            c.req.param('id'),
+            c.get('userId'),
+          );
+          const { upTo } = c.req.valid('json');
+          const steps = stepsOf(meta);
+          const now = meta.settings;
+          const limit =
+            now.items === 'one' ? 1 : now.items === 'upTo' ? now.max : null;
+          if (limit === null || (upTo !== 'all' && upTo <= limit))
+            throw new ApiError(
+              422,
+              'invalid_state',
+              'Choose more than everyone has now',
+            );
+          const can =
+            meta.canHandMore ??
+            computeDraft(snapshot, now, meta.seed, {
+              locks: meta.locks ?? [],
+              steps,
+            }).canHandMore;
+          if (!can)
+            throw new ApiError(
+              422,
+              'invalid_state',
+              'There is nothing left that anyone would take',
+            );
+          const next = settingsFor(now, upTo);
+          const step: DraftStep = {
+            id: newId(),
+            kind: 'more',
+            at: new Date().toISOString(),
+            gave: 0,
+            from: { items: now.items, max: now.max },
+            to: { items: next.items, max: next.max },
+          };
+          // The list's setting follows, so running again gives the same kind of result.
+          await updateList(db, list.id, {
+            settings: {
+              ...list.settings,
+              draft: {
+                ...list.settings.draft,
+                items: next.items,
+                max: next.max,
+              },
+            },
+          });
+          return c.json(
+            await rewrite(
+              list,
+              meta,
+              snapshot,
+              meta.locks ?? [],
+              [...steps, step],
+              next,
+            ),
+          );
+        },
+      )
+      // Removes the newest hand-out: the result is exactly what it was before it.
+      .delete('/:id/results/steps/:stepId', async (c) => {
+        const { list, meta, snapshot } = await editable(
+          c.req.param('id'),
+          c.get('userId'),
+        );
+        const data = await getRunData<ResultData>(db, list.id, meta, 'a');
+        const steps = stepsOf(
+          meta,
+          data.assignments.filter((a) => a.handedOut).length,
+        );
+        const last = steps[steps.length - 1];
+        if (!last || last.id !== c.req.param('stepId'))
+          throw new ApiError(
+            409,
+            'conflict',
+            'Only the newest hand-out can be removed.',
+          );
+        const locks = (meta.locks ?? []).filter((l) => l.step !== last.id);
+        let settings = meta.settings;
+        if (last.kind === 'more' && last.from) {
+          settings = {
+            ...settings,
+            items: last.from.items,
+            max: last.from.max,
+          };
+          const d = list.settings.draft;
+          // The list's setting goes back only if the owner hasn't changed it since.
+          if (last.to && d.items === last.to.items && d.max === last.to.max)
+            await updateList(db, list.id, {
+              settings: {
+                ...list.settings,
+                draft: { ...d, items: last.from.items, max: last.from.max },
+              },
+            });
+        }
+        return c.json(
+          await rewrite(
+            list,
+            meta,
+            snapshot,
+            locks,
+            steps.slice(0, -1),
+            settings,
+          ),
         );
       })
       // Everything about the latest run: the owner only.

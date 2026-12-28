@@ -500,6 +500,8 @@ export const draftAssignmentSchema = z.object({
   locked: z.boolean().optional(),
   /** Given out by "Hand them out", as a last resort after the rounds. */
   handedOut: z.boolean().optional(),
+  /** The hand-out step (`DraftStep.id`) that gave it, for "Hand them out" and "Hand out more". */
+  step: idSchema.optional(),
 });
 export type DraftAssignment = z.infer<typeof draftAssignmentSchema>;
 
@@ -514,8 +516,35 @@ const draftPerson = z.object({
 });
 
 /** "This person gets this item", set by the owner. Not tied to a round. */
-export const draftLockSchema = z.object({ userId: idSchema, itemId: idSchema });
+export const draftLockSchema = z.object({
+  userId: idSchema,
+  itemId: idSchema,
+  /** Set by the server: the hand-out step that gave this item when it was locked. It goes with that step. */
+  step: idSchema.optional(),
+});
 export type DraftLock = z.infer<typeof draftLockSchema>;
+
+/**
+ * One hand-out after the rounds: "Hand them out" (leftovers as a last
+ * resort) or "Hand out more" (a higher items-per-person limit). Steps are
+ * kept in order; only the newest can be removed, which gives back exactly the
+ * result before it.
+ */
+export const draftStepSchema = z.object({
+  id: idSchema,
+  kind: z.enum(['lastResort', 'more']),
+  at: timestamp,
+  /** Items it gave. */
+  gave: z.number().int().min(0),
+  /** "More" only: the items-per-person setting before and after, to restore on removal. */
+  from: z
+    .object({ items: draftSettingsSchema.shape.items, max: z.number().int() })
+    .optional(),
+  to: z
+    .object({ items: draftSettingsSchema.shape.items, max: z.number().int() })
+    .optional(),
+});
+export type DraftStep = z.infer<typeof draftStepSchema>;
 
 export const draftRunSchema = z.object({
   runId: idSchema,
@@ -545,6 +574,10 @@ export const draftRunSchema = z.object({
   handedOut: z.boolean(),
   /** Handing out the leftovers would give someone something. */
   canHandOut: z.boolean(),
+  /** Everyone is at their limit and "Hand out more" would give someone something. */
+  canHandMore: z.boolean(),
+  /** The hand-outs made after the rounds, oldest first. */
+  steps: z.array(draftStepSchema),
 });
 export type DraftRun = z.infer<typeof draftRunSchema>;
 

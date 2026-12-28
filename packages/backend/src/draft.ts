@@ -1,6 +1,6 @@
 import {
   allocate,
-  giveLeftovers,
+  continueAllocation,
   type AllocationInput,
   type AllocationResult,
   type Assignment,
@@ -13,6 +13,7 @@ import {
   type DraftLock,
   type DraftRun,
   type DraftSettings,
+  type DraftStep,
   type RankingState,
 } from 'shared';
 
@@ -91,12 +92,33 @@ export interface DraftOutput {
   leftover: { itemId: string; copies: number }[];
   /** Handing out the leftovers (as a last resort) would give someone something. */
   canHandOut: boolean;
+  /** Everyone is at their limit and "Hand out more" (one more each) would give someone something. */
+  canHandMore: boolean;
+  /** How many items each step gave, in step order. */
+  gave: number[];
 }
 
 export interface DraftOptions {
   locks?: DraftLock[];
-  /** Give the leftovers out as a last resort, after the rounds. */
-  handOut?: boolean;
+  /** Hand-outs after the rounds, oldest first (see `DraftStep`). */
+  steps?: DraftStep[];
+}
+
+type Limit = number | 'all';
+
+function limitOf(s: Pick<DraftSettings, 'items' | 'max'>): Limit {
+  return s.items === 'one' ? 1 : s.items === 'upTo' ? s.max : 'all';
+}
+
+/** The items-per-person setting the run started with, before any "Hand out more". */
+export function baseSettings(
+  settings: DraftSettings,
+  steps: DraftStep[],
+): DraftSettings {
+  const first = steps.find((s) => s.kind === 'more');
+  return first?.from
+    ? { ...settings, items: first.from.items, max: first.from.max }
+    : settings;
 }
 
 function allocationInput(
@@ -104,6 +126,7 @@ function allocationInput(
   settings: DraftSettings,
   seed: string,
   locks: DraftLock[],
+  lockLimit: Limit = limitOf(settings),
 ): AllocationInput {
   return {
     people: snapshot.people.map((p) => ({
@@ -113,12 +136,8 @@ function allocationInput(
     })),
     items: snapshot.items.map((i) => ({ id: i.id, copies: i.copies })),
     settings: {
-      itemsPerPerson:
-        settings.items === 'one'
-          ? 1
-          : settings.items === 'upTo'
-            ? settings.max
-            : 'all',
+      itemsPerPerson: limitOf(settings),
+      lockLimit,
       sameItemTwice: settings.sameItemTwice,
       unwanted: settings.unwanted,
       seed,
@@ -127,7 +146,10 @@ function allocationInput(
   };
 }
 
-function flatten(result: AllocationResult): DraftAssignment[] {
+function flatten(
+  result: AllocationResult,
+  stepOfRound: Map<number, DraftStep>,
+): DraftAssignment[] {
   const one = (a: Assignment, extra: Partial<DraftAssignment> = {}) => ({
     userId: a.personId,
     itemId: a.itemId,
@@ -138,15 +160,28 @@ function flatten(result: AllocationResult): DraftAssignment[] {
   return [
     ...result.locked.map((a) => one(a, { locked: true })),
     ...result.rounds.flatMap((r) =>
-      r.assignments.map((a) => one(a, r.leftovers ? { handedOut: true } : {})),
+      r.assignments.map((a) => {
+        const step = stepOfRound.get(r.round);
+        return one(
+          a,
+          step
+            ? {
+                step: step.id,
+                ...(step.kind === 'lastResort' ? { handedOut: true } : {}),
+              }
+            : {},
+        );
+      }),
     ),
   ];
 }
 
 /**
- * Runs the allocation on a snapshot. The same snapshot, settings, seed and
- * locks always give the same output; no locks and no hand-out is the original
- * result, so unlocking everything returns to it.
+ * Runs the allocation on a snapshot, then each hand-out step in order. The
+ * same snapshot, settings, seed, locks and steps always give the same output;
+ * no locks and no steps is the original result, and dropping the last step
+ * gives back exactly the result before it. `settings` are the current ones
+ * (after any "Hand out more").
  */
 export function computeDraft(
   snapshot: Snapshot,
@@ -154,21 +189,83 @@ export function computeDraft(
   seed: string,
   options: DraftOptions = {},
 ): DraftOutput {
-  const input = allocationInput(snapshot, settings, seed, options.locks ?? []);
-  const base = allocate(input);
-  let result = base;
-  let canHandOut = false;
-  if (settings.unwanted === 'never' && base.leftover.length > 0) {
-    const more = giveLeftovers(input, base);
-    const gave = more.rounds.some((r) => r.leftovers);
-    if (options.handOut) result = more;
-    else canHandOut = gave;
+  const steps = options.steps ?? [];
+  const base = baseSettings(settings, steps);
+  const input = allocationInput(
+    snapshot,
+    base,
+    seed,
+    options.locks ?? [],
+    limitOf(settings),
+  );
+  let result = allocate(input);
+  let quota = limitOf(base);
+  const stepOfRound = new Map<number, DraftStep>();
+  const gave: number[] = [];
+  for (const step of steps) {
+    const had = result.rounds.length;
+    if (step.kind === 'more') {
+      quota = step.to ? limitOf(step.to) : quota;
+      result = continueAllocation(input, result, {
+        itemsPerPerson: quota,
+        kind: 'more',
+      });
+    } else
+      result = continueAllocation(input, result, {
+        itemsPerPerson: quota,
+        kind: 'leftovers',
+      });
+    let n = 0;
+    for (const r of result.rounds.slice(had)) {
+      stepOfRound.set(r.round, step);
+      n += r.assignments.length;
+    }
+    gave.push(n);
   }
+  const left = result.leftover.length > 0;
+  const gives = (r: AllocationResult) => r.rounds.length > result.rounds.length;
+  const canHandOut =
+    left &&
+    settings.unwanted === 'never' &&
+    gives(
+      continueAllocation(input, result, {
+        itemsPerPerson: quota,
+        kind: 'leftovers',
+      }),
+    );
+  const atLimit =
+    typeof quota === 'number' &&
+    snapshot.people.every(
+      (p) => (result.byPerson[p.userId] ?? []).length >= quota,
+    );
+  const canHandMore =
+    left &&
+    atLimit &&
+    typeof quota === 'number' &&
+    quota < 100 &&
+    gives(
+      continueAllocation(input, result, {
+        itemsPerPerson: quota + 1,
+        kind: 'more',
+      }),
+    );
   return {
-    assignments: flatten(result),
+    assignments: flatten(result, stepOfRound),
     leftover: result.leftover,
     canHandOut,
+    canHandMore,
+    gave,
   };
+}
+
+/** The settings after "Hand out more" up to `limit` (a number of at least 2, or 'all'). */
+export function settingsFor(
+  settings: DraftSettings,
+  limit: number | 'all',
+): DraftSettings {
+  return limit === 'all'
+    ? { ...settings, items: 'all' }
+    : { ...settings, items: 'upTo', max: limit };
 }
 
 /** How many items each person may get under these settings (null: no limit). */
@@ -241,7 +338,7 @@ export function keepValidLocks(
   const dropped: { name: string; label: string; reason: string }[] = [];
   for (const l of locks) {
     const why = lockProblem(snapshot, settings, kept, l);
-    if (!why) kept.push(l);
+    if (!why) kept.push({ userId: l.userId, itemId: l.itemId });
     else
       dropped.push({
         name: names.get(l.userId) ?? 'Someone',
