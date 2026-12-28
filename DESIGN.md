@@ -1313,6 +1313,31 @@ column, its heading on the left and a role select on the right (native
 (each becomes an item named after the file, shown as a thumbnail with an X to take it out again before adding) or a spreadsheet; its item editor
 adds, replaces or removes one item's image.
 
+## Emails (agreed 2026-12-28)
+
+- **Look.** One shell for every email: a single narrow column (max ~520px),
+  inline styles, readable with styles stripped; the snapsort mark as a PNG
+  beside a text wordmark ("snap" plus "sort" in the brand indigo), so it reads
+  with images blocked; light background with a `prefers-color-scheme` dark
+  version; one indigo button with the raw link under it. Every email has a
+  plain-text part. Tone matches the app: short, plain, friendly, no
+  exclamation marks.
+- **Sign in** (subject "Your snapsort code: 1234 5678", so it reads from the
+  notification): the code large, a **Sign in** button, one line on using the
+  same browser.
+- **Invite:** "Alex invited you to rank <list>", item count, **Open the list**,
+  and the existing line that opening the link doesn't sign you in.
+- **Results are in:** sent on Share when the owner ticks email everyone. Draft:
+  "You got <item> (your 1st choice)"; voting: "The group picked <item>" or the
+  shortlist. **See results**.
+- **Reminder:** only when the owner taps **Email reminder** on the readiness
+  card, never automatic. "<Owner> is waiting on your ranking for <list>.
+  You're 40% done." **Continue ranking**. At most one per person per list per
+  day.
+- **Footer:** "You're getting this because you're on <list>." Results and
+  reminder emails add **Stop emails about this list** (one click, that list
+  only, no sign-in). Sign-in and invite emails have no opt-out.
+
 ## Privacy
 
 1. **No cookie banner.** The only cookie is a first-party, httpOnly session
