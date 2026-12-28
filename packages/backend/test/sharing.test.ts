@@ -674,9 +674,10 @@ describe('email invites', () => {
 
     const mail = await waitForMail(a);
     expect(mail.subject).toBe('Alex invited you to rank Lego night · 3 items');
-    expect(mail.text).toContain(
-      'Alex invited you to rank Lego night · 3 items',
-    );
+    expect(mail.text).toContain('Alex invited you to rank Lego night');
+    expect(mail.text).toContain('3 items to rank');
+    expect(mail.html).toContain('Open the list');
+    expect(mail.html).toContain('/email-logo.png');
     const token = mail.text.match(/\/join\/([A-Za-z0-9_-]+)/)![1]!;
 
     const invitee = new Browser();

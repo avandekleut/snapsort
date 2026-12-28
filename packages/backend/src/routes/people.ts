@@ -38,6 +38,7 @@ import {
   getUser,
   peekHits,
 } from '../db/users';
+import { inviteEmail, oneLine } from '../email/templates';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
 import { newToken } from '../ids';
@@ -45,14 +46,10 @@ import type { SessionEnv } from '../session';
 
 const DAY = 24 * 3600;
 
-/** Control characters out of anything that goes into a mail header. */
-const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
-
 /** Times compare as strings in the table, so keep them in one format (UTC, with milliseconds). */
 const normalizeTime = (t: string | null | undefined) =>
   t ? new Date(t).toISOString() : undefined;
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Managing who is in a list (owner only), plus a member's own name. */
 export function peopleRoutes(deps: Deps) {
@@ -336,8 +333,6 @@ export function peopleRoutes(deps: Deps) {
             });
 
           const who = oneLine(owner.name ?? owner.email);
-          const items = plural(list.itemCount, 'item');
-          const headline = `${who} invited you to rank ${oneLine(list.name)} · ${items}`;
           const toSend = valid.slice(0, allowed);
           for (let i = 0; i < toSend.length; i += 5) {
             await Promise.all(
@@ -347,14 +342,13 @@ export function peopleRoutes(deps: Deps) {
                   await putEmailInvite(db, list.id, address, token);
                   await mailer.send({
                     to: address,
-                    subject: headline,
-                    text: [
-                      headline,
-                      '',
-                      `${config.APP_URL}/join/${token}`,
-                      '',
-                      'Opening the link doesn’t sign you in or tell anyone your email address; it only shows you the list. If you weren’t expecting this, ignore it.',
-                    ].join('\n'),
+                    ...inviteEmail({
+                      appUrl: config.APP_URL,
+                      who,
+                      listName: oneLine(list.name),
+                      itemCount: list.itemCount,
+                      url: `${config.APP_URL}/join/${token}`,
+                    }),
                   });
                   results.push({ address, status: 'sent' });
                 } catch {

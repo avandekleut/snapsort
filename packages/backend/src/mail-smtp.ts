@@ -14,8 +14,15 @@ export function smtpMailer(options: {
     ignoreTLS: true,
   });
   return {
-    async send(message) {
-      await transport.sendMail({ from: options.from, ...message });
+    async send({ to, subject, text, html, headers }) {
+      await transport.sendMail({
+        from: options.from,
+        to,
+        subject,
+        text,
+        html,
+        ...(headers ? { headers } : {}),
+      });
     },
   };
 }

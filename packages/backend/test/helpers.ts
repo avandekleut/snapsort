@@ -100,7 +100,7 @@ export const uniqueEmail = () =>
 /** Waits for a message to an address in Mailpit and returns its text. */
 export async function waitForMail(
   to: string,
-): Promise<{ subject: string; text: string }> {
+): Promise<{ subject: string; text: string; html: string }> {
   for (let i = 0; i < 50; i++) {
     const list = (await (
       await fetch(
@@ -113,8 +113,9 @@ export async function waitForMail(
         await fetch(`${MAILPIT_API}/message/${first.ID}`)
       ).json()) as {
         Text: string;
+        HTML: string;
       };
-      return { subject: first.Subject, text: message.Text };
+      return { subject: first.Subject, text: message.Text, html: message.HTML };
     }
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -129,7 +130,7 @@ export function tokenFromMail(text: string): string {
 
 /** The 8-digit code in a sign-in mail, without its space. */
 export function codeFromMail(text: string): string {
-  const match = text.match(/Code: (\d{4}) (\d{4})/);
+  const match = text.match(/^(\d{4}) (\d{4})$/m);
   if (!match) throw new Error('No code in mail');
   return match[1]! + match[2]!;
 }

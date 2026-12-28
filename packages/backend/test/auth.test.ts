@@ -301,7 +301,7 @@ describe('magic link: bound to the requesting browser', () => {
     const { text, code } = await ask(new Browser(), uniqueEmail());
     expect(code).toMatch(/^\d{8}$/);
     expect(text).toMatch(/same browser/i);
-    expect(text).toMatch(/Code: \d{4} \d{4}/);
+    expect(text).toMatch(/^\d{4} \d{4}$/m);
   });
 
   it('shows the Continue button only in the requesting browser', async () => {

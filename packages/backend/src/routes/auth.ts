@@ -21,6 +21,7 @@ import {
   useLinkToSignIn,
 } from '../db/users';
 import { mergeAnonymousUser, type MergeResult } from '../db/merge';
+import { signInEmail } from '../email/templates';
 import { ApiError } from '../errors';
 import { validate as http } from '../http';
 import { hmac, newCode, newToken, safeEqual, sha256 } from '../ids';
@@ -319,18 +320,12 @@ export function emailRoutes(deps: Deps) {
       try {
         await mailer.send({
           to: email,
-          subject: 'Your snapsort link',
-          text: [
-            'Open this link in the same browser where you asked for it, to confirm your email address and sign in:',
-            '',
+          ...signInEmail({
+            appUrl: config.APP_URL,
             url,
-            '',
-            'If you are reading this on another device, or the link says it is the wrong browser, go back to the browser where you asked and type this code there instead:',
-            '',
-            `Code: ${code.slice(0, 4)} ${code.slice(4)}`,
-            '',
-            `The link and the code work once, for ${LIMITS.linkMinutes} minutes. Never give the code to anyone or type it anywhere else: we will never ask for it. If you didn’t ask for this email, ignore it.`,
-          ].join('\n'),
+            code,
+            minutes: LIMITS.linkMinutes,
+          }),
         });
       } catch (error) {
         // The real cause (SES MessageRejected, a bad sender, a network error)

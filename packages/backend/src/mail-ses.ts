@@ -5,7 +5,7 @@ import type { Mailer } from './mail';
 export function sesMailer(options: { region: string; from: string }): Mailer {
   const client = new SESv2Client({ region: options.region });
   return {
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, html, headers }) {
       await client.send(
         new SendEmailCommand({
           FromEmailAddress: options.from,
@@ -13,7 +13,18 @@ export function sesMailer(options: { region: string; from: string }): Mailer {
           Content: {
             Simple: {
               Subject: { Data: subject, Charset: 'UTF-8' },
-              Body: { Text: { Data: text, Charset: 'UTF-8' } },
+              Body: {
+                Text: { Data: text, Charset: 'UTF-8' },
+                Html: { Data: html, Charset: 'UTF-8' },
+              },
+              ...(headers && Object.keys(headers).length > 0
+                ? {
+                    Headers: Object.entries(headers).map(([Name, Value]) => ({
+                      Name,
+                      Value,
+                    })),
+                  }
+                : {}),
             },
           },
         }),
