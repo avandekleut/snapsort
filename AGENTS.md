@@ -24,7 +24,7 @@
 - `yarn test:integration` needs the services up (`yarn db:up`); it uses its own
   table per run and the `snapsort-test` bucket. `yarn test:unit` and
   `yarn type-check` need nothing.
-- `yarn synth` runs `cdk synth` (offline, no AWS access). Never deploy from here.
+- `yarn synth` runs `cdk synth` (offline, no AWS access).
 - Shared types and zod schemas: `packages/shared`. It holds a copy of
   `insertion.ts`, used by both the backend and the web app.
 - Phone testing over Wi-Fi: run `yarn dev` (or `yarn workspace web build` then
@@ -39,3 +39,21 @@ LAN address>:5183`. Vite proxies `/api`, `/img` and `/s3`, so one origin
   the same guest or account as every other tab on `localhost:5183`. To test
   sign-in, use `127.0.0.1:5183` (a separate jar) or another profile, and
   never delete an account you didn't create: deleting takes its lists with it.
+
+## Deploying
+
+- Deploys go only to the personal AWS account <account-id>, region
+  ca-central-1, with `--profile personal` (IAM Identity Center; if the session
+  expired the owner runs `aws sso login --profile personal`). Never use the
+  default credentials or the `work` profile. The script refuses any other
+  account.
+- `yarn deploy` (root) is the only way to deploy: production web build, `cdk
+  deploy`, upload of the site to the site bucket (`assets/` (hashed) with a year of
+  cache, `index.html` no-cache, other files an hour), CloudFront invalidation. Never run `cdk
+  destroy` and never delete the retained table or buckets.
+- Secrets (`SessionSecret`, `OriginSecret`) live in `~/.config/snapsort/deploy.env`
+  (chmod 600, outside the repo; the script creates it on the first run). Never
+  print or commit them. `AppUrl`, `MailFrom` and `SesIdentityArn` are in the
+  same file; edit it and run `yarn deploy` again to change them.
+- First deploy has `AppUrl` set to the CloudFront domain (read from the stack
+  output on a second pass), so the uploads bucket CORS and links in emails match.
