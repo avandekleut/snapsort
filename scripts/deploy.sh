@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Deploys Snapsort to the personal AWS account (<account-id>, ca-central-1).
+# See CLAUDE.md "Deploying". Never prints secrets.
+set -euo pipefail
+
+export AWS_PROFILE=personal AWS_REGION=ca-central-1 AWS_DEFAULT_REGION=ca-central-1
+ACCOUNT=<account-id>
+STACK=Snapsort
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+CONF="${SNAPSORT_DEPLOY_ENV:-$HOME/.config/snapsort/deploy.env}"
+
+actual=$(aws sts get-caller-identity --query Account --output text) || {
+  echo "AWS session invalid. Run: aws sso login --profile personal" >&2; exit 1; }
+[ "$actual" = "$ACCOUNT" ] || { echo "Refusing: account $actual is not $ACCOUNT" >&2; exit 1; }
+
+# Config: created once with random secrets; later edits (AppUrl, MailFrom) stay.
+if [ ! -f "$CONF" ]; then
+  mkdir -p "$(dirname "$CONF")"; umask 077
+  {
+    echo "SESSION_SECRET=$(openssl rand -hex 32)"
+    echo "ORIGIN_SECRET=$(openssl rand -hex 32)"
+    echo "APP_URL=https://example.com"
+    echo "MAIL_FROM='snapsort <noreply@example.com>'"
+    echo "SES_IDENTITY_ARN=arn:aws:ses:ca-central-1:$ACCOUNT:identity/*"
+  } > "$CONF"
+  chmod 600 "$CONF"
+  echo "Created $CONF"
+fi
+# shellcheck disable=SC1090
+set -a; . "$CONF"; set +a
+
+cd "$ROOT/packages/infrastructure"
+outputs() { aws cloudformation describe-stacks --stack-name "$STACK" \
+  --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text 2>/dev/null || true; }
+
+cdk_deploy() {
+  npx cdk deploy "$STACK" --require-approval never --outputs-file "$ROOT/packages/infrastructure/dist/outputs.json" \
+    --parameters "AppUrl=$1" \
+    --parameters "SessionSecret=$SESSION_SECRET" \
+    --parameters "OriginSecret=$ORIGIN_SECRET" \
+    --parameters "MailFrom=$MAIL_FROM" \
+    --parameters "SesIdentityArn=$SES_IDENTITY_ARN"
+}
+
+echo "== web build"
+(cd "$ROOT" && yarn workspace web build)
+
+echo "== cdk deploy"
+cdk_deploy "$APP_URL"
+
+DOMAIN=$(outputs DistributionDomain)
+# Bare CloudFront address: AppUrl must be the distribution itself.
+if [ "$APP_URL" = "https://example.com" ]; then
+  APP_URL="https://$DOMAIN"
+  sed -i '' "s|^APP_URL=.*|APP_URL=$APP_URL|" "$CONF"
+  echo "== redeploy with AppUrl=$APP_URL"
+  cdk_deploy "$APP_URL"
+fi
+
+BUCKET=$(outputs SiteBucketName)
+DIST=$(aws cloudfront list-distributions \
+  --query "DistributionList.Items[?DomainName=='$DOMAIN'].Id | [0]" --output text)
+DIST_DIR="$ROOT/packages/web/dist"
+
+echo "== upload to s3://$BUCKET"
+aws s3 sync "$DIST_DIR/assets" "s3://$BUCKET/assets" --delete \
+  --cache-control "public,max-age=31536000,immutable"
+aws s3 sync "$DIST_DIR" "s3://$BUCKET" --delete --exclude "assets/*" --exclude index.html \
+  --cache-control "public,max-age=3600"
+aws s3 cp "$DIST_DIR/index.html" "s3://$BUCKET/index.html" \
+  --cache-control "no-cache" --content-type "text/html; charset=utf-8"
+
+echo "== invalidate $DIST"
+aws cloudfront create-invalidation --distribution-id "$DIST" --paths '/*' --query Invalidation.Id --output text
+echo "Live: https://$DOMAIN"
