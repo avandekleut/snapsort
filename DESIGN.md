@@ -943,10 +943,49 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
 - **Rule for every setting:** a choice that can be reversed is a setting that
   can be changed later, not only a one-off step.
 
-## Round mode: voting
+## Round mode: voting (agreed 2026-12-28)
 
-To discuss. Pairwise data suits Condorcet methods (Schulze, ranked pairs) more
-than instant-runoff.
+**Pick one** (a single winner) and **Pick top N** (a shortlist) are two cuts of
+one group ranking, so switching between them or changing N needs no rerun.
+
+1. **Method: Schulze** (a Condorcet method) for both. If one item beats every
+   other head to head it wins; cycles are settled by Schulze's strongest paths.
+   It gives a full group order, resists near-duplicate items splitting the vote
+   and is hard to game. Rejected: Borda (clone-sensitive, burying), instant
+   runoff (wastes the pairwise data). Top N is the group's top N, not
+   proportional (no STV).
+2. **Partial rankings: count only decided pairs.** For each person, a pair
+   counts when their ranking orders it, directly or by inference: a kept item
+   beats every Not interested item; two Not interested items, or a pair not yet
+   compared, are no vote. Uses the same **Include unfinished rankings** toggle
+   as Draft (off by default). Unlike Draft, a swipe-only person counts (kept
+   beats not interested); the people count says so. Copies are ignored.
+3. **Ties.** Ties away from the cut-off show as shared places ("tied 4th").
+   A tie at the cut-off (1st for Pick one, Nth for Pick top N) replaces the
+   headline with "Tacos and Sushi are tied for 1st" and lets the owner **pick
+   one of them** or **break the tie at random**; Pick top N can also **include
+   all of them** (a longer shortlist). The snapshot records how it was settled
+   ("tie broken by <owner>" / "at random"), shown to everyone.
+4. **Results screen** (Draft's layout: results first, Share card under the
+   summary, setup folded below). Pick one: headline "<item> wins", subtitle
+   "Beat every other option head to head" (or "Won the closest calls" when
+   there is no Condorcet winner), run time and people count, not-counted line.
+   Then **Group ranking**: place, name, "beat 4 of 5"; tied places bracketed.
+   Tap a row for its head-to-head counts ("vs Tacos 5–2"), anonymous. Pick top
+   N: headline "Your top 3", numbered list, a cut line, then "The rest (N)"
+   folded.
+5. **Participants** (after Share): "The group picked <item>" (or the
+   shortlist), one personal line ("Your #1, Thai, came 3rd"), then the group
+   ranking read-only. Everyone sees the winner and group ranking once shared;
+   **Show everyone's rankings** only controls a By person view of individual
+   rankings.
+6. **Settings.** N (number field, default 3; changing it re-cuts, no rerun).
+   Switching Draft and voting is free until the first run; after a run it asks
+   first ("This replaces the draft results"). Draft-only settings (copies,
+   items per person, unwanted, locks) are hidden in voting modes. Run needs at
+   least 2 counted people ("Need at least 2 people's rankings").
+7. **Snapshots, rerun, sharing, readiness card** work as in Draft.
+8. **Not now:** vote weights, anonymous voting, live results before a run.
 
 ## Stack
 
@@ -1267,7 +1306,7 @@ adds, replaces or removes one item's image.
 ## Still to discuss
 
 1. Going live: AWS account, domain, SES production access, deploy pipeline.
-2. Voting mode (back burner).
+2. Voting modes (designed, see Round mode: voting).
 3. Installing as an app (PWA) and offline use (later).
 
 ## Tests
