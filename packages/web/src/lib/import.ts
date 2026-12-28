@@ -36,12 +36,16 @@ export function parseRows(rows: unknown[][]): NewItem[] {
   if (cells.length === 0) return [];
 
   const header = cells[0]!.map((cell) => cell.toLowerCase());
+  // An exact heading first ("Name"), then one ending in it ("Set Name").
   let labelColumn = header.findIndex((cell) => LABEL_HEADERS.includes(cell));
+  if (labelColumn === -1)
+    labelColumn = header.findIndex((cell) => /\bname$/.test(cell));
   let imageColumn = header.findIndex((cell) => IMAGE_HEADERS.includes(cell));
   const quantityColumn = header.findIndex((cell) =>
     QUANTITY_HEADERS.includes(cell),
   );
-  const hasHeader = labelColumn !== -1 || imageColumn !== -1;
+  const hasHeader =
+    labelColumn !== -1 || imageColumn !== -1 || quantityColumn !== -1;
   const body = hasHeader ? cells.slice(1) : cells;
 
   if (imageColumn === -1) {
@@ -67,7 +71,13 @@ export function parseRows(rows: unknown[][]): NewItem[] {
             title &&
             column !== labelColumn &&
             column !== imageColumn &&
-            column !== quantityColumn,
+            column !== quantityColumn &&
+            // Other counts ("Total Quantity", "Quantity Per Lot") repeat the
+            // copies in another form.
+            (quantityColumn === -1 ||
+              !QUANTITY_HEADERS.some((word) =>
+                title.toLowerCase().split(/\W+/).includes(word),
+              )),
         )
     : [];
 

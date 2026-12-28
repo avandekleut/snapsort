@@ -75,4 +75,32 @@ describe('parseRows', () => {
       { label: 'B' },
     ]);
   });
+
+  it('reads a Lego-draft inventory: "Set Name" is the name, quantity is copies', () => {
+    const items = parseRows([
+      [
+        'Set Number',
+        'Quantity',
+        'Total Quantity',
+        'Lots',
+        'Quantity Per Lot',
+        'Category',
+        'Set Name',
+      ],
+      [10280, 1, 1, 1, 1, 'Icons', 'Flower Bouquet'],
+      [11031, 5, 5, 5, 1, 'Classic', 'Creative Space'],
+    ]);
+    expect(items).toEqual([
+      {
+        label: 'Flower Bouquet',
+        copies: 1,
+        details: { 'Set Number': '10280', Lots: '1', Category: 'Icons' },
+      },
+      {
+        label: 'Creative Space',
+        copies: 5,
+        details: { 'Set Number': '11031', Lots: '5', Category: 'Classic' },
+      },
+    ]);
+  });
 });
