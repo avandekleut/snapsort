@@ -1389,6 +1389,30 @@ adds, replaces or removes one item's image.
   card, never automatic. "<Owner> is waiting on your ranking for <list>.
   You're 40% done." **Continue ranking**. At most one per person per list per
   day.
+- **Built (2026-12-28).** Code in `packages/backend/src/email/` (shell and
+  templates) and `routes/mailing.ts`. Colours are the app's tokens converted to
+  hex; the logo is `web/public/email-logo.png` (96px, shown at 32), loaded from
+  `APP_URL`. Dark mode via `prefers-color-scheme` plus Outlook's `data-ogsc`
+  selectors. Sign-in no longer says "link": the subject carries the code, the
+  body has the code box and the **Sign in** button.
+  - **Who gets them.** Results and reminders go to list members who have an
+    email address (signed in with one), not opted out; the owner never gets
+    them. The result says what that person got (draft: item and choice number;
+    Pick one: the pick, noting an unsettled tie; Pick top N: the shortlist);
+    people not counted in the run get nothing. The reminder goes only to people
+    who haven't finished.
+  - **Opt-out** is `mailOptOut` on the membership. The link carries an HMAC
+    token for one person on one list (no sign-in, never expires): a GET stops
+    the emails at once and shows a confirmation with **Turn emails back on**;
+    a POST does the same for mail clients' one-click unsubscribe
+    (`List-Unsubscribe` and `List-Unsubscribe-Post` headers are on both mails).
+  - **Limits.** One reminder per person per list per 24 hours, a conditional
+    write on `lastReminderAt` (released if the send fails); results can be
+    emailed 3 times a day per list.
+  - **UI.** Share results has an "Email everyone their results" box (shown
+    until shared); the readiness card has **Email reminder** next to **Copy
+    reminder**. Both show one line saying who got it and who was skipped.
+  - `yarn workspace backend mail:preview` sends one of each to Mailpit.
 - **Footer:** "You're getting this because you're on <list>." Results and
   reminder emails add **Stop emails about this list** (one click, that list
   only, no sign-in). Sign-in and invite emails have no opt-out.
