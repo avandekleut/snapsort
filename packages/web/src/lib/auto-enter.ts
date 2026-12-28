@@ -18,5 +18,12 @@ export function autoEnters(s: {
   /** The owner has shared a draft run with this person. */
   resultsShared?: boolean;
 }): boolean {
-  return !s.isOwner && s.started && !s.done && !s.again && !s.justLeftRank && !s.resultsShared;
+  return (
+    !s.isOwner &&
+    s.started &&
+    !s.done &&
+    !s.again &&
+    !s.justLeftRank &&
+    !s.resultsShared
+  );
 }

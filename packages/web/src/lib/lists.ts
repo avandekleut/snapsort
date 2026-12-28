@@ -4,6 +4,7 @@ import {
   addItems,
   defaultDraftSettings,
   type DraftSettings,
+  type ResultsMode,
   estimateQuestions,
   imagePath,
   isDone,
@@ -86,7 +87,11 @@ export interface ListSettings {
   ownerRanks: boolean;
   /** People may order the items themselves instead of comparing them. */
   dragToOrder: boolean;
-  /** The Results tab's draft settings. */
+  /** What the Results tab decides: Draft, Pick one or Pick top N. */
+  mode: ResultsMode;
+  /** The N of Pick top N. */
+  topN: number;
+  /** The Results tab's draft settings (`includeUnfinished` also serves the voting modes). */
   draft: DraftSettings;
   /** Results are shown to everyone (off: only the owner sees them). */
   resultsShared: boolean;
@@ -101,6 +106,8 @@ export const defaultSettings: ListSettings = {
   joinMode: 'anyone',
   ownerRanks: true,
   dragToOrder: true,
+  mode: 'draft',
+  topN: 3,
   draft: defaultDraftSettings,
   resultsShared: false,
   showEveryone: true,
@@ -1242,6 +1249,10 @@ export async function finishRemove(listId: string, item: Item) {
 
 /** Changes to settings and name go to the server in order, one at a time. */
 const patches = new Map<string, Promise<unknown>>();
+
+/** Resolves when the settings and name changes sent so far for a list have reached the server. */
+export const whenSaved = (id: string): Promise<unknown> =>
+  (patches.get(id) ?? Promise.resolve()).catch(() => {});
 
 function patchList(
   id: string,

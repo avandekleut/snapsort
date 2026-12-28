@@ -4,8 +4,12 @@ import { remaining, start, answer, rankAgain, question } from 'shared';
 
 describe('againText', () => {
   it('names one item and counts several', () => {
-    expect(againText(['Cherry'], 6)).toBe('Ranking Cherry again: about 6 questions');
-    expect(againText(['a', 'b', 'c'], 18)).toBe('Ranking 3 again: about 18 questions');
+    expect(againText(['Cherry'], 6)).toBe(
+      'Ranking Cherry again: about 6 questions',
+    );
+    expect(againText(['a', 'b', 'c'], 18)).toBe(
+      'Ranking 3 again: about 18 questions',
+    );
     expect(againText(['a'], 1)).toBe('Ranking a again: about 1 question');
   });
 

@@ -34,7 +34,8 @@ export interface Shown {
  * - `placed`: a new current item after the old one was placed.
  * - `drop`: the current item was thrown out with ×.
  */
-export type TransitionKind = 'fade' | 'slide' | 'slide-back' | 'placed' | 'drop';
+export type TransitionKind =
+  'fade' | 'slide' | 'slide-back' | 'placed' | 'drop';
 
 export function transitionKind(
   prev: Shown | null,

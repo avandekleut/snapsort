@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { DraftLock, MyResults, OwnerResults } from 'shared';
 import { api, failure } from './api';
+import { whenSaved } from './lists';
 import { queryClient } from './query';
 
 const ownerKey = (listId: string) => ['results', listId] as const;
@@ -76,6 +77,36 @@ export async function handOutLeftovers(listId: string) {
   });
   if (!res.ok) throw await failure(res);
   show(listId, await res.json());
+}
+
+/** Settles a tie at the cut-off: the owner picks, a random draw, or include all. */
+export async function settleTie(
+  listId: string,
+  body: { how: 'picked' | 'random' | 'all'; itemIds?: string[] },
+) {
+  const res = await api.lists[':id'].results.tie.$put({
+    param: { id: listId },
+    json: body,
+  });
+  if (!res.ok) throw await failure(res);
+  show(listId, await res.json());
+}
+
+/** Reopens a settled tie. */
+export async function reopenTie(listId: string) {
+  const res = await api.lists[':id'].results.tie.$delete({
+    param: { id: listId },
+  });
+  if (!res.ok) throw await failure(res);
+  show(listId, await res.json());
+}
+
+/** Once a changed mode is saved, the server may have replaced the run: read results again. */
+export function afterModeSaved(listId: string) {
+  void whenSaved(listId).then(() => {
+    void queryClient.invalidateQueries({ queryKey: ownerKey(listId) });
+    void queryClient.invalidateQueries({ queryKey: mineKey(listId) });
+  });
 }
 
 /** After the owner changes who may see results. */

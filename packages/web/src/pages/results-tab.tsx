@@ -12,7 +12,9 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import {
   countsInDraft,
+  countsInVoting,
   type DraftSettings,
+  type ResultsMode,
   type InviteLink,
   type OwnerResults,
   type People,
@@ -22,6 +24,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { OwnerName } from '@/components/name-field';
 import { copyText, Sub } from '@/components/people-section';
 import { RunBreakdown } from '@/components/results-view';
+import { VotingResults } from '@/components/voting-results';
 import { Segmented } from '@/components/segmented';
 import { Toggle } from '@/components/settings-sheet';
 import { Button } from '@/components/ui/button';
@@ -31,6 +34,7 @@ import { messageOf } from '@/lib/api';
 import { updateSettings, type List } from '@/lib/lists';
 import { joinUrl, usePeople } from '@/lib/people';
 import {
+  afterModeSaved,
   handOutLeftovers,
   refreshMyResults,
   runDraft,
@@ -79,8 +83,8 @@ function whoCounts(people: People): Who[] {
 }
 
 /**
- * The Results tab (owner only): what everyone's rankings decide. Only Draft
- * (hand the items out) is built. See "The Results tab" in DESIGN.md.
+ * The Results tab (owner only): what everyone's rankings decide: Draft (hand
+ * the items out), Pick one or Pick top N. See "The Results tab" in DESIGN.md.
  */
 export function ResultsTab({ list }: { list: List }) {
   const people = usePeople(list.id);
@@ -109,8 +113,9 @@ export function ResultsTab({ list }: { list: List }) {
       clearTimeout(off);
     };
   }, [ranTick]);
+  const mode = list.settings.mode;
   const ranNow = () => {
-    showNote('Draft run');
+    showNote(mode === 'draft' ? 'Draft run' : 'Results ready');
     setRanTick((n) => n + 1);
   };
 
@@ -135,12 +140,12 @@ export function ResultsTab({ list }: { list: List }) {
     );
 
   const who = whoCounts(people.data);
-  const ran = results.data.run !== null;
+  const ran = results.data.kind !== null;
   const setup = (
     <>
-      <ModePicker />
+      <ModePicker list={list} ran={ran} kind={results.data.kind} />
       {people.data.members.length === 0 && !ran ? (
-        <Explainer listId={list.id} />
+        <Explainer listId={list.id} mode={mode} />
       ) : (
         <>
           <Readiness list={list} people={people.data} who={who} />
@@ -152,13 +157,22 @@ export function ResultsTab({ list }: { list: List }) {
               />
             </div>
           )}
-          <DraftSettingsCard
-            list={list}
-            who={who}
-            ran={ran}
-            onDropped={setDropped}
-            onRan={ranNow}
-          />
+          {mode === 'draft' ? (
+            <DraftSettingsCard
+              list={list}
+              who={who}
+              ran={ran}
+              onDropped={setDropped}
+              onRan={ranNow}
+            />
+          ) : (
+            <VotingSettingsCard
+              list={list}
+              who={who}
+              ran={ran}
+              onRan={ranNow}
+            />
+          )}
         </>
       )}
     </>
@@ -170,16 +184,33 @@ export function ResultsTab({ list }: { list: List }) {
       )}
       {ran ? (
         <>
-          <LatestRun
-            list={list}
-            results={results.data}
-            onDropped={setDropped}
-            onRan={ranNow}
-            summaryRef={summaryRef}
-            flash={flash}
-          />
+          {results.data.voting ? (
+            <VotingResults
+              list={list}
+              results={results.data}
+              onRan={ranNow}
+              summaryRef={summaryRef}
+              flash={flash}
+              shareCard={<ShareCard list={list} voting />}
+            />
+          ) : (
+            <LatestRun
+              list={list}
+              results={results.data}
+              onDropped={setDropped}
+              onRan={ranNow}
+              summaryRef={summaryRef}
+              flash={flash}
+            />
+          )}
           <Disclosure
-            title="Draft setup"
+            title={
+              mode === 'draft'
+                ? 'Draft setup'
+                : mode === 'pickOne'
+                  ? 'Pick one setup'
+                  : 'Pick top N setup'
+            }
             hint="Who counts, the rules, and running again"
           >
             {setup}
@@ -227,12 +258,38 @@ function Disclosure({
   );
 }
 
-function ModePicker() {
-  const modes = [
+function ModePicker({
+  list,
+  ran,
+  kind,
+}: {
+  list: List;
+  ran: boolean;
+  kind: 'draft' | 'voting' | null;
+}) {
+  const modes: { id: ResultsMode; label: string; hint: string }[] = [
     { id: 'draft', label: 'Draft', hint: 'Hand the items out among people' },
-    { id: 'one', label: 'Pick one', hint: 'One winner, like a restaurant' },
-    { id: 'topn', label: 'Pick top N', hint: 'The best few of the list' },
+    { id: 'pickOne', label: 'Pick one', hint: 'One winner, like a restaurant' },
+    { id: 'topN', label: 'Pick top N', hint: 'The best few of the list' },
   ];
+  const [asking, setAsking] = useState<ResultsMode | null>(null);
+  const current = list.settings.mode;
+
+  function choose(mode: ResultsMode) {
+    if (mode === current) return;
+    // Draft and the voting modes don't share results: switching replaces them.
+    if (ran && (kind === 'draft') !== (mode === 'draft')) {
+      setAsking(mode);
+      return;
+    }
+    apply(mode);
+  }
+  function apply(mode: ResultsMode) {
+    setAsking(null);
+    updateSettings(list.id, { mode });
+    afterModeSaved(list.id);
+  }
+
   return (
     <div className="flex flex-col gap-2">
       <h2 className="text-sm font-medium" id="mode-heading">
@@ -244,44 +301,60 @@ function ModePicker() {
         className="flex flex-col gap-1.5"
       >
         {modes.map((m) => {
-          const on = m.id === 'draft';
+          const on = m.id === current;
           return (
             <button
               key={m.id}
               type="button"
               role="radio"
               aria-checked={on}
-              aria-disabled={!on}
-              disabled={!on}
+              onClick={() => choose(m.id)}
               className={cn(
-                'flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2 text-left',
+                'flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2 text-left hover:bg-accent',
                 on && 'border-primary bg-primary/5',
-                !on && 'opacity-60',
               )}
             >
               <span className="flex flex-col">
                 <span className="font-medium">{m.label}</span>
                 <span className="text-xs text-muted-foreground">{m.hint}</span>
               </span>
-              {!on && (
-                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                  Coming soon
-                </span>
-              )}
             </button>
           );
         })}
       </div>
+      <ConfirmDialog
+        open={asking !== null}
+        title={
+          asking === 'draft'
+            ? 'Switch to Draft?'
+            : `Switch to ${asking === 'pickOne' ? 'Pick one' : 'Pick top N'}?`
+        }
+        confirmLabel="Switch"
+        onConfirm={() => asking && apply(asking)}
+        onClose={() => setAsking(null)}
+      >
+        <p>
+          {asking === 'draft'
+            ? 'This replaces the group ranking with a draft.'
+            : 'This replaces the draft results.'}
+        </p>
+        <p className="text-muted-foreground">
+          You’ll run it again afterwards. Rankings aren’t touched.
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }
 
-function Explainer({ listId }: { listId: string }) {
+function Explainer({ listId, mode }: { listId: string; mode: ResultsMode }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-accent p-4">
       <p className="text-sm">
-        Hand the items out among a group. Everyone ranks, then each person gets
-        the items they want most.
+        {mode === 'draft'
+          ? 'Hand the items out among a group. Everyone ranks, then each person gets the items they want most.'
+          : mode === 'pickOne'
+            ? 'Pick one winner for the group. Everyone ranks, then the group’s favourite wins.'
+            : 'Pick the group’s best few. Everyone ranks, then the top of the group’s ranking is the shortlist.'}
       </p>
       <div className="flex justify-end">
         <Link to="/lists/$listId/people" params={{ listId }}>
@@ -753,7 +826,7 @@ function Stat({
   );
 }
 
-function ShareCard({ list }: { list: List }) {
+function ShareCard({ list, voting }: { list: List; voting?: boolean }) {
   const s = list.settings;
 
   function set(change: { resultsShared?: boolean; showEveryone?: boolean }) {
@@ -779,8 +852,12 @@ function ShareCard({ list }: { list: List }) {
           : 'Only you can see these results.'}
       </p>
       <Toggle
-        label="Show everyone’s results"
-        hint="Off: each person sees only what they got."
+        label={voting ? 'Show everyone’s rankings' : 'Show everyone’s results'}
+        hint={
+          voting
+            ? 'Off: everyone still sees the pick and the group ranking, but not who ranked what.'
+            : 'Off: each person sees only what they got.'
+        }
         checked={s.showEveryone}
         onChange={(showEveryone) => set({ showEveryone })}
       />
@@ -795,5 +872,117 @@ function ShareCard({ list }: { list: List }) {
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Pick one and Pick top N settings: N, unfinished rankings, and Run. */
+function VotingSettingsCard({
+  list,
+  who,
+  ran,
+  onRan,
+}: {
+  list: List;
+  who: Who[];
+  ran: boolean;
+  onRan: () => void;
+}) {
+  const s = list.settings;
+  const d = s.draft;
+  const topN = s.mode === 'topN';
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [n, setN] = useState(String(s.topN));
+  const counted = who.filter((w) =>
+    countsInVoting(w.progress, d.includeUnfinished),
+  );
+  const swipeOnly = counted.filter((w) => !w.progress.placed).length;
+  const enough = counted.length >= 2;
+
+  async function run() {
+    setConfirm(false);
+    setBusy(true);
+    try {
+      await runDraft(list.id);
+      onRan();
+    } catch (e) {
+      showError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section
+      aria-label={topN ? 'Pick top N settings' : 'Pick one settings'}
+      className="flex flex-col gap-4"
+    >
+      <h2 className="text-lg font-semibold tracking-tight">
+        {topN ? 'Pick top N settings' : 'Pick one settings'}
+      </h2>
+      {topN && (
+        <Sub
+          title="How many to pick"
+          hint="Changing it re-cuts the same ranking. No rerun needed."
+        >
+          <label className="flex items-center gap-3 text-sm">
+            Top
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={100}
+              aria-label="How many to pick"
+              className="h-11 w-20 text-base"
+              value={n}
+              onChange={(e) => {
+                setN(e.target.value);
+                const v = Math.round(Number(e.target.value));
+                if (v >= 1 && v <= 100) updateSettings(list.id, { topN: v });
+              }}
+              onBlur={() => setN(String(s.topN))}
+            />
+          </label>
+        </Sub>
+      )}
+      <Toggle
+        label="Include unfinished rankings"
+        hint="Count what each person has already decided: items they kept beat items they threw out, and items they placed are in their order. Anything undecided isn’t a vote. Off: only finished rankings count."
+        checked={d.includeUnfinished}
+        onChange={(includeUnfinished) =>
+          updateSettings(list.id, { draft: { ...d, includeUnfinished } })
+        }
+      />
+      <div className="flex flex-col items-end gap-2">
+        <p className="self-start text-sm text-muted-foreground">
+          {plural(list.items.length, 'item')} · {persons(counted.length)}
+          {swipeOnly > 0 ? ` (${swipeOnly} only swiped)` : ''}
+        </p>
+        {!enough && (
+          <p role="status" className="self-start text-sm">
+            Need at least 2 people’s rankings
+          </p>
+        )}
+        <Button
+          size="lg"
+          disabled={busy || !enough}
+          onClick={() =>
+            ran && s.resultsShared ? setConfirm(true) : void run()
+          }
+        >
+          <Play /> {ran ? 'Run again' : 'Run'}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        title="Run again?"
+        confirmLabel="Run again"
+        neutral
+        onConfirm={() => void run()}
+        onClose={() => setConfirm(false)}
+      >
+        <p>Results are shared, so everyone will see the new ones.</p>
+      </ConfirmDialog>
+    </section>
   );
 }
