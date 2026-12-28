@@ -1,10 +1,11 @@
-import { Lock } from 'lucide-react';
+import { ChevronRight, Lock } from 'lucide-react';
 import { useState } from 'react';
 import type { DraftAssignment, OwnerResults, Received } from 'shared';
 import { AssignmentSheet } from '@/components/assignment-sheet';
 import { CopiesPill } from '@/components/copies-pill';
 import { RankChip } from '@/components/rank-chip';
 import { Segmented } from '@/components/segmented';
+import { cn } from '@/lib/utils';
 
 /** A person's items with the rank each had for them. */
 export function ReceivedList({
@@ -23,7 +24,9 @@ export function ReceivedList({
           key={i.itemId}
           className="flex min-h-9 items-center justify-between gap-2 text-sm"
         >
-          <span className="min-w-0 flex-1 truncate">{i.label}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 break-words">
+            {i.label}
+          </span>
           <RankChip rank={i.rank} unwanted={i.unwanted} />
         </li>
       ))}
@@ -36,13 +39,17 @@ type View = 'person' | 'item';
 /** The latest run, By person or By item, with each assignment's rank. */
 export function RunBreakdown({
   listId,
+  ownerId,
   results,
 }: {
   listId: string;
+  /** The owner's own row is highlighted when they rank too. */
+  ownerId: string;
   results: OwnerResults;
 }) {
   const [view, setView] = useState<View>('person');
   const [open, setOpen] = useState<DraftAssignment | null>(null);
+  const [showUngiven, setShowUngiven] = useState(false);
   const run = results.run;
   if (!run) return null;
   const label = new Map(results.items.map((i) => [i.id, i.label]));
@@ -55,6 +62,16 @@ export function RunBreakdown({
     byPerson.set(a.userId, [...(byPerson.get(a.userId) ?? []), a]);
     byItem.set(a.itemId, [...(byItem.get(a.itemId) ?? []), a]);
   }
+  const given = results.items.filter(
+    (i) => (byItem.get(i.id) ?? []).length > 0,
+  );
+  const notGiven = results.items.filter(
+    (i) => (byItem.get(i.id) ?? []).length === 0,
+  );
+  // Everyone has at most one item: one tight row per person instead of cards.
+  const compact = run.people.every(
+    (p) => (byPerson.get(p.userId) ?? []).length <= 1,
+  );
   // The sheet reads the assignment fresh, so it follows the rerun after a change.
   const current = open
     ? (results.assignments.find(
@@ -73,12 +90,64 @@ export function RunBreakdown({
         ]}
         onChange={setView}
       />
-      <ul className="flex flex-col gap-2">
-        {view === 'person'
-          ? run.people.map((p) => (
+      {view === 'person' ? (
+        compact ? (
+          <ul className="flex flex-col divide-y rounded-lg border bg-card">
+            {run.people.map((p) => {
+              const a = (byPerson.get(p.userId) ?? [])[0];
+              const mine = p.userId === ownerId;
+              return (
+                <li key={p.userId} className={cn(mine && 'bg-accent')}>
+                  {a ? (
+                    <button
+                      type="button"
+                      onClick={() => setOpen(a)}
+                      aria-label={`${p.name}, ${label.get(a.itemId) ?? 'Item'}${a.locked ? ', locked' : ''}, change`}
+                      className="flex min-h-12 w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left hover:bg-accent"
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-sm font-medium">
+                          {p.name}
+                        </span>
+                        <span className="line-clamp-2 text-sm break-words text-muted-foreground">
+                          {label.get(a.itemId) ?? 'Item'}
+                        </span>
+                      </span>
+                      {a.locked && (
+                        <Lock
+                          aria-hidden
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                        />
+                      )}
+                      <RankChip
+                        rank={a.rank}
+                        unwanted={a.unwanted}
+                        lastResort={a.handedOut === true}
+                      />
+                    </button>
+                  ) : (
+                    <div className="flex min-h-12 flex-col justify-center px-3 py-1.5">
+                      <span className="truncate text-sm font-medium">
+                        {p.name}
+                      </span>
+                      <span className="text-sm text-muted-foreground">
+                        Nothing this time
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {run.people.map((p) => (
               <li
                 key={p.userId}
-                className="flex flex-col gap-1 rounded-lg border bg-card p-3"
+                className={cn(
+                  'flex flex-col gap-1 rounded-lg border bg-card p-3',
+                  p.userId === ownerId && 'bg-accent',
+                )}
               >
                 <span className="font-medium">{p.name}</span>
                 {(byPerson.get(p.userId) ?? []).length === 0 ? (
@@ -98,41 +167,79 @@ export function RunBreakdown({
                   </ul>
                 )}
               </li>
-            ))
-          : results.items.map((i) => {
-              const got = byItem.get(i.id) ?? [];
-              return (
-                <li
-                  key={i.id}
-                  className="flex flex-col gap-1 rounded-lg border bg-card p-3"
-                >
-                  <span className="flex items-center gap-2 font-medium">
-                    <span className="min-w-0 truncate">{i.label}</span>
-                    <CopiesPill copies={i.copies} />
-                    {i.left > 0 && (
-                      <span className="shrink-0 text-xs font-normal text-muted-foreground">
-                        {i.left} left over
-                      </span>
-                    )}
+            ))}
+          </ul>
+        )
+      ) : (
+        <>
+          <ul className="flex flex-col gap-2">
+            {given.map((i) => (
+              <li
+                key={i.id}
+                className="flex flex-col gap-1 rounded-lg border bg-card p-3"
+              >
+                <span className="flex items-start gap-2 font-medium">
+                  <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                    {i.label}
                   </span>
-                  {got.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Nobody</p>
-                  ) : (
-                    <ul className="flex flex-col">
-                      {got.map((a, k) => (
-                        <AssignmentRow
-                          key={`${a.userId}-${k}`}
-                          assignment={a}
-                          text={name.get(a.userId) ?? 'Someone'}
-                          onOpen={() => setOpen(a)}
-                        />
-                      ))}
-                    </ul>
+                  <CopiesPill copies={i.copies} />
+                  {i.left > 0 && (
+                    <span className="shrink-0 text-xs font-normal text-muted-foreground">
+                      {i.left} left over
+                    </span>
                   )}
-                </li>
-              );
-            })}
-      </ul>
+                </span>
+                <ul className="flex flex-col">
+                  {(byItem.get(i.id) ?? []).map((a, k) => (
+                    <AssignmentRow
+                      key={`${a.userId}-${k}`}
+                      assignment={a}
+                      text={name.get(a.userId) ?? 'Someone'}
+                      highlight={a.userId === ownerId}
+                      onOpen={() => setOpen(a)}
+                    />
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          {notGiven.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                aria-expanded={showUngiven}
+                onClick={() => setShowUngiven((x) => !x)}
+                className="flex min-h-11 cursor-pointer items-center gap-1 self-start text-sm font-medium text-muted-foreground hover:text-foreground"
+              >
+                <ChevronRight
+                  className={cn(
+                    'size-4 transition-transform',
+                    showUngiven && 'rotate-90',
+                  )}
+                />
+                Not given ({notGiven.length})
+              </button>
+              {showUngiven && (
+                <ul className="flex flex-col divide-y rounded-lg border bg-card">
+                  {notGiven.map((i) => (
+                    <li
+                      key={i.id}
+                      className="flex min-h-11 items-center gap-2 px-3 py-1.5 text-sm"
+                    >
+                      <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                        {i.label}
+                      </span>
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                        {i.left === 1 ? '1 copy left' : `${i.left} copies left`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
+      )}
       {current && (
         <AssignmentSheet
           listId={listId}
@@ -149,21 +256,23 @@ export function RunBreakdown({
 function AssignmentRow({
   assignment: a,
   text,
+  highlight,
   onOpen,
 }: {
   assignment: DraftAssignment;
   text: string;
+  highlight?: boolean;
   onOpen: () => void;
 }) {
   return (
-    <li>
+    <li className={cn(highlight && 'rounded-md bg-accent')}>
       <button
         type="button"
         onClick={onOpen}
         aria-label={`${text}${a.locked ? ', locked' : ''}, change`}
         className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent"
       >
-        <span className="min-w-0 flex-1 truncate">{text}</span>
+        <span className="line-clamp-2 min-w-0 flex-1 break-words">{text}</span>
         {a.locked && (
           <Lock
             aria-hidden

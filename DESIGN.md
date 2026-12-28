@@ -814,8 +814,18 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   leftovers line with **Hand them out**. Rows carry one marker: a rank chip,
   which reads "last resort" for handed-out leftovers and "unwanted" for
   unwanted items.
-- **Owner results:** the summary card above, then By person / By item, each
-  assignment with its rank and a lock mark. Tap an assignment to lock it or
+- **Owner results:** the summary card, then the **Share results** card (so it
+  is found without scrolling past every result), then By person / By item, each
+  assignment with its rank and a lock mark. After a run the page scrolls to the
+  summary (not with reduced motion), rings it briefly and shows a "Draft run"
+  note, since the Run button is far below the results. Item names wrap to two
+  lines, never one truncated line. By person is one tight list (name, item,
+  rank chip per row) when nobody has more than one item, cards otherwise; the
+  owner's own row is tinted. By item lists the items that were given first and
+  folds the rest into a collapsed "Not given (N)" with each one's copies left.
+  The summary says "copies" when any item has more than one, and when every
+  person is at their items-per-person limit the leftovers line says so and
+  points at the setting (no Hand them out button then). Tap an assignment to lock it or
   give the item to someone else (a lock), then rerun.
 - **Sharing results.** Results are private to the owner until **Share
   results** (optionally emails people "Results are in"). Two settings, both

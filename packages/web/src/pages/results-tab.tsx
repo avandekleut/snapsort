@@ -9,7 +9,7 @@ import {
   Share2,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   countsInDraft,
   type DraftSettings,
@@ -86,6 +86,33 @@ export function ResultsTab({ list }: { list: List }) {
   const people = usePeople(list.id);
   const results = useOwnerResults(list.id);
   const [dropped, setDropped] = useState<Dropped>([]);
+  const [ranTick, setRanTick] = useState(0);
+  const [flash, setFlash] = useState(false);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  // After a run, bring the new summary into view: the button that ran it is
+  // far below the results.
+  useEffect(() => {
+    if (ranTick === 0) return;
+    const frame = requestAnimationFrame(() => {
+      const reduce = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+      ).matches;
+      summaryRef.current?.scrollIntoView({
+        behavior: reduce ? 'auto' : 'smooth',
+        block: 'start',
+      });
+      setFlash(true);
+    });
+    const off = setTimeout(() => setFlash(false), 1600);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(off);
+    };
+  }, [ranTick]);
+  const ranNow = () => {
+    showNote('Draft run');
+    setRanTick((n) => n + 1);
+  };
 
   if (people.isPending || results.isPending)
     return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -130,6 +157,7 @@ export function ResultsTab({ list }: { list: List }) {
             who={who}
             ran={ran}
             onDropped={setDropped}
+            onRan={ranNow}
           />
         </>
       )}
@@ -146,6 +174,9 @@ export function ResultsTab({ list }: { list: List }) {
             list={list}
             results={results.data}
             onDropped={setDropped}
+            onRan={ranNow}
+            summaryRef={summaryRef}
+            flash={flash}
           />
           <Disclosure
             title="Draft setup"
@@ -384,11 +415,13 @@ function DraftSettingsCard({
   who,
   ran,
   onDropped,
+  onRan,
 }: {
   list: List;
   who: Who[];
   ran: boolean;
   onDropped: (d: Dropped) => void;
+  onRan: () => void;
 }) {
   const d = list.settings.draft;
   const [busy, setBusy] = useState(false);
@@ -405,6 +438,7 @@ function DraftSettingsCard({
     setBusy(true);
     try {
       onDropped(await runDraft(list.id));
+      onRan();
     } catch (e) {
       showError(messageOf(e));
     } finally {
@@ -514,10 +548,16 @@ function LatestRun({
   list,
   results,
   onDropped,
+  onRan,
+  summaryRef,
+  flash,
 }: {
   list: List;
   results: OwnerResults;
   onDropped: (d: Dropped) => void;
+  onRan: () => void;
+  summaryRef: React.RefObject<HTMLDivElement | null>;
+  flash: boolean;
 }) {
   const run = results.run!;
   const c = run.counts;
@@ -528,6 +568,21 @@ function LatestRun({
     hour: 'numeric',
     minute: '2-digit',
   });
+  // Copies, when some item has more than one.
+  const many = results.items.some((i) => i.copies > 1);
+  const limit =
+    run.settings.items === 'one'
+      ? 1
+      : run.settings.items === 'upTo'
+        ? run.settings.max
+        : null;
+  const perPerson = new Map<string, number>();
+  for (const a of results.assignments)
+    perPerson.set(a.userId, (perPerson.get(a.userId) ?? 0) + 1);
+  const atLimit =
+    limit !== null &&
+    run.people.length > 0 &&
+    run.people.every((p) => (perPerson.get(p.userId) ?? 0) >= limit);
   const got = new Set(results.assignments.map((a) => a.userId)).size;
 
   const [confirm, setConfirm] = useState(false);
@@ -537,6 +592,7 @@ function LatestRun({
     setBusy(true);
     try {
       onDropped(await runDraft(list.id));
+      onRan();
     } catch (e) {
       showError(messageOf(e));
     } finally {
@@ -557,10 +613,16 @@ function LatestRun({
 
   return (
     <section aria-label="Draft results" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+      <div
+        ref={summaryRef}
+        className={cn(
+          'flex scroll-mt-16 flex-col gap-3 rounded-lg border bg-card p-4 transition-shadow duration-700',
+          flash && 'ring-2 ring-primary/60',
+        )}
+      >
         <div className="flex flex-col gap-0.5">
           <h2 className="text-lg font-semibold tracking-tight">
-            {plural(c.assigned, 'item')} to {persons(got)}
+            {plural(c.assigned, many ? 'copy' : 'item')} to {persons(got)}
           </h2>
           <p className="text-sm text-muted-foreground">Run {when}</p>
         </div>
@@ -583,12 +645,18 @@ function LatestRun({
           <div className="flex flex-col items-end gap-2">
             <p className="self-start text-sm">
               <span className="font-medium">
-                {plural(c.leftover, 'item')} left over
+                {plural(c.leftover, many ? 'copy' : 'item')} left over
               </span>
               {run.canHandOut && (
                 <span className="text-muted-foreground">
                   {' '}
                   · last resort, within each person’s limit
+                </span>
+              )}
+              {!run.canHandOut && atLimit && (
+                <span className="block text-muted-foreground">
+                  Everyone has their {limit}. Change Items per person to hand
+                  more out.
                 </span>
               )}
             </p>
@@ -652,8 +720,8 @@ function LatestRun({
           ranking.
         </p>
       </ConfirmDialog>
-      <RunBreakdown listId={list.id} results={results} />
       <ShareCard list={list} />
+      <RunBreakdown listId={list.id} ownerId={list.ownerId} results={results} />
     </section>
   );
 }
