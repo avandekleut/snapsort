@@ -12,8 +12,7 @@ this is the backlog. Remove an item in the same commit that does it.
 
 - Copy reminder was clicked in a real tab but the clipboard text was not read
   back (the permission prompt blocked `readText`); the code path is the shared
-  `copyText`. The summary and the "Draft setup" section were checked at 330px
-  only; 320 and 375 were measured for overflow, not screenshotted.
+  `copyText`.
 
 ## Sharing follow-ups
 

@@ -63,7 +63,9 @@ export function HomePage() {
                     className="flex items-center gap-4 rounded-lg border bg-card p-4 transition-colors hover:bg-muted"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{list.name}</div>
+                      <div className="line-clamp-2 break-words font-medium">
+                        {list.name}
+                      </div>
                       <div className="text-xs text-muted-foreground">
                         {empty
                           ? 'No items yet'
@@ -71,7 +73,10 @@ export function HomePage() {
                       </div>
                     </div>
                     {!done && !list.inPass && (
-                      <Progress value={list.progress} className="w-24" />
+                      <Progress
+                        value={list.progress}
+                        className="w-16 shrink-0 sm:w-24"
+                      />
                     )}
                   </Link>
                 </li>
@@ -95,15 +100,20 @@ export function HomePage() {
                   className="flex min-h-16 items-center gap-4 rounded-lg border bg-card p-4 transition-colors hover:bg-muted"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{list.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">
+                    <div className="line-clamp-2 break-words font-medium">
+                      {list.name}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
                       from {list.ownerName ?? 'someone'} ·{' '}
                       {list.itemCount - list.notInterestedCount} items ·{' '}
                       {list.done ? 'ranked' : 'in progress'}
                     </div>
                   </div>
                   {!list.done && !list.inPass && (
-                    <Progress value={list.progress} className="w-24" />
+                    <Progress
+                      value={list.progress}
+                      className="w-16 shrink-0 sm:w-24"
+                    />
                   )}
                 </Link>
               </li>

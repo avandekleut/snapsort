@@ -139,7 +139,7 @@ export function SignInForm({
           }
           plain
           title="Sign in"
-          sub="New or returning, just enter your email. We'll send a link and a code."
+          sub="New or returning, just enter your email. We’ll send a link and a code."
           note={mergeNote}
         />
       ) : heading ? (

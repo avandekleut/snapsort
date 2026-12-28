@@ -448,7 +448,7 @@ function Readiness({
               .
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:justify-end">
             <Button
               variant="outline"
               className="h-11"

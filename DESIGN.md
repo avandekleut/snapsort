@@ -867,7 +867,7 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
    overrides it.
    - **Hand out more (agreed 2026-12-28).** When everyone is at their
      items-per-person limit and copies are left, the leftovers line reads
-     "Everyone has their 1. 107 copies left." with **Hand out more**. It asks
+     "Everyone has 1 copy. 107 copies left." with **Hand out more**. It asks
      "Up to how many each?" (default: the current limit + 1, or Until gone)
      and continues the same rounds on the same snapshot and seed, so nothing
      already given changes. The items-per-person setting follows, so a rerun
