@@ -10,7 +10,14 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { DraftSettings, InviteLink, People, OwnerResults } from 'shared';
+import {
+  countsInDraft,
+  type DraftSettings,
+  type InviteLink,
+  type OwnerResults,
+  type People,
+  type PersonProgress,
+} from 'shared';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { OwnerName } from '@/components/name-field';
 import { copyText, Sub } from '@/components/people-section';
@@ -46,20 +53,28 @@ function usableLink(links: InviteLink[]): InviteLink | undefined {
   );
 }
 
-interface Who {
+interface Who extends PersonProgress {
   name: string;
-  started: boolean;
-  done: boolean;
-  percent: number;
+  progress: PersonProgress;
 }
 
 /** Everyone whose ranking could count: the members, and the owner when they rank too. */
 function whoCounts(people: People): Who[] {
   return [
     ...(people.owner.ranking && people.owner.progress
-      ? [{ name: 'You', ...people.owner.progress }]
+      ? [
+          {
+            name: 'You',
+            ...people.owner.progress,
+            progress: people.owner.progress,
+          },
+        ]
       : []),
-    ...people.members.map((m) => ({ name: m.name, ...m.progress })),
+    ...people.members.map((m) => ({
+      name: m.name,
+      ...m.progress,
+      progress: m.progress,
+    })),
   ];
 }
 
@@ -380,8 +395,8 @@ function DraftSettingsCard({
   const [confirm, setConfirm] = useState(false);
   const change = (patch: Partial<DraftSettings>) =>
     updateSettings(list.id, { draft: { ...d, ...patch } });
-  const counted = who.filter(
-    (w) => w.done || (d.includeUnfinished && w.started),
+  const counted = who.filter((w) =>
+    countsInDraft(w.progress, d.includeUnfinished),
   ).length;
   const copies = list.items.reduce((n, i) => n + (i.copies ?? 1), 0);
 

@@ -222,7 +222,13 @@ export function personProgress(
   itemIds: ReadonlySet<string>,
   state: RankingState | null,
 ): PersonProgress {
-  if (!state) return { started: false, percent: 0, done: false, newItems: 0 };
+  if (!state) return {
+      started: false,
+      percent: 0,
+      done: false,
+      placed: false,
+      newItems: 0,
+    };
   const reconciled = reconcileRankingState(state, itemIds);
   const summary = summarizeList(
     {
@@ -248,8 +254,21 @@ export function personProgress(
           ),
         ),
     done: summary.done && !reconciled.state.triage,
+    placed: reconciled.state.sort.sorted.length > 0,
     newItems: reconciled.unplacedItemIds.length,
   };
+}
+
+/**
+ * Whether a person's ranking counts in a draft run: only if they placed at
+ * least one item, and then if finished, or if unfinished rankings are
+ * included. The run and the Results tab's "N people" line both use this.
+ */
+export function countsInDraft(
+  p: Pick<PersonProgress, 'placed' | 'done'>,
+  includeUnfinished: boolean,
+): boolean {
+  return p.placed && (p.done || includeUnfinished);
 }
 
 /**

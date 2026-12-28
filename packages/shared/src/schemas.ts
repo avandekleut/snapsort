@@ -397,6 +397,8 @@ export const personProgressSchema = z.object({
   percent: z.number().int().min(0).max(100),
   /** Everything placed, nothing left. */
   done: z.boolean(),
+  /** At least one item is in their ranked order (a swipe-only start has none). */
+  placed: z.boolean(),
   /** Items added since they last ranked, still to place. */
   newItems: z.number().int().min(0),
 });

@@ -798,7 +798,8 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   gone), unwanted items (never given / last resort), same item twice, and
   "Include people who haven't finished" (off by default; when on, partial
   rankings count, unplaced items being unwanted; people who haven't placed
-  anything are always left out). Then **Run draft**, with a line like "24
+  anything, including someone who has only swiped, are always left out; the
+  footer's people count and the run share `countsInDraft` in `shared/ranking.ts`). Then **Run draft**, with a line like "24
   items · 31 copies · 6 people".
 - **Snapshot at run.** Running stores a copy of the rankings it used with the
   result and seed. Locks and unlocks rerun on that snapshot, so they are exact

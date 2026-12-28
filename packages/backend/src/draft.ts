@@ -6,6 +6,7 @@ import {
   type Assignment,
 } from 'allocation';
 import {
+  countsInDraft,
   personProgress,
   reconcileRankingState,
   type DraftAssignment,
@@ -63,12 +64,12 @@ export function pickPeople(
     const state = c.row
       ? reconcileRankingState(c.row.state, itemIds).state
       : null;
-    if (!c.row || !state || state.sort.sorted.length === 0) {
+    const progress = personProgress(itemIds, state);
+    if (!c.row || !state || !progress.placed) {
       leftOut.push({ userId: c.userId, name: c.name, reason: 'nothingPlaced' });
       continue;
     }
-    const done = personProgress(itemIds, state).done;
-    if (!done && !includeUnfinished) {
+    if (!countsInDraft(progress, includeUnfinished)) {
       leftOut.push({ userId: c.userId, name: c.name, reason: 'notFinished' });
       continue;
     }

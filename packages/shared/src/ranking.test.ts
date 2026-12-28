@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { answer, question, start } from './insertion';
 import { LIMITS } from './limits';
 import {
+  countsInDraft,
   hasBegun,
   orderedInListOrder,
   personProgress,
@@ -266,6 +267,7 @@ describe('personProgress', () => {
       started: false,
       percent: 0,
       done: false,
+      placed: false,
       newItems: 0,
     });
   });
@@ -275,6 +277,7 @@ describe('personProgress', () => {
       started: true,
       percent: 100,
       done: true,
+      placed: true,
       newItems: 0,
     });
     const more = new Set([...ids, 'e', 'f']);
@@ -297,6 +300,38 @@ describe('personProgress', () => {
     expect(p.done).toBe(false);
     expect(p.percent).toBeGreaterThan(0);
     expect(p.percent).toBeLessThan(10);
+  });
+});
+
+describe('countsInDraft', () => {
+  const all = Array.from({ length: 10 }, (_, i) => `i${i}`);
+  const ids = new Set(all);
+  // Only swiped: started, but nothing in the ranked order yet.
+  const swipeOnly: RankingState = {
+    ...stateOf([], 0),
+    triage: {
+      queue: all.slice(2),
+      kept: [],
+      log: all.slice(0, 2).map((id) => ({ id, keep: false })),
+    },
+  };
+
+  it('never counts someone who has only swiped, even with unfinished included', () => {
+    const p = personProgress(ids, swipeOnly);
+    expect(p).toMatchObject({ started: true, placed: false });
+    expect(countsInDraft(p, false)).toBe(false);
+    expect(countsInDraft(p, true)).toBe(false);
+  });
+  it('counts a finished ranking, and a part-way one only when included', () => {
+    const done = personProgress(ids, stateOf(all, 100));
+    expect(countsInDraft(done, false)).toBe(true);
+    const part = personProgress(ids, stateOf(all.slice(0, 5), 3));
+    expect(part).toMatchObject({ done: false, placed: true });
+    expect(countsInDraft(part, false)).toBe(false);
+    expect(countsInDraft(part, true)).toBe(true);
+  });
+  it('does not count someone who never saved', () => {
+    expect(countsInDraft(personProgress(ids, null), true)).toBe(false);
   });
 });
 
