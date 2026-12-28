@@ -451,11 +451,7 @@ export function peopleRoutes(deps: Deps) {
             }),
           });
         } catch {
-          throw new ApiError(
-            502,
-            'send_failed',
-            'The email could not be sent',
-          );
+          throw new ApiError(502, 'email_failed', 'The email could not be sent');
         }
         return c.json({ ok: true });
       })
