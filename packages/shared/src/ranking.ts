@@ -1,5 +1,6 @@
 import {
   addItems,
+  estimateQuestions,
   isDone,
   progress,
   remaining,
@@ -202,6 +203,20 @@ export function rerankItem(state: RankingState, itemId: string): RankingState {
   };
 }
 
+/**
+ * Progress during a narrow-down pass: swipes made, out of the swipes left plus
+ * the comparisons expected for the items they are likely to keep (at their
+ * keep rate so far). The few kept items already sorted don't count as done.
+ */
+function passProgress(triage: NonNullable<RankingState['triage']>): number {
+  const swiped = triage.log.length;
+  const left = triage.queue.length;
+  const keepRate = swiped > 0 ? triage.kept.length / swiped : 1;
+  const expectedKept = Math.round(triage.kept.length + left * keepRate);
+  const total = swiped + left + estimateQuestions(expectedKept);
+  return total === 0 ? 0 : swiped / total;
+}
+
 /** How far a person is, for the owner's people list. `state` null: joined, nothing saved. */
 export function personProgress(
   itemIds: ReadonlySet<string>,
@@ -224,7 +239,14 @@ export function personProgress(
     started: true,
     percent: summary.done
       ? 100
-      : Math.min(99, Math.floor(summary.progress * 100)),
+      : Math.min(
+          99,
+          Math.floor(
+            (reconciled.state.triage
+              ? passProgress(reconciled.state.triage)
+              : summary.progress) * 100,
+          ),
+        ),
     done: summary.done && !reconciled.state.triage,
     newItems: reconciled.unplacedItemIds.length,
   };

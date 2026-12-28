@@ -282,6 +282,22 @@ describe('personProgress', () => {
     expect(p).toMatchObject({ done: false, newItems: 2 });
     expect(p.percent).toBeLessThan(100);
   });
+
+  it('counts a narrow-down pass by swipes and the comparisons still to come', () => {
+    const all = Array.from({ length: 60 }, (_, i) => `i${i}`);
+    const state = {
+      ...stateOf(['i0', 'i2', 'i4'], 100),
+      triage: {
+        queue: all.slice(5),
+        kept: ['i0', 'i2', 'i4'],
+        log: all.slice(0, 5).map((id, i) => ({ id, keep: i % 2 === 0 })),
+      },
+    };
+    const p = personProgress(new Set(all), state);
+    expect(p.done).toBe(false);
+    expect(p.percent).toBeGreaterThan(0);
+    expect(p.percent).toBeLessThan(10);
+  });
 });
 
 describe('orderedInListOrder', () => {
