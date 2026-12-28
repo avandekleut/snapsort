@@ -13,6 +13,7 @@ import {
   type DraftSettings,
   type DraftAssignment,
   type GroupRanking,
+  type List,
   type MyResults,
   type OwnerResults,
   type Received,
@@ -111,6 +112,106 @@ function markGone<T extends { userId: string; gone?: 'removed' | 'left' }>(
       ? p
       : { ...p, gone: gone.get(p.userId) ?? 'left' },
   );
+}
+
+/**
+ * What this person may see of the latest run: nothing until the owner shares,
+ * then their own items, and everyone's only when the owner allows it.
+ */
+export async function myResultsOf(
+  db: Db,
+  list: List,
+  userId: string,
+): Promise<MyResults> {
+  const hidden: MyResults = {
+    shared: false,
+    ranAt: null,
+    included: false,
+    mine: [],
+    voting: null,
+    everyone: null,
+  };
+  // The owner always sees their own items, shared or not.
+  const isOwner = list.ownerId === userId;
+  if (!list.settings.resultsShared && !isOwner) return hidden;
+  const meta = await getRunMeta(db, list.id);
+  if (!meta) return hidden;
+  const now = await candidatesOf(db, list);
+  if (isVoting(meta)) {
+    const [vdata, snapshot, gone] = await Promise.all([
+      getRunData<VotingData>(db, list.id, meta, 'a'),
+      getRunData<VotingSnapshot>(db, list.id, meta, 's'),
+      listGone(db, list.id),
+    ]);
+    const label = new Map(vdata.ranking.order.map((o) => [o.id, o.label]));
+    const mine = snapshot.people.find((p) => p.userId === userId);
+    const top = mine?.ballot.ranked.find((id) => label.has(id));
+    const entry = vdata.ranking.order.find((o) => o.id === top);
+    const visible = renamed(snapshot.people, now);
+    const present = markGone(visible, now, gone, list.ownerId).filter(
+      (p) => !p.gone,
+    );
+    const voting: MyResults = {
+      shared: true,
+      ranAt: meta.ranAt,
+      included: mine !== undefined,
+      mine: [],
+      voting: {
+        run: {
+          ranAt: meta.ranAt,
+          resolutions: meta.resolutions,
+          condorcetWinner: meta.condorcetWinner,
+          peopleCount: meta.people.length,
+        },
+        ranking: vdata.ranking,
+        mineTop: entry
+          ? { label: entry.label, place: entry.place, tied: entry.tied }
+          : null,
+        byPerson:
+          list.settings.showEveryone && (list.settings.resultsShared || isOwner)
+            ? byPersonOf({ ...snapshot, people: present }, now, label)
+            : null,
+      },
+      everyone: null,
+    };
+    return voting;
+  }
+  const data = await getRunData<ResultData>(db, list.id, meta, 'a');
+  const label = new Map(data.items.map((i) => [i.id, i.label]));
+  const received = (a: DraftAssignment): Received => ({
+    itemId: a.itemId,
+    label: label.get(a.itemId) ?? 'Item',
+    rank: a.rank,
+    unwanted: a.unwanted,
+  });
+  const body: MyResults = {
+    shared: true,
+    ranAt: meta.ranAt,
+    included: meta.people.some((p) => p.userId === userId),
+    voting: null,
+    mine: data.assignments.filter((a) => a.userId === userId).map(received),
+    everyone:
+      list.settings.showEveryone && list.settings.resultsShared
+        ? {
+            // People who have left or were removed don't show to the rest.
+            people: markGone(
+              renamed(meta.people, now),
+              now,
+              await listGone(db, list.id),
+              list.ownerId,
+            )
+              .filter((p) => !p.gone)
+              .map(({ gone: _g, ...p }) => ({
+                ...p,
+                items: data.assignments
+                  .filter((a) => a.userId === p.userId)
+                  .map(received),
+              })),
+            leftover: meta.counts.leftover,
+          }
+        : null,
+  };
+  return body;
 }
 
 async function ownerView(
@@ -591,100 +692,7 @@ export function resultsRoutes({ db }: Deps) {
           userId,
           'view',
         );
-        const hidden: MyResults = {
-          shared: false,
-          ranAt: null,
-          included: false,
-          mine: [],
-          voting: null,
-          everyone: null,
-        };
-        // The owner always sees their own items, shared or not.
-        const isOwner = list.ownerId === userId;
-        if (!list.settings.resultsShared && !isOwner) return c.json(hidden);
-        const meta = await getRunMeta(db, list.id);
-        if (!meta) return c.json(hidden);
-        const now = await candidatesOf(db, list);
-        if (isVoting(meta)) {
-          const [vdata, snapshot, gone] = await Promise.all([
-            getRunData<VotingData>(db, list.id, meta, 'a'),
-            getRunData<VotingSnapshot>(db, list.id, meta, 's'),
-            listGone(db, list.id),
-          ]);
-          const label = new Map(
-            vdata.ranking.order.map((o) => [o.id, o.label]),
-          );
-          const mine = snapshot.people.find((p) => p.userId === userId);
-          const top = mine?.ballot.ranked.find((id) => label.has(id));
-          const entry = vdata.ranking.order.find((o) => o.id === top);
-          const visible = renamed(snapshot.people, now);
-          const present = markGone(visible, now, gone, list.ownerId).filter(
-            (p) => !p.gone,
-          );
-          const voting: MyResults = {
-            shared: true,
-            ranAt: meta.ranAt,
-            included: mine !== undefined,
-            mine: [],
-            voting: {
-              run: {
-                ranAt: meta.ranAt,
-                resolutions: meta.resolutions,
-                condorcetWinner: meta.condorcetWinner,
-                peopleCount: meta.people.length,
-              },
-              ranking: vdata.ranking,
-              mineTop: entry
-                ? { label: entry.label, place: entry.place, tied: entry.tied }
-                : null,
-              byPerson:
-                list.settings.showEveryone &&
-                (list.settings.resultsShared || isOwner)
-                  ? byPersonOf({ ...snapshot, people: present }, now, label)
-                  : null,
-            },
-            everyone: null,
-          };
-          return c.json(voting);
-        }
-        const data = await getRunData<ResultData>(db, list.id, meta, 'a');
-        const label = new Map(data.items.map((i) => [i.id, i.label]));
-        const received = (a: DraftAssignment): Received => ({
-          itemId: a.itemId,
-          label: label.get(a.itemId) ?? 'Item',
-          rank: a.rank,
-          unwanted: a.unwanted,
-        });
-        const body: MyResults = {
-          shared: true,
-          ranAt: meta.ranAt,
-          included: meta.people.some((p) => p.userId === userId),
-          voting: null,
-          mine: data.assignments
-            .filter((a) => a.userId === userId)
-            .map(received),
-          everyone:
-            list.settings.showEveryone && list.settings.resultsShared
-              ? {
-                  // People who have left or were removed don't show to the rest.
-                  people: markGone(
-                    renamed(meta.people, now),
-                    now,
-                    await listGone(db, list.id),
-                    list.ownerId,
-                  )
-                    .filter((p) => !p.gone)
-                    .map(({ gone: _g, ...p }) => ({
-                      ...p,
-                      items: data.assignments
-                        .filter((a) => a.userId === p.userId)
-                        .map(received),
-                    })),
-                  leftover: meta.counts.leftover,
-                }
-              : null,
-        };
-        return c.json(body);
+        return c.json(await myResultsOf(db, list, userId));
       })
   );
 }

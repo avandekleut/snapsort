@@ -10,6 +10,7 @@ import { devRoutes } from './routes/dev';
 import { imageRoutes } from './routes/images';
 import { joinRoutes } from './routes/join';
 import { peopleRoutes } from './routes/people';
+import { mailingRoutes, stopRoutes } from './routes/mailing';
 import { listRoutes } from './routes/lists';
 import { meRoutes } from './routes/me';
 import { rankingRoutes } from './routes/ranking';
@@ -51,6 +52,7 @@ export function createApp(deps: Deps) {
     .route('/lists', imageRoutes(deps))
     .route('/lists', peopleRoutes(deps))
     .route('/lists', resultsRoutes(deps))
+    .route('/lists', mailingRoutes(deps))
     .route('/join', joinRoutes(deps));
   // Made-up test data: not mounted at all (so a plain 404) unless the entry asks for it.
   if (deps.devTools) authed.route('/lists', devRoutes(deps));
@@ -89,6 +91,7 @@ export function createApp(deps: Deps) {
     })
     .get('/api/health', (c) => c.json({ ok: true }))
     .route('/api/auth', linkRoutes(deps))
+    .route('/api/mail', stopRoutes(deps))
     .route('/api', authed);
 
   if (deps.serveImages) {

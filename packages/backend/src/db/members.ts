@@ -32,6 +32,10 @@ export interface MemberRow {
   name: string;
   joinedAt: string;
   joinedVia: JoinedVia;
+  /** The person asked for no more results or reminder emails about this list. */
+  mailOptOut: boolean;
+  /** When a reminder email was last sent to them for this list. */
+  lastReminderAt: string | null;
 }
 
 const toMember = (row: Record<string, unknown>): MemberRow => ({
@@ -40,6 +44,8 @@ const toMember = (row: Record<string, unknown>): MemberRow => ({
   name: row.name as string,
   joinedAt: row.joinedAt as string,
   joinedVia: row.joinedVia as JoinedVia,
+  mailOptOut: row.mailOptOut === true,
+  lastReminderAt: (row.lastReminderAt as string | undefined) ?? null,
 });
 
 export async function getMember(
@@ -114,6 +120,83 @@ export async function renameMember(
       throw new ApiError(404, 'not_found', 'Person not found');
     throw error;
   }
+}
+
+/** Turns results and reminder emails about this list off or on for a member. False if they aren't a member. */
+export async function setMailOptOut(
+  db: Db,
+  listId: string,
+  userId: string,
+  optOut: boolean,
+): Promise<boolean> {
+  try {
+    await db.doc.send(
+      new UpdateCommand({
+        TableName: db.table,
+        Key: keys.member(listId, userId),
+        UpdateExpression: 'SET mailOptOut = :o',
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeValues: { ':o': optOut },
+      }),
+    );
+    return true;
+  } catch (error) {
+    if (isConditionFailure(error)) return false;
+    throw error;
+  }
+}
+
+/**
+ * Takes the one reminder a person may get per list per day: a conditional
+ * write that succeeds only if none was sent in the last `periodMs`, so two
+ * requests at once can't both send.
+ */
+export async function claimReminder(
+  db: Db,
+  listId: string,
+  userId: string,
+  now: Date,
+  periodMs: number,
+): Promise<boolean> {
+  try {
+    await db.doc.send(
+      new UpdateCommand({
+        TableName: db.table,
+        Key: keys.member(listId, userId),
+        UpdateExpression: 'SET lastReminderAt = :now',
+        ConditionExpression:
+          'attribute_exists(PK) AND (attribute_not_exists(lastReminderAt) OR lastReminderAt < :cutoff)',
+        ExpressionAttributeValues: {
+          ':now': now.toISOString(),
+          ':cutoff': new Date(now.getTime() - periodMs).toISOString(),
+        },
+      }),
+    );
+    return true;
+  } catch (error) {
+    if (isConditionFailure(error)) return false;
+    throw error;
+  }
+}
+
+/** Gives back a claimed reminder when the email could not be sent. */
+export async function releaseReminder(
+  db: Db,
+  listId: string,
+  userId: string,
+  claimedAt: Date,
+): Promise<void> {
+  await db.doc
+    .send(
+      new UpdateCommand({
+        TableName: db.table,
+        Key: keys.member(listId, userId),
+        UpdateExpression: 'REMOVE lastReminderAt',
+        ConditionExpression: 'lastReminderAt = :at',
+        ExpressionAttributeValues: { ':at': claimedAt.toISOString() },
+      }),
+    )
+    .catch(() => {});
 }
 
 /** Why someone isn't in a list any more. Only 'removed' keeps them out. */
