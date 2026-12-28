@@ -715,6 +715,25 @@ re-rank for everyone, "Shared with you", leaving a list).
 - **Shared lists on the home page** show under "Shared with you" and open the
   ranking screens only (no tabs).
 
+### People tab layout (agreed 2026-12-28)
+
+- **Top: one invite card.** **Copy link** is the main button (with Share on
+  phones, the system share sheet). **Add by email** opens a sheet holding the
+  address box (with past-address suggestions) and "From your other lists" (the
+  picker below), so there is one email path. **Manage links** (labels, join
+  counts, turn off, reset, remove everyone from a link, more links) folds away
+  behind a small link: most owners only need the one link.
+- **Then one list of everyone:** "N people, including you" (or "Just you").
+  Email invites not yet joined are rows in it ("Invited by email · not joined
+  yet"), beside "Joined · 40%" and "Done". Each row's menu has Rename and
+  Remove; a pending invite's has Resend and Cancel invite. No always-visible
+  pencil.
+- **The owner's row** reads "You" with progress or "not ranking"; the owner's
+  name is edited on the Account page (and from Draft setup, where it shows in
+  results), not here.
+- Dev-only "Add test people" stays at the very bottom. "Who can join" stays in
+  Settings.
+
 ### Inviting people from your other lists (agreed 2026-12-28)
 
 - **Where:** "Invite people from your other lists" beside the email invite box
