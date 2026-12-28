@@ -21,7 +21,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Backend
 
-6. Add ESLint and knip.
 7. Simplify `packages/infrastructure/lib/bundle.ts` if the stray `~/.pnp.cjs`
    goes away.
 
