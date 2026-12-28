@@ -26,4 +26,8 @@ describe('autoEnters', () => {
   it('not right after leaving the ranking screen', () => {
     expect(autoEnters({ ...base, justLeftRank: true })).toBe(false);
   });
+  it('not once the draft results are shared with them', () => {
+    expect(autoEnters({ ...base, resultsShared: true })).toBe(false);
+    expect(autoEnters({ ...base, resultsShared: false })).toBe(true);
+  });
 });

@@ -123,23 +123,31 @@ export function RankingTab({
   const done = isDone(list.sort) && !list.triage;
   // Participants hear about the draft here; what they got is marked in the list.
   // The owner too, when they rank: they always see their own items.
-  const myResults = useMyResults(
+  const myResultsQuery = useMyResults(
     list.id,
     !isOwner || list.settings.ownerRanks,
-  ).data;
+  );
+  const myResults = myResultsQuery.data;
+  // Whether we know yet if results are shared (so the auto-enter can wait).
+  const resultsKnown =
+    isOwner || !myResultsQuery.isPending || myResultsQuery.fetchStatus === 'idle';
   const received = new Set(
     myResults?.shared ? myResults.mine.map((m) => m.itemId) : [],
   );
   // Participants part way through go straight back into the comparisons.
   // Checked in the effect, not during render: the ranking screen marks that
   // it left only as it unmounts, after this page has rendered.
+  const checkedEnter = useRef(false);
   useEffect(() => {
+    if (checkedEnter.current || !resultsKnown) return;
+    checkedEnter.current = true;
     const enter = autoEnters({
       isOwner,
       started,
       done,
       again: !!list.again,
       justLeftRank: rankScreenLeftWithin(LEFT_RANK_MS),
+      resultsShared: !!myResults?.shared,
     });
     if (enter)
       void navigate({
@@ -147,9 +155,9 @@ export function RankingTab({
         params: { listId },
         replace: true,
       });
-    // only on arrival
+    // once, as soon as we know whether results are shared
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [resultsKnown]);
   const byId = new Map(list.items.map((item) => [item.id, item]));
   const ranked = list.sort.sorted.map((id) => byId.get(id)!).filter(Boolean);
   const thrownOut = list.notInterested

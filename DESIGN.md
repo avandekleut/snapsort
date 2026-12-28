@@ -156,7 +156,8 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   into the comparisons (`lib/auto-enter.ts`, replacing the history entry).
   Not before starting, so "order them yourself" stays on offer, and not within
   3 seconds of leaving the ranking screen, so its back link stays on the list
-  page.
+  page. Not once the draft is over and its results are shared with them (their
+  my-results says shared): they land on the list page and see what they got.
 - **Owners** get four tabs under the name: **Ranking | Items | People |
   Results** (`components/list-tabs.tsx`; agreed 2026-12-27, Results replaced
   a Settings tab, which became a gear in the title row): four equal columns, text only, 44px

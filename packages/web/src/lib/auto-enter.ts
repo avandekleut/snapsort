@@ -6,7 +6,8 @@ export const LEFT_RANK_MS = 3000;
  * participants (owners always land on the list page), only part way through a
  * ranking (not before it starts, so "order them yourself" stays on offer, and
  * not once done), never in a rank-again run, and never right after leaving the
- * ranking screen (Back from it must stay on the list page).
+ * ranking screen (Back from it must stay on the list page), and not once the
+ * draft is over and its results are shared with them (they should see that).
  */
 export function autoEnters(s: {
   isOwner: boolean;
@@ -14,6 +15,8 @@ export function autoEnters(s: {
   done: boolean;
   again: boolean;
   justLeftRank: boolean;
+  /** The owner has shared a draft run with this person. */
+  resultsShared?: boolean;
 }): boolean {
-  return !s.isOwner && s.started && !s.done && !s.again && !s.justLeftRank;
+  return !s.isOwner && s.started && !s.done && !s.again && !s.justLeftRank && !s.resultsShared;
 }
