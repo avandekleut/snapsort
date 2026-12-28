@@ -192,7 +192,8 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   of the title row, owners only): list name (rename here, saved on
   blur or Enter), who can join, "I'm ranking too", narrow down Auto/On/Off,
   the sidebar toggle (your own choice, see Settings below), "Let people order by dragging", and **Delete list** at the bottom (immediate,
-  undo toast on the home page).
+  undo toast on the home page; when others have joined, a confirm first and no
+  undo, agreed 2026-12-28).
 - No pencil on the list page; the only gear is Settings in the title row. The compare
   screen keeps its own gear for mid-ranking settings (sidebar, narrow down,
   re-sort).
@@ -369,7 +370,10 @@ regeneration steps are in `packages/web/design/icon/`.
 - **No "Sure?" two-tap buttons, no button that turns into another button.**
   Destructive actions happen at once and show an undo toast: Remove item
   ("Removed X"), Delete list ("Deleted X", shown on the home page after
-  navigating there), Re-sort ("Ranking cleared"), Not interested from the
+  navigating there; the one exception: once anyone else has joined, deleting
+  takes their rankings and access too, so it asks "Delete X? N people lose
+  their rankings and the list. This can't be undone." and deletes for good,
+  with no undo), Re-sort ("Ranking cleared"), Not interested from the
   sheet, and a finished Rank again. Undo restores the exact earlier state
   (a snapshot of the list: `removeFromList`, `deleteList` and `resort` return
   one, `restoreSnapshot` puts it back, a deleted list in its old place).

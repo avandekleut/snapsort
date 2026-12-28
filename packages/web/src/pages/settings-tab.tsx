@@ -1,12 +1,14 @@
 import { useNavigate } from '@tanstack/react-router';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ListRules } from '@/components/people-section';
 import { Toggle } from '@/components/settings-sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   deleteList,
+  deleteListNow,
   finishDelete,
   renameList,
   restoreSnapshot,
@@ -15,12 +17,19 @@ import {
   updateSettings,
   type List,
 } from '@/lib/lists';
+import { usePeople } from '@/lib/people';
 import { showToast } from '@/lib/toast';
 
 /** The Settings tab (owner only): name, joining, ranking settings, re-sort and delete. */
 export function SettingsTab({ list }: { list: List }) {
   const navigate = useNavigate();
   const [name, setName] = useState<string | null>(null);
+  const people = usePeople(list.id);
+  // Unknown until the people load: ask rather than guess nobody joined.
+  const others = people.data?.members.length;
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Sync the name field when the list's name changes elsewhere.
   const listName = list.name;
@@ -32,8 +41,17 @@ export function SettingsTab({ list }: { list: List }) {
     if (next && next !== list.name) renameList(list.id, next);
   }
 
-  /** Deleted at once; the server's copy waits until the toast can no longer undo it. */
+  /**
+   * Others joined: their rankings and access go too, so ask first and delete
+   * for good. Just the owner: deleted at once, and the server's copy waits
+   * until the toast can no longer undo it.
+   */
   function removeList() {
+    if (others !== 0) {
+      setError(null);
+      setConfirming(true);
+      return;
+    }
     const before = deleteList(list.id);
     void navigate({ to: '/' });
     if (before)
@@ -43,6 +61,26 @@ export function SettingsTab({ list }: { list: List }) {
         onDone: () => void finishDelete(before),
       });
   }
+
+  async function confirmRemove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteListNow(list.id);
+      setConfirming(false);
+      void navigate({ to: '/' });
+      showToast({ message: `Deleted ${list.name}` });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t delete the list.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const lose =
+    others === undefined
+      ? 'Everyone on it loses their rankings and the list.'
+      : `${others === 1 ? '1 person loses their ranking' : `${others} people lose their rankings`} and the list.`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -92,6 +130,23 @@ export function SettingsTab({ list }: { list: List }) {
           <Trash2 /> Delete list
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={confirming}
+        title={`Delete ${list.name}?`}
+        confirmLabel="Delete"
+        busy={busy}
+        error={error}
+        onConfirm={() => void confirmRemove()}
+        onClose={() => setConfirming(false)}
+      >
+        <p>
+          {lose}
+          {list.settings.resultsShared &&
+            ' They can no longer see the results.'}{' '}
+          This can’t be undone.
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }
