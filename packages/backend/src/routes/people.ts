@@ -29,7 +29,7 @@ import {
   removeMembersOfLink,
   renameMember,
   rerankItemForEveryone,
-  resetInviteLink,
+  deleteInviteLink,
 } from '../db/members';
 import {
   countHits,
@@ -256,16 +256,15 @@ export function peopleRoutes(deps: Deps) {
           return c.json({ link });
         },
       )
-      .post('/:id/invite-links/:linkId/reset', async (c) => {
+      .delete('/:id/invite-links/:linkId', async (c) => {
         const list = await requireList(
           db,
           c.req.param('id'),
           c.get('userId'),
           'edit',
         );
-        return c.json({
-          link: await resetInviteLink(db, list.id, c.req.param('linkId')),
-        });
+        await deleteInviteLink(db, list.id, c.req.param('linkId'));
+        return c.json({ ok: true });
       })
       .post('/:id/invite-links/:linkId/remove-members', async (c) => {
         const list = await requireList(
@@ -451,7 +450,11 @@ export function peopleRoutes(deps: Deps) {
             }),
           });
         } catch {
-          throw new ApiError(502, 'email_failed', 'The email could not be sent');
+          throw new ApiError(
+            502,
+            'email_failed',
+            'The email could not be sent',
+          );
         }
         return c.json({ ok: true });
       })

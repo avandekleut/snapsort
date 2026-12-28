@@ -566,29 +566,20 @@ export async function getInviteLink(
   return Item ? toLink(Item) : null;
 }
 
-/** A new token: the old link stops working at once; people already in stay in. */
-export async function resetInviteLink(
+/** Deletes a link: it stops working at once; people who joined through it stay. */
+export async function deleteInviteLink(
   db: Db,
   listId: string,
   linkId: string,
-): Promise<InviteLink> {
-  const token = newToken();
+): Promise<void> {
   try {
-    const { Attributes } = await db.doc.send(
-      new UpdateCommand({
+    await db.doc.send(
+      new DeleteCommand({
         TableName: db.table,
         Key: keys.inviteLink(listId, linkId),
-        UpdateExpression: 'SET #t = :t, GSI1PK = :k',
         ConditionExpression: 'attribute_exists(PK)',
-        ExpressionAttributeNames: { '#t': 'token' },
-        ExpressionAttributeValues: {
-          ':t': token,
-          ':k': inviteIndexKeys(sha256(token)).GSI1PK,
-        },
-        ReturnValues: 'ALL_NEW',
       }),
     );
-    return toLink(Attributes!);
   } catch (error) {
     if (isConditionFailure(error))
       throw new ApiError(404, 'not_found', 'Invite link not found');

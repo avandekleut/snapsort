@@ -330,28 +330,34 @@ describe('invite links and joining', () => {
     expect((await people(owner, id)).members).toHaveLength(3);
   });
 
-  it('resets a link: the old token dies, members stay', async () => {
+  it('deletes a link: it stops working, people who joined stay', async () => {
     const owner = new Browser();
     const { id } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await newLink(owner, id, { label: 'family' });
     const early = new Browser();
     await join(early, link.token);
-    const reset = await owner.json(
-      `/api/lists/${id}/invite-links/${link.id}/reset`,
-      {
-        method: 'POST',
-      },
-    );
-    expect(reset.status).toBe(200);
-    const fresh = reset.body.link.token as string;
-    expect(fresh).not.toBe(link.token);
+    const del = await owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
+      method: 'DELETE',
+    });
+    expect(del.status).toBe(200);
     const late = new Browser();
-    expect((await late.json(`/api/join/${link.token}`)).body.status).toBe(
-      'invalid',
-    );
+    expect((await late.json(`/api/join/${link.token}`)).body).toMatchObject({
+      status: 'invalid',
+      list: null,
+    });
     expect((await join(late, link.token)).status).toBe(409);
-    expect((await join(late, fresh)).status).toBe(200);
     expect((await early.json(`/api/lists/${id}`)).status).toBe(200);
+    const p = await people(owner, id);
+    expect(p.links).toHaveLength(0);
+    expect(p.members).toHaveLength(1);
+    expect(p.members[0]!.joinedVia).toMatchObject({ label: 'family' });
+    expect(
+      (
+        await owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
+          method: 'DELETE',
+        })
+      ).status,
+    ).toBe(404);
   });
 
   it('keeps links per list: another list’s owner cannot manage them', async () => {
@@ -362,10 +368,9 @@ describe('invite links and joining', () => {
     const { id: otherId } = await newList(other, 'Other');
     expect(
       (
-        await other.json(
-          `/api/lists/${otherId}/invite-links/${link.id}/reset`,
-          { method: 'POST' },
-        )
+        await other.json(`/api/lists/${otherId}/invite-links/${link.id}`, {
+          method: 'DELETE',
+        })
       ).status,
     ).toBe(404);
     expect(
@@ -789,7 +794,9 @@ describe('pending email invites', () => {
     expect(resent.status).toBe(200);
     const after = await people(owner, id);
     expect(after.emailInvitesLeftToday).toBe(before.emailInvitesLeftToday - 1);
-    expect((await new Browser().json(`/api/join/${oldToken}`)).body.status).not.toBe('ok');
+    expect(
+      (await new Browser().json(`/api/join/${oldToken}`)).body.status,
+    ).not.toBe('ok');
 
     const cancelled = await owner.json(
       `/api/lists/${id}/email-invites/${inviteB.id}`,
