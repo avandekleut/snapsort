@@ -83,6 +83,9 @@ export function RankPage() {
   useEffect(() => {
     if (fresh) startRanking(listId);
   }, [fresh, listId]);
+  // Leaving from any screen here (swipe pass and choice included) counts, so
+  // the list page doesn't send a participant straight back in.
+  useEffect(() => () => markRankScreenLeft(), []);
   if (!list) return <LoadGate status={status} retry={retry} />;
   if (!hasStarted(list) && list.items.length < 2)
     return <Navigate to="/lists/$listId" params={{ listId }} />;
