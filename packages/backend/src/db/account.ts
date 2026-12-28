@@ -1,7 +1,7 @@
 import { DeleteCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { Db } from './client';
 import { keys, prefix } from './keys';
-import { deleteListMetaLast, listsOwnedBy } from './lists';
+import { deleteList, listsOwnedBy } from './lists';
 import { removeMembershipsOf } from './members';
 import { getUser } from './users';
 import type { Storage } from '../storage';
@@ -52,7 +52,7 @@ export async function deleteAccount(
 ): Promise<void> {
   for (const list of await listsOwnedBy(db, userId)) {
     await storage.deleteListImages(list.id);
-    await deleteListMetaLast(db, list.id);
+    await deleteList(db, list.id);
   }
   for (const row of await rankingRowKeys(db, userId)) {
     await db.doc.send(new DeleteCommand({ TableName: db.table, Key: row }));

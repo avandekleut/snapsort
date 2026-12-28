@@ -131,8 +131,10 @@ export function listRoutes({ db, storage }: Deps) {
           c.get('userId'),
           'edit',
         );
-        await deleteList(db, list);
+        // Rows go last (META last of all), so a failure part way leaves the
+        // list findable and the owner can retry the delete.
         await storage.deleteListImages(list.id);
+        await deleteList(db, list.id);
         return c.json({ ok: true });
       })
       .post('/:id/items', validate('json', addItemsSchema), async (c) => {

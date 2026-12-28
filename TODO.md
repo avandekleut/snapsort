@@ -25,8 +25,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Backend
 
-5. Clean up orphan rows if a list delete fails between its `META` row and its
-   children.
 6. Add ESLint and knip.
 7. Simplify `packages/infrastructure/lib/bundle.ts` if the stray `~/.pnp.cjs`
    goes away.

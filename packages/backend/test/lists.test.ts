@@ -1,6 +1,8 @@
+import { BatchWriteCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from 'shared';
-import { Browser, sampleItems } from './helpers';
+import { deleteList, getList } from '../src/db/lists';
+import { Browser, deps, sampleItems } from './helpers';
 
 async function newList(
   browser: Browser,
@@ -69,6 +71,45 @@ describe('lists', () => {
     expect(
       (await alice.json('/api/lists')).body.lists.map((l: any) => l.id),
     ).not.toContain(list.id);
+  });
+
+  it('finishes a delete that failed part way when it is retried', async () => {
+    const alice = new Browser();
+    const { list } = await newList(alice, {
+      name: 'Big',
+      items: sampleItems(60),
+    });
+    // The second batch of deletes fails, as if the function died mid-way.
+    let batches = 0;
+    const flaky = {
+      table: deps.db.table,
+      doc: {
+        send: (command: any) => {
+          if (command instanceof BatchWriteCommand && ++batches === 2)
+            throw new Error('boom');
+          return deps.db.doc.send(command);
+        },
+      },
+    } as unknown as typeof deps.db;
+    await expect(deleteList(flaky, list.id)).rejects.toThrow('boom');
+
+    // The list is still there, so the owner can retry.
+    expect(await getList(deps.db, list.id)).not.toBeNull();
+    expect(
+      (await alice.json('/api/lists')).body.lists.map((l: any) => l.id),
+    ).toContain(list.id);
+
+    const del = await alice.json(`/api/lists/${list.id}`, { method: 'DELETE' });
+    expect(del.status).toBe(200);
+    expect(await getList(deps.db, list.id)).toBeNull();
+    const { Items } = await deps.db.doc.send(
+      new QueryCommand({
+        TableName: deps.db.table,
+        KeyConditionExpression: 'PK = :p',
+        ExpressionAttributeValues: { ':p': `LIST#${list.id}` },
+      }),
+    );
+    expect(Items).toEqual([]);
   });
 
   it('adds, edits and removes single items and keeps the count', async () => {

@@ -190,23 +190,12 @@ export async function updateList(
   }
 }
 
-/** Deletes the list item first, so the list is gone at once, then everything under it. */
-export async function deleteList(db: Db, list: List): Promise<void> {
-  await db.doc.send(
-    new DeleteCommand({ TableName: db.table, Key: keys.list(list.id) }),
-  );
-  await deleteRows(db, await listPartitionKeys(db, list.id));
-}
-
 /**
  * Deletes everything under a list and its `META` row last, so a run that is
  * cut short leaves the list findable (through the owner's GSI1 entry) and a
- * retry finishes it. Used when deleting an account.
+ * retry finishes it. Safe to repeat.
  */
-export async function deleteListMetaLast(
-  db: Db,
-  listId: string,
-): Promise<void> {
+export async function deleteList(db: Db, listId: string): Promise<void> {
   const rows = await listPartitionKeys(db, listId);
   const meta = keys.list(listId);
   await deleteRows(
