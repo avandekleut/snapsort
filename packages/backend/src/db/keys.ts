@@ -44,6 +44,12 @@ export const keys = {
     PK: `LIST#${listId}`,
     SK: `EMAILINV#${addressHash}`,
   }),
+  /** Finds the pending invites to an address (its hash) across lists. */
+  addressInvite: (addressHash: string, listId: string) => ({
+    PK: `INVADDR#${addressHash}`,
+    SK: `LIST#${listId}`,
+  }),
+  addressInvitePartition: (addressHash: string) => `INVADDR#${addressHash}`,
 };
 
 export const prefix = {

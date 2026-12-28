@@ -371,12 +371,15 @@ export async function dropMember(
     );
   await decrement(db, keys.list(listId), 'memberCount');
   const via = (Attributes as { joinedVia?: JoinedVia }).joinedVia;
+  const inviteHash = (Attributes as { inviteHash?: string }).inviteHash;
   if (via?.type === 'link')
     await decrement(db, keys.inviteLink(listId, via.linkId), 'joinCount');
   // An email invite is for one person: once the owner removes them, its link
   // must not let them straight back in. Inviting the address again does.
-  if (via?.type === 'email' && how === 'removed')
-    await deleteEmailInvite(db, listId, via.address);
+  if (via?.type === 'email' && how === 'removed') {
+    const hash = inviteHash ?? (via.address ? addressHash(via.address) : null);
+    if (hash) await deleteEmailInvite(db, listId, hash);
+  }
   return true;
 }
 
@@ -596,12 +599,17 @@ export async function resetInviteLink(
 // ---- Email invites ----
 
 export interface EmailInviteRow {
+  /** Hash of the address: the row's key, never shown. */
+  hash: string;
   address: string;
+  /** Chosen by name from another list: the address is never shown to the owner. */
+  byName: boolean;
+  name: string | null;
   sentAt: string;
   joinedAt: string | null;
 }
 
-const addressHash = (address: string) => sha256(address).slice(0, 24);
+export const addressHash = (address: string) => sha256(address).slice(0, 24);
 
 /** One invite per address: inviting again replaces the token (the old link stops working). */
 export async function putEmailInvite(
@@ -609,30 +617,55 @@ export async function putEmailInvite(
   listId: string,
   address: string,
   token: string,
+  /** Set when the owner picked the person by name from another list. */
+  byName: string | null = null,
 ): Promise<void> {
+  const hash = addressHash(address);
   await db.doc.send(
     new PutCommand({
       TableName: db.table,
       Item: {
-        ...keys.emailInvite(listId, addressHash(address)),
+        ...keys.emailInvite(listId, hash),
         ...inviteIndexKeys(sha256(token)),
         listId,
         address,
         sentAt: new Date().toISOString(),
+        ...(byName ? { byName: true, name: byName } : {}),
       },
+    }),
+  );
+  await db.doc.send(
+    new PutCommand({
+      TableName: db.table,
+      Item: { ...keys.addressInvite(hash, listId), listId },
     }),
   );
 }
 
+/** Deletes an invite by its address hash (and what finds it from the address). */
 export async function deleteEmailInvite(
   db: Db,
   listId: string,
-  address: string,
+  hash: string,
 ): Promise<void> {
   await db.doc.send(
     new DeleteCommand({
       TableName: db.table,
-      Key: keys.emailInvite(listId, addressHash(address)),
+      Key: keys.emailInvite(listId, hash),
+    }),
+  );
+  await dropAddressInvite(db, listId, hash);
+}
+
+export async function dropAddressInvite(
+  db: Db,
+  listId: string,
+  hash: string,
+): Promise<void> {
+  await db.doc.send(
+    new DeleteCommand({
+      TableName: db.table,
+      Key: keys.addressInvite(hash, listId),
     }),
   );
 }
@@ -651,7 +684,10 @@ export async function listEmailInvites(
   });
   return rows
     .map((r) => ({
+      hash: (r.SK as string).slice(prefix.emailInvite.length),
       address: r.address as string,
+      byName: r.byName === true,
+      name: (r.name as string | undefined) ?? null,
       sentAt: r.sentAt as string,
       joinedAt: (r.joinedAt as string | undefined) ?? null,
     }))
@@ -668,6 +704,8 @@ export type Invite =
       address: string;
       hashKey: string;
       joinedBy: string | null;
+      /** Chosen by name from another list: the name to show, and no address shown. */
+      byName: string | null;
     };
 
 /** Finds the invite a token belongs to (GSI1 `JOIN#<hash>`). */
@@ -696,6 +734,8 @@ export async function findInvite(
     address: row.address as string,
     hashKey,
     joinedBy: (row.joinedBy as string | undefined) ?? null,
+    byName:
+      row.byName === true ? ((row.name as string | undefined) ?? '') : null,
   };
 }
 
@@ -742,7 +782,10 @@ export async function joinWithInvite(
           linkId: invite.link.id,
           label: invite.link.label,
         }
-      : { type: 'email', address: invite.address };
+      : {
+          type: 'email',
+          address: invite.byName === null ? invite.address : null,
+        };
   const member = {
     ...keys.member(invite.listId, userId),
     ...memberIndexKeys(userId, invite.listId),
@@ -751,6 +794,9 @@ export async function joinWithInvite(
     name,
     joinedAt: now,
     joinedVia: via,
+    ...(invite.kind === 'email'
+      ? { inviteHash: addressHash(invite.address) }
+      : {}),
   };
   const inviteUpdate =
     invite.kind === 'link'
@@ -829,6 +875,8 @@ export async function joinWithInvite(
         Key: keys.gone(invite.listId, userId),
       }),
     );
+    if (invite.kind === 'email')
+      await dropAddressInvite(db, invite.listId, addressHash(invite.address));
     return 'joined';
   } catch (error) {
     if (!isConditionFailure(error)) throw error;

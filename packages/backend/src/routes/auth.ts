@@ -22,6 +22,7 @@ import {
 } from '../db/users';
 import { mergeAnonymousUser, type MergeResult } from '../db/merge';
 import { signInEmail } from '../email/templates';
+import { claimEmailInvites } from '../linked-invites';
 import { ApiError } from '../errors';
 import { validate as http } from '../http';
 import { hmac, newCode, newToken, safeEqual, sha256 } from '../ids';
@@ -217,6 +218,7 @@ export function linkRoutes(deps: Deps) {
         await startSession(c, config, userId);
         clearBinder(c, config);
         const user = (await getUser(deps.db, userId))!;
+        await claimEmailInvites(deps.db, userId, user.email);
         return c.json({ user, merged: merged ?? noMerge }, 200);
       })
       // The other-device path: the browser that asked types the code from the email.
@@ -230,6 +232,7 @@ export function linkRoutes(deps: Deps) {
         await startSession(c, config, userId);
         clearBinder(c, config);
         const user = (await getUser(deps.db, userId))!;
+        await claimEmailInvites(deps.db, userId, user.email);
         return c.json({ user, merged: merged ?? noMerge }, 200);
       })
       // The form on the page above.
@@ -245,6 +248,11 @@ export function linkRoutes(deps: Deps) {
           );
           await startSession(c, config, userId);
           clearBinder(c, config);
+          await claimEmailInvites(
+            deps.db,
+            userId,
+            (await getUser(deps.db, userId))?.email,
+          );
           const { lists, left } = merged ?? noMerge;
           return c.redirect(
             `${config.APP_URL}/?signed_in=1&merged=${lists}&left=${left}`,

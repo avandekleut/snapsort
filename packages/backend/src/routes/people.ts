@@ -41,7 +41,9 @@ import {
 import { inviteEmail, oneLine } from '../email/templates';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
-import { newToken } from '../ids';
+import { newToken, sha256 } from '../ids';
+import { inviteCandidates, typedAddresses } from '../db/candidates';
+import { addressHash } from '../db/members';
 import type { SessionEnv } from '../session';
 
 const DAY = 24 * 3600;
@@ -49,7 +51,6 @@ const DAY = 24 * 3600;
 /** Times compare as strings in the table, so keep them in one format (UTC, with milliseconds). */
 const normalizeTime = (t: string | null | undefined) =>
   t ? new Date(t).toISOString() : undefined;
-
 
 /** Managing who is in a list (owner only), plus a member's own name. */
 export function peopleRoutes(deps: Deps) {
@@ -149,7 +150,14 @@ export function peopleRoutes(deps: Deps) {
             progress: progress.get(m.userId) ?? none,
           })),
           links,
-          emailInvites: invites,
+          emailInvites: invites.map((i) => ({
+            id: sha256(`row:${i.hash}`).slice(0, 16),
+            // A person chosen by name from another list: the address stays here.
+            address: i.byName ? null : i.address,
+            name: i.byName ? i.name : null,
+            sentAt: i.sentAt,
+            joinedAt: i.joinedAt,
+          })),
           ownerHasEmail: !!owner?.email,
           emailInvitesLeftToday: Math.max(0, LIMITS.emailInvitesPerDay - used),
         };
@@ -281,33 +289,62 @@ export function peopleRoutes(deps: Deps) {
               'email_required',
               'Confirm your email address before inviting people by email',
             );
+          const body = c.req.valid('json');
           // Entries may hold several addresses (a pasted column, commas).
           const wanted = [
             ...new Set(
-              c.req
-                .valid('json')
-                .emails.flatMap((e) => e.split(/[\s,;]+/))
+              (body.emails ?? [])
+                .flatMap((e) => e.split(/[\s,;]+/))
                 .map((e) => e.trim().toLowerCase())
                 .filter(Boolean),
             ),
           ];
+          const picked = [...new Set(body.people ?? [])];
+          if (wanted.length + picked.length > LIMITS.emailInvitesPerRequest)
+            throw new ApiError(
+              400,
+              'bad_request',
+              `At most ${LIMITS.emailInvitesPerRequest} people at a time`,
+            );
           const results: EmailInviteResult[] = [];
-          const valid: string[] = [];
+          interface Target {
+            address: string;
+            /** Set for a person chosen by name: never shown with the address. */
+            name: string | null;
+          }
+          const valid: Target[] = [];
+          const seen = new Set<string>();
           for (const address of wanted) {
-            if (emailSchema.safeParse(address).success) valid.push(address);
-            else
+            if (emailSchema.safeParse(address).success) {
+              seen.add(address);
+              valid.push({ address, name: null });
+            } else
               results.push({
                 address,
                 status: 'invalid',
                 message: 'Not an email address',
               });
           }
-          if (wanted.length > LIMITS.emailInvitesPerRequest)
-            throw new ApiError(
-              400,
-              'bad_request',
-              `At most ${LIMITS.emailInvitesPerRequest} addresses at a time`,
+          if (picked.length) {
+            const found = new Map(
+              (await inviteCandidates(db, config.SESSION_SECRET, list)).map(
+                (cand) => [cand.id, cand],
+              ),
             );
+            for (const id of picked) {
+              const cand = found.get(id);
+              if (!cand)
+                results.push({
+                  address: null,
+                  status: 'invalid',
+                  message: 'That person can’t be invited from here',
+                });
+              else if (!seen.has(cand.address)) {
+                seen.add(cand.address);
+                valid.push({ address: cand.address, name: cand.name });
+              }
+            }
+          }
           // Count them all first, so parallel requests can't beat the daily cap.
           let allowed = 0;
           if (valid.length) {
@@ -325,9 +362,13 @@ export function peopleRoutes(deps: Deps) {
               ),
             );
           }
-          for (const address of valid.slice(allowed))
+          const shown = (t: Target) =>
+            t.name === null
+              ? { address: t.address }
+              : { address: null, name: t.name };
+          for (const t of valid.slice(allowed))
             results.push({
-              address,
+              ...shown(t),
               status: 'limit',
               message: `Limit of ${LIMITS.emailInvitesPerDay} invites a day reached`,
             });
@@ -336,12 +377,12 @@ export function peopleRoutes(deps: Deps) {
           const toSend = valid.slice(0, allowed);
           for (let i = 0; i < toSend.length; i += 5) {
             await Promise.all(
-              toSend.slice(i, i + 5).map(async (address) => {
+              toSend.slice(i, i + 5).map(async (t) => {
                 const token = newToken();
                 try {
-                  await putEmailInvite(db, list.id, address, token);
+                  await putEmailInvite(db, list.id, t.address, token, t.name);
                   await mailer.send({
-                    to: address,
+                    to: t.address,
                     ...inviteEmail({
                       appUrl: config.APP_URL,
                       who,
@@ -350,11 +391,15 @@ export function peopleRoutes(deps: Deps) {
                       url: `${config.APP_URL}/join/${token}`,
                     }),
                   });
-                  results.push({ address, status: 'sent' });
+                  results.push({ ...shown(t), status: 'sent' });
                 } catch {
-                  await deleteEmailInvite(db, list.id, address).catch(() => {});
+                  await deleteEmailInvite(
+                    db,
+                    list.id,
+                    addressHash(t.address),
+                  ).catch(() => {});
                   results.push({
-                    address,
+                    ...shown(t),
                     status: 'failed',
                     message: 'The email could not be sent',
                   });
@@ -365,6 +410,35 @@ export function peopleRoutes(deps: Deps) {
           return c.json({ results }, 200);
         },
       )
+      // People from the owner's other lists, for "Invite people from your other lists".
+      .get('/:id/invite-candidates', async (c) => {
+        const list = await requireList(
+          db,
+          c.req.param('id'),
+          c.get('userId'),
+          'edit',
+        );
+        const found = await inviteCandidates(db, config.SESSION_SECRET, list);
+        return c.json({
+          candidates: found.map(({ id, name, email, listId, listName }) => ({
+            id,
+            name,
+            email,
+            listId,
+            listName,
+          })),
+        });
+      })
+      // Addresses the owner typed before, to suggest in the email box.
+      .get('/:id/invite-addresses', async (c) => {
+        const list = await requireList(
+          db,
+          c.req.param('id'),
+          c.get('userId'),
+          'edit',
+        );
+        return c.json({ addresses: await typedAddresses(db, list.ownerId) });
+      })
       .post('/:id/items/:itemId/rerank', async (c) => {
         const list = await requireList(
           db,

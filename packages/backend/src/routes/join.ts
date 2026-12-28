@@ -9,27 +9,11 @@ import {
   inviteStatus,
   joinWithInvite,
   listIsFull,
-  listMembers,
 } from '../db/members';
-import { ensureUser, getUser } from '../db/users';
+import { ensureUser, getEmailOwner, getUser } from '../db/users';
 import { ApiError } from '../errors';
-import { randomName } from '../names';
+import { claimEmailInvites, joinName, takenNames } from '../linked-invites';
 import type { SessionEnv } from '../session';
-
-/**
- * The name someone gets on a list they join: their account name when they have
- * one and nobody on the list (owner included) already goes by it, otherwise a
- * random "Colour Animal". It is a copy: renaming on the list doesn't touch the
- * account.
- */
-function joinName(
-  accountName: string | null | undefined,
-  taken: ReadonlySet<string>,
-): string {
-  const lower = new Set([...taken].map((n) => n.toLowerCase()));
-  if (accountName && !lower.has(accountName.toLowerCase())) return accountName;
-  return randomName(taken);
-}
 
 const removedMessage = 'The list owner removed you from this list.';
 const fullMessage = 'This list is full. Ask the list owner to make room.';
@@ -50,6 +34,20 @@ export function joinRoutes({ db }: Deps) {
     alreadyMember: false,
     needsEmail: false,
   };
+  /**
+   * For an email invite whose address has an account that isn't the one
+   * opening it (and the opener has no email of their own): that account.
+   */
+  async function linkedAccount(
+    invite: NonNullable<Awaited<ReturnType<typeof findInvite>>>,
+    userId: string,
+    openerEmail: string | null,
+  ): Promise<string | null> {
+    if (invite.kind !== 'email' || openerEmail) return null;
+    const owner = await getEmailOwner(db, invite.address);
+    return owner && owner !== userId ? owner : null;
+  }
+
   return new Hono<SessionEnv>()
     .get('/:token', async (c) => {
       const userId = c.get('userId');
@@ -79,6 +77,12 @@ export function joinRoutes({ db }: Deps) {
         (await listIsFull(db, list.id))
       )
         status = 'listFull';
+      // An email invite to an address with an account joins that account: this
+      // browser must sign in with the address to open the list.
+      const linkedTo =
+        status === 'ok' && !alreadyMember
+          ? await linkedAccount(invite, userId, user.email)
+          : null;
       const preview: JoinPreview = {
         status,
         // Only a usable invite shows the list (a turned-off one reveals nothing).
@@ -94,7 +98,11 @@ export function joinRoutes({ db }: Deps) {
         joinMode: list.settings.joinMode,
         alreadyMember,
         needsEmail:
-          !alreadyMember && list.settings.joinMode === 'email' && !user.email,
+          !linkedTo &&
+          !alreadyMember &&
+          list.settings.joinMode === 'email' &&
+          !user.email,
+        ...(linkedTo ? { signInRequired: true } : {}),
       };
       return c.json(preview);
     })
@@ -119,23 +127,34 @@ export function joinRoutes({ db }: Deps) {
       )
         throw new ApiError(403, 'forbidden', removedMessage);
       const user = await ensureUser(db, userId);
+      // The address has an account: the invite joins that account, and this
+      // browser signs in with the address to open the list.
+      const linkedId = await linkedAccount(invite, userId, user.email);
+      if (linkedId) {
+        const account = await getUser(db, linkedId);
+        await claimEmailInvites(db, account!.id, account!.email);
+        return c.json({
+          listId: list.id,
+          joined: false,
+          signInRequired: true,
+        });
+      }
       if (list.settings.joinMode === 'email' && !user.email)
         throw new ApiError(
           409,
           'email_required',
           'Confirm your email address to join this list',
         );
-      const taken = new Set(
-        (await listMembers(db, list.id)).map((m) => m.name),
-      );
       // The owner's name is shown too, so it counts as taken.
-      const ownerName = (await getUser(db, list.ownerId))?.name;
-      if (ownerName) taken.add(ownerName);
+      const taken = await takenNames(db, list.id, list.ownerId);
       const result = await joinWithInvite(
         db,
         invite,
         userId,
-        joinName(user.name, taken),
+        joinName(
+          (invite.kind === 'email' && invite.byName) || user.name,
+          taken,
+        ),
       );
       if (result === 'joined' || result === 'already')
         return c.json({ listId: list.id, joined: result === 'joined' });

@@ -337,7 +337,8 @@ export const joinedViaSchema = z.discriminatedUnion('type', [
     /** The link's label at the time, or null if it had none. */
     label: z.string().nullable(),
   }),
-  z.object({ type: z.literal('email'), address: z.string() }),
+  /** `address` is null when the owner picked the person from another list. */
+  z.object({ type: z.literal('email'), address: z.string().nullable() }),
 ]);
 export type JoinedVia = z.infer<typeof joinedViaSchema>;
 
@@ -383,22 +384,49 @@ export const patchInviteLinkSchema = z.object({
 });
 
 export const emailInviteSchema = z.object({
-  address: z.string(),
+  /** Null for an invite chosen by name (from another list): the address stays on the server. */
+  address: z.string().nullable(),
+  /** The name the owner knows them by, for an invite chosen by name. */
+  name: z.string().nullable(),
+  /** Identifies the row. */
+  id: z.string(),
   sentAt: timestamp,
   /** When someone joined with it, if they have. */
   joinedAt: timestamp.nullable(),
 });
 export type EmailInvite = z.infer<typeof emailInviteSchema>;
 
-export const sendEmailInvitesSchema = z.object({
-  emails: z
-    .array(z.string().max(LIMITS.emailLength))
-    .min(1)
-    .max(LIMITS.emailInvitesPerRequest),
+export const sendEmailInvitesSchema = z
+  .object({
+    emails: z
+      .array(z.string().max(LIMITS.emailLength))
+      .max(LIMITS.emailInvitesPerRequest)
+      .optional(),
+    /** Candidate ids from `invite-candidates`: people from the owner's other lists. */
+    people: z
+      .array(z.string().max(64))
+      .max(LIMITS.emailInvitesPerRequest)
+      .optional(),
+  })
+  .refine((b) => (b.emails?.length ?? 0) + (b.people?.length ?? 0) > 0, {
+    message: 'Nobody to invite',
+  });
+
+export const inviteCandidateSchema = z.object({
+  /** Opaque: only this list's invite endpoint understands it. */
+  id: z.string(),
+  name: z.string(),
+  /** Only when the owner invited that address by email before. */
+  email: z.string().nullable(),
+  listId: idSchema,
+  listName: z.string(),
 });
+export type InviteCandidate = z.infer<typeof inviteCandidateSchema>;
 
 export const emailInviteResultSchema = z.object({
-  address: z.string(),
+  /** Null for a person chosen by name. */
+  address: z.string().nullable(),
+  name: z.string().optional(),
   status: z.enum(['sent', 'failed', 'invalid', 'limit']),
   message: z.string().optional(),
 });
@@ -485,6 +513,11 @@ export const joinPreviewSchema = z.object({
   alreadyMember: z.boolean(),
   /** The list wants a confirmed email and this person hasn't confirmed one. */
   needsEmail: z.boolean(),
+  /**
+   * An email invite to an address that has an account: it joins that account,
+   * so this browser has to sign in with the address to open the list.
+   */
+  signInRequired: z.boolean().optional(),
 });
 export type JoinPreview = z.infer<typeof joinPreviewSchema>;
 

@@ -30,6 +30,7 @@ import { membershipsOf } from '../db/members';
 import { rankingsBy } from '../db/ranking';
 import { deleteRun, getRunMeta, isVoting } from '../db/results';
 import { getUser } from '../db/users';
+import { claimEmailInvites } from '../linked-invites';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
 import type { SessionEnv } from '../session';
@@ -43,6 +44,8 @@ export function listRoutes({ db, storage }: Deps) {
       // Before '/:id'. What the home page needs for every list, in two index queries.
       .get('/summary', async (c) => {
         const userId = c.get('userId');
+        // Email invites to this account's address join it here, with no extra step.
+        await claimEmailInvites(db, userId, (await getUser(db, userId))?.email);
         const [lists, rankings, memberships] = await Promise.all([
           listsOwnedBy(db, userId),
           rankingsBy(db, userId),
