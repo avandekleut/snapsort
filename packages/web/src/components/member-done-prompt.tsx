@@ -67,7 +67,7 @@ export function MemberDonePrompt({ listId }: { listId: string }) {
       aria-label="Add your name"
       className="flex flex-col gap-3 rounded-lg border bg-accent p-4"
     >
-      <h2 className="font-medium">Done! Add your name</h2>
+      <h2 className="font-medium">Done. Add your name</h2>
       <NameInput value={name ?? current} onChange={setName} />
       {!hasEmail && (
         <div className="flex flex-col gap-2 text-sm">

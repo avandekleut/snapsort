@@ -290,21 +290,6 @@ export function RankingTab({
           </div>
         ))}
 
-      {done && ranked.length > 0 && (
-        <div className="flex justify-end">
-          <Button
-            variant={selecting ? 'secondary' : 'outline'}
-            size="sm"
-            onClick={() => {
-              setSelecting((x) => !x);
-              setSelected([]);
-            }}
-          >
-            {selecting ? 'Done' : 'Select'}
-          </Button>
-        </div>
-      )}
-
       {list.triage && (
         <div className="flex flex-col gap-3 rounded-lg border bg-accent p-4">
           <span className="text-sm">
@@ -369,6 +354,24 @@ export function RankingTab({
 
       {started && !isOwner && done && unplaced.length === 0 && (
         <MemberDonePrompt listId={list.id} />
+      )}
+
+      {done && ranked.length > 0 && (
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-medium text-muted-foreground">
+            {ranked.length} ranked
+          </h2>
+          <Button
+            variant={selecting ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={() => {
+              setSelecting((x) => !x);
+              setSelected([]);
+            }}
+          >
+            {selecting ? 'Done' : 'Select'}
+          </Button>
+        </div>
       )}
 
       <DragHint shown={done && ranked.length > 1} />

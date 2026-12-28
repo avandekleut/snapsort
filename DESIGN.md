@@ -661,7 +661,7 @@ re-rank for everyone, "Shared with you", leaving a list).
   gets a random "Colour Animal" the first time it is needed (the People tab or a
   draft where the owner ranks), kept for good, so "The owner" never shows. Set it
   on the Account page, from the pencil on the owner's row (People tab, and the
-  Draft setup section), or any time. Participants set theirs in "Done! Add your
+  Draft setup section), or any time. Participants set theirs in "Done. Add your
   name"; both use `NameInput`. Names are per list: joining copies the person's
   account name (if they have one) onto their membership, unless someone on the
   list (owner included) already goes by it, in which case, or when they have
