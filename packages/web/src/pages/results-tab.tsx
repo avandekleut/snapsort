@@ -277,8 +277,8 @@ function ModePicker({
 }) {
   const modes: { id: ResultsMode; label: string; hint: string }[] = [
     { id: 'draft', label: 'Draft', hint: 'Hand the items out among people' },
-    { id: 'pickOne', label: 'Pick one', hint: 'One winner, like a restaurant' },
-    { id: 'topN', label: 'Pick top N', hint: 'The best few of the list' },
+    { id: 'pickOne', label: 'Pick one', hint: 'The group’s favourite' },
+    { id: 'topN', label: 'Pick top N', hint: 'The group’s shortlist' },
   ];
   const [asking, setAsking] = useState<ResultsMode | null>(null);
   const current = list.settings.mode;
