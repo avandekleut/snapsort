@@ -741,6 +741,40 @@ re-rank for everyone, "Shared with you", leaving a list).
 - **Resend results:** once results are shared, "Email everyone their results"
   stays available (after a rerun, or for people who joined since), under the
   same 3-a-day cap.
+- **Built (2026-12-28).**
+  - **Candidates:** `GET /lists/:id/invite-candidates` (owner only) returns
+    `{id, name, email, listId, listName}` per person per source list, newest list
+    first. `id` is an HMAC (server secret) of owner, target list, source list and
+    person, so it is opaque and only valid for that target list; the invite
+    endpoint rebuilds the candidates and matches ids (a made-up or other-list id
+    is `invalid`). `email` is set only when the person joined by an email invite
+    the owner typed. Opt-out on any of the owner's lists hides the person
+    everywhere. Code: `db/candidates.ts`.
+  - **Inviting:** `POST /lists/:id/email-invites` takes `emails` and/or `people`
+    (candidate ids), one shared 50-a-day count and one per-request limit of 100.
+    An invite chosen by name stores `byName` and the name on `EMAILINV`; the
+    People response gives it `address: null` and `name`, results and the member's
+    `joinedVia` carry `address: null`, and the person joins under that name when
+    free (else their account name, else a random one). Removing such a member
+    deletes the invite through an internal `inviteHash` on the member row.
+  - **Autocomplete:** `GET /lists/:id/invite-addresses` returns the addresses the
+    owner typed on any list (not those chosen by name); the email box shows up to
+    four matching ones as tappable rows under it (no datalist: it can't work in a
+    textarea).
+  - **Linked invites:** each email invite also writes `INVADDR#<hash>` /
+    `LIST#<id>`, so `claimEmailInvites` (`linked-invites.ts`) finds invites for an
+    account's address. It runs on sign-in (code, link and form) and on
+    `GET /lists/summary`, and joins the account to each unused invite whose list
+    exists (a removal is lifted, as before). Opening such an invite in a browser
+    with no email of its own joins the account, not the browser: the preview says
+    `signInRequired` and the join page asks to sign in with the address. Someone
+    signed in with a different email who opens it still joins as themselves
+    (single use, as before).
+  - **Decided differently:** the sheet is only offered when there is at least one
+    candidate; the sheet's search appears from 12 people; a failed or capped
+    invite reports names, never addresses.
+  - **Resend:** the Share card in the Results tab shows "Email everyone their
+    results" whenever results are shared (same endpoint and cap).
 
 ### Test people (dev only)
 
