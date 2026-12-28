@@ -1234,7 +1234,7 @@ column, its heading on the left and a role select on the right (native
   picker: the first column is the name and a column of links the picture.
 
 **In the app:** the Items tab's add-items box takes several images at once
-(each becomes an item named after the file) or a spreadsheet; its item editor
+(each becomes an item named after the file, shown as a thumbnail with an X to take it out again before adding) or a spreadsheet; its item editor
 adds, replaces or removes one item's image.
 
 ## Privacy

@@ -24,7 +24,6 @@ this is the backlog. Remove an item in the same commit that does it.
   account isn't linked to that account.
 - Delete list, Undo, then delete again: the home page still showed the list for a
   while after the second delete (gone after reload). Check the summary refresh.
-- In the new-link form the "(optional...)" hint wraps onto its own line.
 
 ## Backend
 
@@ -57,7 +56,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Images
 
-13. Remove a single image from the Items tab's add-items box before adding.
 
 ## Items tab
 

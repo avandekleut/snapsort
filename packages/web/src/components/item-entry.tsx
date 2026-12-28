@@ -1,4 +1,4 @@
-import { ImagePlus } from 'lucide-react';
+import { ImagePlus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ColumnPicker } from '@/components/column-picker';
 import { Textarea } from '@/components/ui/input';
@@ -101,6 +101,16 @@ export function ItemEntry({
     }
   }
 
+  /** Take one picture out of the box before the items are added. */
+  function removeImage(index: number) {
+    const gone = images[index];
+    if (!gone) return;
+    for (const url of Object.values(gone.photo ?? {})) URL.revokeObjectURL(url);
+    const next = images.filter((_, i) => i !== index);
+    setImages(next);
+    emit({ images: next });
+  }
+
   const summary = [
     sheet && `${sheet.name}: ${sheet.items.length} items`,
     images.length > 0 && `${images.length} images`,
@@ -146,6 +156,32 @@ export function ItemEntry({
               : 'Upload images, or an Excel, CSV or text file'}
         </span>
       </button>
+      {images.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {images.map((image, i) => (
+            <li
+              key={image.photo?.thumb ?? i}
+              className="relative size-16 overflow-hidden rounded-md border bg-muted"
+            >
+              {image.photo && (
+                <img
+                  src={image.photo.thumb}
+                  alt={image.label}
+                  className="size-full object-cover"
+                />
+              )}
+              <button
+                type="button"
+                aria-label={`Remove ${image.label}`}
+                onClick={() => removeImage(i)}
+                className="absolute right-0.5 top-0.5 flex size-6 items-center justify-center rounded-full bg-background/90 text-foreground shadow hover:bg-background"
+              >
+                <X className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <input
         ref={input}
         type="file"
