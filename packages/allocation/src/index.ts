@@ -5,7 +5,7 @@ export type {
   MatchingOptions,
   MatchingResult,
 } from './rankMaximal.js';
-export { allocate, giveLeftovers } from './allocate.js';
+export { allocate, continueAllocation, giveLeftovers } from './allocate.js';
 export type {
   AllocationInput,
   AllocationResult,

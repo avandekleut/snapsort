@@ -34,6 +34,11 @@ export interface Settings {
   unwanted?: 'never' | 'lastResort';
   /** Seed for the random tie-break. One is drawn if omitted; the result stores it. */
   seed?: string | number;
+  /**
+   * Most locks one person may have. Default: `itemsPerPerson`. Higher when
+   * earlier hand-outs raised the limit and the owner locked one of those items.
+   */
+  lockLimit?: number | 'all';
 }
 
 /**
@@ -133,6 +138,7 @@ interface State {
 interface Config {
   seed: string;
   quota: number | 'all';
+  lockQuota: number | 'all';
   sameItemTwice: boolean;
 }
 
@@ -145,6 +151,7 @@ function configOf(input: AllocationInput, seed?: string): Config {
     seed:
       seed ?? String(settings.seed ?? Math.random().toString(16).slice(2, 10)),
     quota,
+    lockQuota: settings.lockLimit ?? quota,
     sameItemTwice: settings.sameItemTwice ?? false,
   };
 }
@@ -245,11 +252,11 @@ function lockAssignments(
         `lock: item ${id} has ${c} ${c === 1 ? 'copy' : 'copies'} but ${n} locks`,
       );
   }
-  if (cfg.quota !== 'all')
+  if (cfg.lockQuota !== 'all')
     for (const [id, n] of perPerson)
-      if (n > cfg.quota)
+      if (n > cfg.lockQuota)
         throw new Error(
-          `lock: person ${id} has ${n} locks but itemsPerPerson is ${cfg.quota}`,
+          `lock: person ${id} has ${n} locks but itemsPerPerson is ${cfg.lockQuota}`,
         );
   const out = [...locks]
     .sort(
@@ -463,20 +470,24 @@ export function allocate(input: AllocationInput): AllocationResult {
 }
 
 /**
- * Gives out the leftovers of `result` (made by `allocate(input)`) as a last
- * resort: continues the same rounds with the same seed and standing, with
- * unwanted items allowed, until nobody can take anything more. Earlier rounds
- * are kept as they are; new rounds are marked `leftovers: true`.
+ * Continues the rounds of `result` (made by `allocate(input)`, possibly
+ * continued before) on the same snapshot, seed and standing. Earlier rounds are
+ * kept exactly; new rounds follow them.
  *
- * It is not "rerun everything with lastResort" (that would change the earlier
- * rounds), and it respects `itemsPerPerson`: people who are full get nothing.
- * `options.itemsPerPerson` overrides the quota to hand out the rest anyway.
- * Locks in `result` stay as they were.
+ * - `kind: 'leftovers'` also allows unwanted items (the "Hand them out"
+ *   step), with no round limit: it goes on while anyone has room. New rounds
+ *   are marked `leftovers: true`.
+ * - `kind: 'more'` is "Hand out more": the same rounds as before with a
+ *   higher `itemsPerPerson` (unwanted items follow the input's setting), and
+ *   it stops after round `itemsPerPerson`. For input without locks this is
+ *   exactly what `allocate` gives with the higher limit.
+ *
+ * `options.itemsPerPerson` overrides the input's limit (default: the input's).
  */
-export function giveLeftovers(
+export function continueAllocation(
   input: AllocationInput,
   result: AllocationResult,
-  options: { itemsPerPerson?: number | 'all' } = {},
+  options: { itemsPerPerson?: number | 'all'; kind: 'leftovers' | 'more' },
 ): AllocationResult {
   const cfg = configOf(input, result.seed);
   const quota = options.itemsPerPerson ?? cfg.quota;
@@ -490,15 +501,31 @@ export function giveLeftovers(
       if (u.reason === 'missedOut') missOut(state, u.personId);
   }
   const last = result.rounds[result.rounds.length - 1];
+  const leftovers = options.kind === 'leftovers';
   const added = runRounds(input, state, cfg, {
-    lastResort: true,
+    lastResort: leftovers || input.settings?.unwanted === 'lastResort',
     quota,
     startRound: (last?.round ?? 0) + 1,
-    boundByQuota: false,
-    leftovers: true,
+    boundByQuota: !leftovers,
+    leftovers,
   });
   return finish(input, state, cfg.seed, result.locked, [
     ...result.rounds,
     ...added,
   ]);
+}
+
+/**
+ * Gives out the leftovers of `result` as a last resort: `continueAllocation`
+ * with unwanted items allowed. It is not "rerun everything with lastResort"
+ * (that would change the earlier rounds), and it respects `itemsPerPerson`:
+ * people who are full get nothing. `options.itemsPerPerson` overrides the
+ * quota. New rounds are marked `leftovers: true`; locks stay as they were.
+ */
+export function giveLeftovers(
+  input: AllocationInput,
+  result: AllocationResult,
+  options: { itemsPerPerson?: number | 'all' } = {},
+): AllocationResult {
+  return continueAllocation(input, result, { ...options, kind: 'leftovers' });
 }
