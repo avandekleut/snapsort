@@ -46,15 +46,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 - Untested in a browser: a spreadsheet upload on the Items tab, reduced motion.
 
-## Images
-
-
-## Items tab
-
-15. Round setup (invites, progress, run allocation) goes on the People tab.
-
-## Allocation
-
 ## Later modes: Make groups (deferred 2026-12-28)
 
 - Participants are the items: everyone ranks everyone else (not themselves; an
