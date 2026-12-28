@@ -109,8 +109,9 @@ function tally(n: number, index: Map<string, number>, ballots: Ballot[]) {
 /**
  * Ranks the items from the ballots. An item beats another when its strongest
  * path to it (a chain of head-to-head wins, as strong as its weakest link) is
- * stronger than the path back. That relation is a weak order, so the number of
- * items an item beats that way gives the order, and equal counts are ties.
+ * stronger than the path back. That relation has no cycles but isn't a weak
+ * order (a and b tied, b and c tied, a still ahead of c), so the order is made
+ * by repeatedly taking the items nothing else beats: they share a place.
  * Cost grows with the cube of the item count.
  */
 export function schulze(
@@ -138,19 +139,28 @@ export function schulze(
       }
     }
   }
-  const score = Array.from({ length: n }, (_, i) => {
-    let s = 0;
-    for (let j = 0; j < n; j++) if (i !== j && p[i]![j]! > p[j]![i]!) s++;
-    return s;
-  });
-  // Best first; equal scores keep the items' own order, so a rerun is stable.
-  const at = Array.from({ length: n }, (_, i) => i).sort(
-    (a, b) => score[b]! - score[a]! || a - b,
-  );
+  // Place the Schulze winners (items no other remaining item beats) first,
+  // then repeat on the rest. Winners are tied with each other; this is not
+  // the same as counting wins, because "no one beats either" isn't transitive.
+  const at: number[] = [];
+  const groupOf: number[] = [];
+  const left = new Set(Array.from({ length: n }, (_, i) => i));
+  for (let group = 0; left.size > 0; group++) {
+    const winners = [...left].filter(
+      (i) => ![...left].some((j) => j !== i && p[j]![i]! > p[i]![j]!),
+    );
+    // A weak order always has a winner; guard anyway so a bug can't loop.
+    const take = winners.length > 0 ? winners : [...left];
+    for (const i of take) {
+      at.push(i);
+      groupOf.push(group);
+      left.delete(i);
+    }
+  }
   const order: SchulzeEntry[] = [];
   for (let k = 0; k < n; k++) {
     const i = at[k]!;
-    const tiedWithPrev = k > 0 && score[at[k - 1]!] === score[i];
+    const tiedWithPrev = k > 0 && groupOf[k - 1] === groupOf[k];
     let beat = 0;
     for (let j = 0; j < n; j++) if (i !== j && d[i]![j]! > d[j]![i]!) beat++;
     order.push({

@@ -17,6 +17,8 @@ export interface TieResolution {
   /** The owner's name when they settled it. */
   by: string;
   at: string;
+  /** The seed of a random draw. */
+  seed?: string;
 }
 
 /** A tie across the cut-off: some of these items are in, the rest out. */

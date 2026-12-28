@@ -95,6 +95,12 @@ describe('schulze', () => {
     expect(r.order.map((o) => o.tied)).toEqual([false, true, true, false]);
   });
 
+  it('ties items nobody beats even when a third is behind only one of them', () => {
+    // a beats c 2-0; a and b tie 1-1; b and c tie 1-1.
+    const r = schulze(['a', 'b', 'c'], [full('acb'), full('bac')]);
+    expect(places(r)).toEqual({ a: 1, b: 1, c: 3 });
+  });
+
   it('ignores copies: the ballot only lists each item once', () => {
     const r = schulze(['a', 'b'], [full('ab')]);
     expect(r.order[0]!.id).toBe('a');

@@ -416,6 +416,7 @@ describe('the people list', () => {
       percent: 100,
       done: true,
       placed: true,
+      votes: true,
       newItems: 0,
     });
     expect(two.progress.started).toBe(true);

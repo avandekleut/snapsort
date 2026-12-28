@@ -1,10 +1,11 @@
 import {
   BatchWriteCommand,
+  DeleteCommand,
   GetCommand,
   PutCommand,
   QueryCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { LIMITS, type DraftRun } from 'shared';
+import { LIMITS, type DraftRun, type VotingRun } from 'shared';
 import { ApiError } from '../errors';
 import { isConditionFailure, type Db } from './client';
 import { keys } from './keys';
@@ -13,13 +14,27 @@ import { queryAllRows } from './query';
 /** One stored chunk stays well under DynamoDB's 400 KB item limit. */
 const CHUNK = 200_000;
 
-/** The latest run's row: what the run was, plus how to find its data. */
-export interface RunMeta extends DraftRun {
+interface Stored {
   /** Chunks of the result (`a`) and of the rankings it used (`s`). */
   chunks: { a: number; s: number };
   /** Each candidate's saved ranking version at run time, to tell who changed since. */
   versions: Record<string, number>;
 }
+
+/** A draft run's row (rows from before Pick one and Pick top N have no `kind`). */
+export interface DraftMeta extends DraftRun, Stored {
+  kind?: 'draft';
+}
+
+/** A Pick one / Pick top N run's row: the cut is made from the list's settings when read. */
+export interface VotingMeta extends VotingRun, Stored {
+  kind: 'voting';
+}
+
+/** The latest run's row: what the run was, plus how to find its data. */
+export type RunMeta = DraftMeta | VotingMeta;
+
+export const isVoting = (m: RunMeta): m is VotingMeta => m.kind === 'voting';
 
 /** Splits text into chunks without cutting a surrogate pair. */
 function split(text: string): string[] {
@@ -65,7 +80,7 @@ async function putChunks(
 export async function saveRun(
   db: Db,
   listId: string,
-  meta: Omit<RunMeta, 'chunks'>,
+  meta: Omit<DraftMeta, 'chunks'> | Omit<VotingMeta, 'chunks'>,
   result: unknown,
   snapshot: unknown,
 ): Promise<RunMeta> {
@@ -80,7 +95,7 @@ export async function saveRun(
   const previous = await getRunMeta(db, listId);
   await putChunks(db, listId, meta.runId, 'a', a);
   await putChunks(db, listId, meta.runId, 's', s);
-  const full: RunMeta = { ...meta, chunks: { a: a.length, s: s.length } };
+  const full = { ...meta, chunks: { a: a.length, s: s.length } } as RunMeta;
   await db.doc.send(
     new PutCommand({
       TableName: db.table,
@@ -89,6 +104,16 @@ export async function saveRun(
   );
   if (previous) await deleteRunData(db, listId, previous.runId).catch(() => {});
   return full;
+}
+
+/** Forgets the latest run (switching between Draft and the voting modes replaces it). */
+export async function deleteRun(db: Db, listId: string) {
+  const previous = await getRunMeta(db, listId);
+  if (!previous) return;
+  await db.doc.send(
+    new DeleteCommand({ TableName: db.table, Key: keys.result(listId) }),
+  );
+  await deleteRunData(db, listId, previous.runId).catch(() => {});
 }
 
 async function deleteRunData(db: Db, listId: string, runId: string) {
@@ -111,6 +136,28 @@ async function deleteRunData(db: Db, listId: string, runId: string) {
         },
       }),
     );
+  }
+}
+
+/** Rewrites the run's row (its data stays), only if it is still the run the caller read. */
+export async function updateRunMeta(
+  db: Db,
+  listId: string,
+  meta: RunMeta,
+): Promise<boolean> {
+  try {
+    await db.doc.send(
+      new PutCommand({
+        TableName: db.table,
+        Item: { ...keys.result(listId), ...meta },
+        ConditionExpression: 'runId = :r',
+        ExpressionAttributeValues: { ':r': meta.runId },
+      }),
+    );
+    return true;
+  } catch (error) {
+    if (!isConditionFailure(error)) throw error;
+    return false;
   }
 }
 
@@ -179,7 +226,7 @@ export async function rewriteRunUser(
   if (!holds(from) || holds(to)) return false;
   const swap = <T extends { userId: string }>(x: T): T =>
     x.userId === from ? { ...x, userId: to } : x;
-  const result = await getRunData<{ assignments: { userId: string }[] }>(
+  const result = await getRunData<{ assignments?: { userId: string }[] }>(
     db,
     listId,
     meta,
@@ -192,7 +239,11 @@ export async function rewriteRunUser(
     's',
   );
   const a = split(
-    JSON.stringify({ ...result, assignments: result.assignments.map(swap) }),
+    JSON.stringify(
+      result.assignments
+        ? { ...result, assignments: result.assignments.map(swap) }
+        : result,
+    ),
   );
   const sn = split(
     JSON.stringify({ ...snapshot, people: snapshot.people.map(swap) }),
@@ -204,14 +255,14 @@ export async function rewriteRunUser(
     versions[to] = versions[from]!;
     delete versions[from];
   }
-  const next: RunMeta = {
+  const next = {
     ...meta,
     people: meta.people.map(swap),
     leftOut: meta.leftOut.map(swap),
-    locks: (meta.locks ?? []).map(swap),
+    ...(isVoting(meta) ? {} : { locks: (meta.locks ?? []).map(swap) }),
     versions,
     chunks: { a: a.length, s: sn.length },
-  };
+  } as RunMeta;
   try {
     await db.doc.send(
       new PutCommand({

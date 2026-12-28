@@ -560,6 +560,8 @@ export const tieResolutionSchema = z.object({
   how: z.enum(['picked', 'random', 'all']),
   by: z.string(),
   at: timestamp,
+  /** The seed of a random draw, so it can be explained. */
+  seed: z.string().optional(),
 });
 
 export const votingRunSchema = z.object({

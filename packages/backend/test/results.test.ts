@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { myResultsSchema, ownerResultsSchema, type RankingState } from 'shared';
-import { getRunData, getRunMeta, saveRun } from '../src/db/results';
+import {
+  getRunData,
+  getRunMeta,
+  saveRun,
+  type DraftMeta,
+} from '../src/db/results';
 import { computeDraft, type Snapshot } from '../src/draft';
 import { Browser, deps, sampleItems, signInAs, uniqueEmail } from './helpers';
 
@@ -157,6 +162,7 @@ describe('draft: who may run and see it', () => {
       ranAt: null,
       included: false,
       mine: [],
+      voting: null,
       everyone: null,
     });
 
@@ -210,7 +216,7 @@ describe('draft: snapshots and seeds', () => {
       },
     });
     const result = ownerResultsSchema.parse((await run(s)).body);
-    const meta = (await getRunMeta(deps.db, s.listId))!;
+    const meta = (await getRunMeta(deps.db, s.listId)) as DraftMeta;
     const snapshot = await getRunData<Snapshot>(deps.db, s.listId, meta, 's');
     expect(snapshot.people).toHaveLength(5);
     const again = computeDraft(snapshot, meta.settings, meta.seed);

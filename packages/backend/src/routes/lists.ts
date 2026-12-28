@@ -25,6 +25,7 @@ import {
 } from '../db/lists';
 import { membershipsOf } from '../db/members';
 import { rankingsBy } from '../db/ranking';
+import { deleteRun, getRunMeta, isVoting } from '../db/results';
 import { getUser } from '../db/users';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
@@ -105,6 +106,13 @@ export function listRoutes({ db, storage }: Deps) {
           'edit',
         );
         const body = c.req.valid('json');
+        // Switching between Draft and the voting modes replaces the results.
+        const mode = body.settings?.mode;
+        if (mode && (mode === 'draft') !== (list.settings.mode === 'draft')) {
+          const run = await getRunMeta(db, list.id);
+          if (run && isVoting(run) !== (mode !== 'draft'))
+            await deleteRun(db, list.id);
+        }
         const updated = await updateList(db, list.id, {
           name: body.name,
           settings: body.settings
