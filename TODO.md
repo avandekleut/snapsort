@@ -5,8 +5,10 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Next
 
-- Results tab follow-ups: live results (maybe). Results and reminder emails are
-  built; they only send for real once SES is set up.
+- Resend results emails (agreed 2026-12-28): once results are shared, an
+  "Email everyone their results" action stays available (after a rerun, or for
+  people who joined since), under the same 3-a-day cap. Live results: not
+  doing it (agreed 2026-12-28); Run again stays the way to refresh.
 
 - Copy reminder was clicked in a real tab but the clipboard text was not read
   back (the permission prompt blocked `readText`); the code path is the shared
@@ -16,8 +18,11 @@ this is the backlog. Remove an item in the same commit that does it.
 ## Sharing follow-ups
 
 - Public, searchable lists are parked (need reporting, takedown, spam, search).
-- Email invites: an invite for an address someone else already used on another
-  account isn't linked to that account.
+- Email invites to an address that already has an account (agreed
+  2026-12-28: link it transparently): opening the invite, or signing in with
+  that address later, joins the list as that account, with no extra step.
+- Public, searchable lists and a PWA (installable app): not doing them
+  (agreed 2026-12-28).
 
 ## Backend
 
