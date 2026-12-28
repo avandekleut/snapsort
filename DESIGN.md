@@ -1255,7 +1255,8 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | `GET /lists/summary`                                          | the home page in one request: per list name, `itemCount`, `notInterestedCount`, `placedCount`, `done`, `inPass`, `progress`, `questionsLeft`, `updatedAt`, `rankedAt` (no items or states) |
 | `GET/PATCH/DELETE /lists/:id`                                 | list with items; rename or change settings; delete with images                                                                                                                             |
 | `POST /lists/:id/items`                                       | add up to 500 items (list holds at most 2000: 409 `limit_reached`)                                                                                                                         |
-| `PATCH/DELETE /lists/:id/items/:itemId`                       | edit (label, copies, details, image link); delete                                                                                                                                          |
+| `PATCH/DELETE /lists/:id/items/:itemId`                       | edit (label, copies, details, image link; a new link replaces an upload and deletes its files); delete                                                                                     |
+| `PUT /lists/:id/items-order` `{order}`                        | owner only: item ids first to last; they take the positions they already held, in that order (unnamed or unknown ids are left alone); returns the items                                    |
 | `GET /lists/:id/ranking`                                      | my state, `version`, and `unplacedItemIds` (items added since)                                                                                                                             |
 | `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list                                                                    |
 | `POST /lists/:id/ranking/order-yourself` `{expectedVersion}`  | save a finished ranking in the list's own order (not started yet only). 403 if `dragToOrder` is off; 409 `conflict` if already started                                                     |
@@ -1265,8 +1266,8 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | `GET /lists/:id/results`                                      | the owner's view of the latest run: summary, every assignment, items with copies left, `changedSince`                                                                                      |
 | `GET /lists/:id/my-results`                                   | what this person may see: nothing until `resultsShared`; then their own items, and everyone's only if `showEveryone`; the owner always gets their own items                                |
 | `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                                                                                           |
-| `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image                                                                          |
-| `DELETE /lists/:id/items/:itemId/image`                       | remove the image                                                                                                                                                                           |
+| `PUT /lists/:id/items/:itemId/image` `{uploadId, thumbhash?}` | check both files (size, type, WebP header), move them to `img/lists/<l>/<key>/{full,thumb}`, delete the old image and clear any link                                                                |
+| `DELETE /lists/:id/items/:itemId/image`                       | remove the picture: an upload (files deleted) and any link                                                                                                                                 |
 | `GET /img/*` (local only)                                     | proxies MinIO; CloudFront serves it in production                                                                                                                                          |
 
 Ranking saves are whole-state with an optimistic version, so a second tab or
@@ -1321,6 +1322,19 @@ on the server; replacing an item's image deletes the old one.
   fetched by the server). An item has one picture: uploading replaces a link
   and the other way round. **Remove picture** clears either. A spreadsheet
   re-import doesn't fix links on existing items.
+
+**As built:** rows drag by the whole row (hold on touch, 5px with a mouse,
+space and arrows on a keyboard; Enter opens the editor), and a drag never
+opens the editor. **Sort** (A to Z, numbers in order and case ignored, or
+Shuffle) shows the undo toast "Sorted A to Z" or "Shuffled". The new order
+shows at once and is saved with `PUT /lists/:id/items-order` (one request,
+the full order; saves go one at a time; the old order comes back if it
+fails). Undo sends the old order again. A plain drag has no toast. In the
+editor the link field is applied by **Save** (it must be `https://`, with a
+live preview and "Couldn't load this image. You can still save the link."),
+while **Upload** and **Remove picture** act at once. The server enforces one
+picture: attaching an upload clears the link, and a new link deletes the
+upload's files.
 
 ### Importing a spreadsheet
 

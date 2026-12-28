@@ -44,8 +44,7 @@ this is the backlog. Remove an item in the same commit that does it.
 
 12. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
 
-- Untested in a browser: replacing or removing an item's image in the item
-  editor, a spreadsheet upload on the Items tab, reduced motion.
+- Untested in a browser: a spreadsheet upload on the Items tab, reduced motion.
 
 ## Images
 
@@ -53,7 +52,6 @@ this is the backlog. Remove an item in the same commit that does it.
 ## Items tab
 
 15. Round setup (invites, progress, run allocation) goes on the People tab.
-16. Reordering items on the Items tab; editing an item's image link.
 
 ## Allocation
 

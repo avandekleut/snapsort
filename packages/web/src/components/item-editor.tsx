@@ -1,11 +1,4 @@
-import {
-  ImagePlus,
-  ImageUp,
-  ImageOff,
-  RotateCcw,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ImageOff, Link2, Upload, RotateCcw, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -14,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
 import { isImageFile, prepareImage } from '@/lib/images';
+import { isHttpsLink, setItemLink } from '@/lib/item-link';
 import { rerankForEveryone } from '@/lib/people';
 import { showNote } from '@/lib/toast';
 import {
@@ -138,6 +132,11 @@ function EditorBody({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
+  // The pasted link: null while the link field is closed.
+  const [link, setLink] = useState<string | null>(null);
+  const [brokenLink, setBrokenLink] = useState<string | null>(null);
+  const typed = (link ?? '').trim();
+  const linkOk = isHttpsLink(typed);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -160,7 +159,11 @@ function EditorBody({
     if (n !== (item.copies ?? 1)) change.copies = n;
     if (detailsToText(nextDetails ?? undefined) !== detailsToText(item.details))
       change.details = nextDetails;
+    if (link !== null && typed !== '' && !linkOk)
+      return setError('A picture link starts with https://');
     if (Object.keys(change).length > 0) updateItem(listId, item.id, change);
+    if (link !== null && linkOk && typed !== item.image)
+      setItemLink(listId, item.id, typed);
     onClose();
   }
 
@@ -228,48 +231,100 @@ function EditorBody({
             onChange={(e) => setDetails(e.target.value)}
           />
         </label>
-        <div className="flex items-center gap-3">
-          <Thumb item={item} className="size-14 shrink-0" />
-          <div className="grid flex-1 grid-cols-2 gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              className="min-w-0 px-2"
-              disabled={busy}
-              onClick={() => picker.current?.click()}
-            >
-              {hasImage(item) ? <ImageUp /> : <ImagePlus />}
-              {hasImage(item) ? 'Replace' : 'Add image'}
-            </Button>
-            {hasImage(item) && (
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium">Picture</span>
+          <div className="flex items-center gap-3">
+            {linkOk && brokenLink !== typed ? (
+              <img
+                src={typed}
+                alt=""
+                onError={() => setBrokenLink(typed)}
+                className="size-14 shrink-0 rounded-md bg-muted object-cover"
+              />
+            ) : (
+              <Thumb item={item} className="size-14 shrink-0" />
+            )}
+            <div className="grid flex-1 grid-cols-2 gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="lg"
                 className="min-w-0 px-2"
                 disabled={busy}
-                onClick={() => void run(() => removeItemImage(listId, item.id))}
+                onClick={() => picker.current?.click()}
               >
-                <ImageOff /> Remove
+                <Upload /> Upload
               </Button>
-            )}
+              <Button
+                type="button"
+                variant={link !== null ? 'secondary' : 'outline'}
+                size="lg"
+                className="min-w-0 px-2"
+                disabled={busy}
+                onClick={() =>
+                  setLink(link === null ? (item.image ?? '') : null)
+                }
+              >
+                <Link2 /> Paste link
+              </Button>
+            </div>
+            <input
+              ref={picker}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                void run(async () => {
+                  if (!isImageFile(file)) throw new Error('not an image');
+                  await setItemImage(listId, item.id, await prepareImage(file));
+                  setLink(null);
+                });
+              }}
+            />
           </div>
-          <input
-            ref={picker}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (!file) return;
-              void run(async () => {
-                if (!isImageFile(file)) throw new Error('not an image');
-                await setItemImage(listId, item.id, await prepareImage(file));
-              });
-            }}
-          />
+          {link !== null && (
+            <div className="flex flex-col gap-1">
+              <Input
+                className="h-12 text-base"
+                type="url"
+                inputMode="url"
+                autoFocus
+                placeholder="https://"
+                aria-label="Picture link"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+              />
+              {typed !== '' && !linkOk && (
+                <p className="text-xs text-destructive">
+                  A picture link starts with https://
+                </p>
+              )}
+              {linkOk && brokenLink === typed && (
+                <p className="text-xs text-muted-foreground">
+                  Couldn’t load this image. You can still save the link.
+                </p>
+              )}
+            </div>
+          )}
+          {hasImage(item) && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 self-start px-3"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await removeItemImage(listId, item.id);
+                  setLink(null);
+                })
+              }
+            >
+              <ImageOff /> Remove picture
+            </Button>
+          )}
         </div>
         {hasOthers && (
           <div className="flex flex-col gap-1">
