@@ -877,8 +877,7 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
     results").
   - **Summary** counts clearly: "13 items to 7 people · 5 first choices · 3
     second · 5 third or later", then locks and leftovers.
-  - **Spreadsheets:** the header picks name, quantity (copies) and image
-    columns; every other headed column becomes a detail.
+  - **Spreadsheets:** see "Importing a spreadsheet" below.
 - **Rule for every setting:** a choice that can be reversed is a setting that
   can be changed later, not only a one-off step.
 
@@ -1150,6 +1149,34 @@ background (three at a time) once the items exist; a failed one shows an error
 and can be retried from the item. Nothing is kept in the browser afterwards:
 pictures are shown from `/img/...`. Deleting an item or list deletes its images
 on the server; replacing an item's image deletes the old one.
+
+### Importing a spreadsheet
+
+A spreadsheet whose first row is a header (an exact Name/Label/Title/Item,
+Quantity/Qty/Copies/Count/Amount or Image/Picture/Photo/URL heading, or one
+ending in "name" such as "Set Name") shows a **column picker** under the
+upload button (`components/column-picker.tsx`, `lib/import.ts`): one row per
+column, its heading on the left and a role select on the right (native
+`<select>`, 16px below `sm`; the list scrolls past 8 columns).
+
+- **Roles:** Name, Copies, Picture, Detail, Skip. Prefilled by `guessRoles`
+  from the headings and values; the person can change any of them.
+- **One of each:** at most one column each for Name, Copies and Picture.
+  Choosing one for a column makes the previous holder a **Detail** (never
+  Skip, so nothing disappears unless the person chooses it).
+- **Name is required.** With no Name column the picker says "Pick a Name
+  column to add these items" and the Add button stays disabled.
+- **Guesses:** a column that is empty in every row starts as Skip; so does a
+  Detail column with the same value in every row, a column that repeats the
+  Copies column row for row, a column with no heading, and any other
+  quantity-like heading ("Total Quantity", "Quantity Per Lot") when a Copies
+  column exists. A Name column is kept even if its value never changes, if it
+  is the only candidate. (The 2023 Lego draft becomes Name = Set Name,
+  Copies = Quantity, Detail = Set Number + Category, the rest Skip.)
+- **Live result:** each change updates the item count and a sample row (the
+  first item: name, details joined with " · ", copies pill).
+- Plain text, pasted lines and spreadsheets without a header row have no
+  picker: the first column is the name and a column of links the picture.
 
 **In the app:** the Items tab's add-items box takes several images at once
 (each becomes an item named after the file) or a spreadsheet; its item editor

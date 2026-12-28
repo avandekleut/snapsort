@@ -1,5 +1,6 @@
 import { ImagePlus } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { ColumnPicker } from '@/components/column-picker';
 import { Textarea } from '@/components/ui/input';
 import {
   isImageFile,
@@ -7,7 +8,13 @@ import {
   prepareImage,
   previewUrls,
 } from '@/lib/images';
-import { parseFile, parseLines } from '@/lib/import';
+import {
+  buildItems,
+  parseLines,
+  readFile,
+  type Role,
+  type Table,
+} from '@/lib/import';
 import type { NewItem } from '@/lib/lists';
 import { cn } from '@/lib/utils';
 
@@ -21,9 +28,12 @@ export function ItemEntry({
   onChange: (items: NewItem[]) => void;
 }) {
   const [text, setText] = useState('');
-  const [sheet, setSheet] = useState<{ name: string; items: NewItem[] } | null>(
-    null,
-  );
+  const [sheet, setSheet] = useState<{
+    name: string;
+    /** Set for a spreadsheet with a header row: the columns to assign. */
+    table: Table | null;
+    items: NewItem[];
+  } | null>(null);
   const [images, setImages] = useState<NewItem[]>([]);
   const [saving, setSaving] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +51,14 @@ export function ItemEntry({
       ...parseLines(next.text ?? text),
     ]);
 
+  function setRoles(roles: Role[]) {
+    if (!sheet?.table) return;
+    const table = { ...sheet.table, roles };
+    const items = buildItems(table.header, table.body, roles);
+    setSheet({ ...sheet, table, items });
+    emit({ sheet: items });
+  }
+
   async function load(files: File[]) {
     setError(null);
     const imageFiles = files.filter(isImageFile);
@@ -48,11 +66,17 @@ export function ItemEntry({
     try {
       let nextSheet = sheet?.items;
       if (sheetFile) {
-        nextSheet = await parseFile(sheetFile);
+        const read = await readFile(sheetFile);
+        const table = read.kind === 'table' ? read.table : null;
+        nextSheet = table
+          ? buildItems(table.header, table.body, table.roles)
+          : read.kind === 'plain'
+            ? read.items
+            : [];
         if (nextSheet.length === 0) {
           throw new Error(`No items found in ${sheetFile.name}.`);
         }
-        setSheet({ name: sheetFile.name, items: nextSheet });
+        setSheet({ name: sheetFile.name, table, items: nextSheet });
       }
       let nextImages = images;
       if (imageFiles.length > 0) {
@@ -133,6 +157,13 @@ export function ItemEntry({
           e.target.value = '';
         }}
       />
+      {sheet?.table && (
+        <ColumnPicker
+          table={sheet.table}
+          count={sheet.items.length}
+          onChange={setRoles}
+        />
+      )}
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   );
