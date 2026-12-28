@@ -25,7 +25,8 @@ import {
 } from 'shared';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { OwnerName } from '@/components/name-field';
-import { copyText, Sub } from '@/components/people-section';
+import { Sub } from '@/components/people-section';
+import { copyText } from '@/lib/copy';
 import { RunBreakdown } from '@/components/results-view';
 import { VotingResults } from '@/components/voting-results';
 import { Segmented } from '@/components/segmented';

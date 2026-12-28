@@ -231,3 +231,22 @@ export async function addTestPeople(listId: string) {
   if (!res.ok) throw await failure(res);
   await refresh(listId);
 }
+
+/** Sends a pending invite again, with a fresh link. Counts against the daily limit. */
+export async function resendInvite(listId: string, inviteId: string) {
+  const res = await request(
+    `/api/lists/${listId}/email-invites/${inviteId}/resend`,
+    { method: 'POST' },
+  );
+  if (!res.ok) throw await failure(res);
+  await refresh(listId);
+}
+
+/** Cancels a pending invite: its link stops working. */
+export async function cancelInvite(listId: string, inviteId: string) {
+  const res = await request(`/api/lists/${listId}/email-invites/${inviteId}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw await failure(res);
+  await refresh(listId);
+}
