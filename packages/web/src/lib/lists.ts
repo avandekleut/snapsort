@@ -29,7 +29,7 @@ import { api, ApiFailure, failure, messageOf } from './api';
 import { uploadImage, type PreparedImage } from './images';
 import { toItemInput } from './item-input';
 import { newlyFired } from './milestones';
-import { listKey, listsKey, queryClient, sharedKey } from './query';
+import { listKey, listsKey, meKey, queryClient, sharedKey } from './query';
 import {
   configureSync,
   flush,
@@ -1013,8 +1013,18 @@ export function startRanking(id: string) {
     list.settings.narrowDown === 'auto' &&
     list.items.length > PASS_THRESHOLD &&
     !list.settings.offerNarrowDown
-  )
-    updateSettings(id, { offerNarrowDown: true });
+  ) {
+    // Only the owner may change the list's settings; for a participant the
+    // offer holds in their own copy (their swipe pass is saved with their ranking).
+    const me = queryClient.getQueryData<{ id: string }>(meKey);
+    if (me?.id === list.ownerId) updateSettings(id, { offerNarrowDown: true });
+    else
+      update(
+        id,
+        (l) => ({ ...l, settings: { ...l.settings, offerNarrowDown: true } }),
+        false,
+      );
+  }
   placeUnplaced(id);
 }
 
