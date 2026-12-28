@@ -922,7 +922,7 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   top, then "See everyone's results" when allowed, then their ranking with the
   items they got marked.
 - **Built (first pass, 2026-12-27):** the tab and gear, mode picker (Pick one
-  and Pick top N disabled, "Coming soon"), explainer, readiness card with Copy
+  and Pick top N disabled, "Coming soon"; enabled on 2026-12-28), explainer, readiness card with Copy
   reminder (uses the first enabled, unexpired, not-full invite link; else says to
   make one on People), draft settings (`settings.draft`: `items` one / upTo /
   all, `max`, `unwanted`, `sameItemTwice`, `includeUnfinished`), **Run draft**
@@ -933,8 +933,7 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   `settings.showEveryone`), and the participant card and Check marks in the
   ranking list. A ranking counts as finished like the people list says; a person
   who placed nothing is always left out. Unplaced, pending and swipe-pass items
-  are unlisted, so unwanted. Not built yet: emailing "Results are in", the mode
-  being stored.
+  are unlisted, so unwanted. Not built yet: emailing "Results are in".
 - **Built (second pass, 2026-12-28):**
   - **Locks.** Tap an assignment: a sheet with **Lock** / **Unlock** and
     **Give to…** (pick a counted person; it locks the item to them, replacing
@@ -1001,6 +1000,48 @@ one group ranking, so switching between them or changing N needs no rerun.
    least 2 counted people ("Need at least 2 people's rankings").
 7. **Snapshots, rerun, sharing, readiness card** work as in Draft.
 8. **Not now:** vote weights, anonymous voting, live results before a run.
+
+
+**Built (2026-12-28).** Pick one and Pick top N work end to end. Decisions
+beyond the text above:
+
+- **Schulze** is in `shared/src/schulze.ts` (tested first). Places come from
+  repeatedly taking the items nothing left beats; those share a place (1, 1, 3).
+  "beat k of m" counts head-to-head wins, not path wins. Items with no
+  head-to-head information tie.
+- **Ballots** (`ballotOf`) are read from the saved ranking: placed items are in
+  their order; kept items (including those still pending) beat Not interested
+  items; the item being placed is better than what lies below its search range
+  and worse than what lies above it. Two not-interested items, uncompared pairs
+  and copies give no vote. A swipe-only person therefore counts.
+- **Who counts:** at least one decided pair, and finished unless Include
+  unfinished is on (the Draft setting `settings.draft.includeUnfinished`, shared
+  by both modes). `personProgress.votes` says whether a person has a decided
+  pair. Needs 2 counted people (422 "Need at least 2 people's rankings"), and
+  at most 300 items (cost grows with the cube of the items).
+- **Settings:** `settings.mode` (`draft` | `pickOne` | `topN`, default draft)
+  and `settings.topN` (1 to 100, default 3). Changing the mode between Draft and
+  a voting mode deletes the old run on `PATCH` (the page asks first); Pick
+  one, Pick top N and changing N keep the run and re-cut it on the client.
+- **Run storage:** the same `RESULT` row and `RESULTDATA#` chunks as Draft, with
+  `kind: 'voting'` (the ranking and matrix in `a`, the ballots in `s`).
+  `GET /results` returns `kind` and `voting`; `GET /my-results` returns
+  `voting` (group ranking, the person's own top item's place, By person only
+  when Show everyone's rankings is on and results are shared).
+- **Ties at the cut:** `PUT /lists/:id/results/tie` with `how` of `picked`
+  (with `itemIds`, exactly as many as fit; for Pick top N the owner picks
+  "Choose N of them"), `random` (seeded, the seed is stored) or `all` (Pick top
+  N only); `DELETE` reopens it. A settlement is stored per cut with who and
+  when, applies only while the same items are still tied at that cut, and is
+  kept by a rerun when it still applies. Draft's lock and hand-out endpoints
+  answer 422 on a voting run.
+- **Web:** the mode picker is live, with a confirm dialog when it would replace
+  results. Voting setup shows N (Pick top N), Include unfinished, a people count
+  ("3 people (1 only swiped)") and Run. The owner sees a headline or the tie
+  card, the Share card, the group ranking (tied brackets, cut line, folded "The
+  rest"; tap a row for anonymous head-to-head counts) and By person. People see
+  "The group picked X" or the shortlist, "Your #1, Thai, came 3rd", the group
+  ranking, and By person only when allowed. Draft-only settings are hidden.
 
 ## Stack
 
@@ -1360,7 +1401,7 @@ adds, replaces or removes one item's image.
 ## Still to discuss
 
 1. Going live: AWS account, domain, SES production access, deploy pipeline.
-2. Voting modes (designed, see Round mode: voting).
+2. Voting modes (built, see Round mode: voting).
 3. Installing as an app (PWA) and offline use (later).
 
 ## Tests

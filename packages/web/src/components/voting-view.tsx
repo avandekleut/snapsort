@@ -15,7 +15,7 @@ import { showError, showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
 /** "Tacos", "Tacos and Sushi", "Tacos, Sushi and Thai". */
-export function joinNames(names: string[]): string {
+function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
@@ -133,18 +133,29 @@ export function GroupRankingList({
   onOpen?: ((entry: VotingEntry) => void) | undefined;
 }) {
   const [showRest, setShowRest] = useState(false);
-  const inside = new Set(cut.top);
+  // An open tie straddles the cut: its members show with the clear ones above
+  // the line, since any of them could still make it.
+  const inside = new Set([...cut.top, ...(cut.tie?.ids ?? [])]);
+  const insideOrder = ranking.order.filter((o) => inside.has(o.id));
+  const settled = new Set(cut.top);
   // Those inside first (in their order), then the others, so a settled tie
   // shows the chosen ahead of the rest of its group.
   const entries =
     mode === 'topN'
       ? [
-          ...cut.top.flatMap((id) => ranking.order.filter((o) => o.id === id)),
-          ...ranking.order.filter((o) => !inside.has(o.id)),
+          ...(cut.tie
+            ? insideOrder
+            : cut.top.flatMap((id) =>
+                ranking.order.filter((o) => o.id === id),
+              )),
+          ...ranking.order.filter(
+            (o) => !inside.has(o.id) && !settled.has(o.id),
+          ),
         ]
       : ranking.order;
-  const shown = mode === 'topN' ? entries.slice(0, cut.top.length) : entries;
-  const rest = mode === 'topN' ? entries.slice(cut.top.length) : [];
+  const shownCount = cut.tie ? insideOrder.length : cut.top.length;
+  const shown = mode === 'topN' ? entries.slice(0, shownCount) : entries;
+  const rest = mode === 'topN' ? entries.slice(shownCount) : [];
   const how = cut.resolution?.how;
   const badgeOf = (e: VotingEntry) => {
     if (!cut.resolution || !cut.resolution.chosen.includes(e.id))
