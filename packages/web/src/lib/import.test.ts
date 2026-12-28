@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseLines, parseRows } from './import';
+import {
+  buildItems,
+  guessRoles,
+  parseLines,
+  parseRows,
+  readSheet,
+  setRole,
+} from './import';
 
 describe('parseLines', () => {
   it('reads one item per line and skips blanks', () => {
@@ -76,7 +83,7 @@ describe('parseRows', () => {
     ]);
   });
 
-  it('reads a Lego-draft inventory: "Set Name" is the name, quantity is copies', () => {
+  it('reads a Lego-draft inventory: "Set Name" is the name, quantity is copies, Lots repeats it', () => {
     const items = parseRows([
       [
         'Set Number',
@@ -94,13 +101,148 @@ describe('parseRows', () => {
       {
         label: 'Flower Bouquet',
         copies: 1,
-        details: { 'Set Number': '10280', Lots: '1', Category: 'Icons' },
+        details: { 'Set Number': '10280', Category: 'Icons' },
       },
       {
         label: 'Creative Space',
         copies: 5,
-        details: { 'Set Number': '11031', Lots: '5', Category: 'Classic' },
+        details: { 'Set Number': '11031', Category: 'Classic' },
       },
     ]);
+  });
+});
+
+const LEGO_HEADER = [
+  'Set Number',
+  'Quantity',
+  'Total Quantity',
+  'Lots',
+  'Quantity Per Lot',
+  'Picked',
+  'Category',
+  'Set Name',
+];
+const LEGO_BODY = [
+  ['10280', '1', '1', '1', '1', '', 'Icons', 'Flower Bouquet'],
+  ['11031', '5', '5', '5', '1', '', 'Classic', 'Creative Space'],
+  ['21325', '2', '2', '2', '1', '', 'Ideas', 'Medieval Blacksmith'],
+];
+
+describe('guessRoles', () => {
+  it('reads the 2023 Lego header', () => {
+    expect(guessRoles(LEGO_HEADER, LEGO_BODY)).toEqual([
+      'detail', // Set Number
+      'copies', // Quantity
+      'skip', // Total Quantity
+      'skip', // Lots: repeats Quantity row for row
+      'skip', // Quantity Per Lot
+      'skip', // Picked: empty
+      'detail', // Category
+      'name', // Set Name
+    ]);
+  });
+
+  it('skips columns that are empty or the same in every row', () => {
+    expect(
+      guessRoles(
+        ['Name', 'Colour', 'Notes', 'Kind'],
+        [
+          ['A', 'red', '', 'x'],
+          ['B', 'red', '', 'y'],
+        ],
+      ),
+    ).toEqual(['name', 'skip', 'skip', 'detail']);
+  });
+
+  it('keeps a single-valued column when it is the only Name candidate', () => {
+    expect(
+      guessRoles(
+        ['Quantity', 'Thing'],
+        [
+          ['2', 'same'],
+          ['3', 'same'],
+        ],
+      ),
+    ).toEqual(['copies', 'name']);
+  });
+
+  it('gives Name, Copies and Picture to one column each', () => {
+    const roles = guessRoles(
+      ['Name', 'Title', 'Qty', 'Count', 'Image', 'Photo'],
+      [
+        ['A', 'a', '1', '2', 'https://x.test/1.png', 'https://x.test/2.png'],
+        ['B', 'b', '3', '4', 'https://x.test/3.png', 'https://x.test/4.png'],
+      ],
+    );
+    for (const role of ['name', 'copies', 'picture'] as const)
+      expect(roles.filter((r) => r === role)).toHaveLength(1);
+  });
+});
+
+describe('setRole and buildItems', () => {
+  const header = ['Name', 'Qty', 'Kind'];
+  const body = [
+    ['A', '2', 'x'],
+    ['B', '3', 'y'],
+  ];
+
+  it('changing a role changes the items', () => {
+    const roles = guessRoles(header, body);
+    expect(buildItems(header, body, roles)[0]).toEqual({
+      label: 'A',
+      copies: 2,
+      details: { Kind: 'x' },
+    });
+    expect(buildItems(header, body, setRole(roles, 2, 'skip'))[0]).toEqual({
+      label: 'A',
+      copies: 2,
+    });
+    expect(buildItems(header, body, setRole(roles, 1, 'detail'))[0]).toEqual({
+      label: 'A',
+      details: { Qty: '2', Kind: 'x' },
+    });
+  });
+
+  it('moves the previous holder of Name, Copies or Picture to Detail', () => {
+    const roles = guessRoles(header, body);
+    expect(setRole(roles, 2, 'name')).toEqual(['detail', 'copies', 'name']);
+    expect(setRole(roles, 2, 'copies')).toEqual(['name', 'detail', 'copies']);
+    expect(setRole(roles, 1, 'picture')).toEqual(['name', 'picture', 'detail']);
+  });
+
+  it('makes no items without a Name column', () => {
+    expect(
+      buildItems(header, body, setRole(guessRoles(header, body), 0, 'skip')),
+    ).toEqual([]);
+  });
+
+  it('labels a blank heading as its column', () => {
+    expect(buildItems(['Name', ''], [['A', 'x']], ['name', 'detail'])).toEqual([
+      { label: 'A', details: { 'Column 2': 'x' } },
+    ]);
+  });
+});
+
+describe('readSheet', () => {
+  it('is a table when there is a header row', () => {
+    const sheet = readSheet([LEGO_HEADER, ...LEGO_BODY]);
+    expect(sheet.kind).toBe('table');
+    if (sheet.kind === 'table') expect(sheet.table.body).toHaveLength(3);
+  });
+
+  it('is plain items without a header row', () => {
+    expect(
+      readSheet([
+        ['A', 'https://x.test/a.png'],
+        ['B', 'https://x.test/b.png'],
+      ]),
+    ).toEqual({
+      kind: 'plain',
+      items: [
+        { label: 'A', image: 'https://x.test/a.png' },
+        { label: 'B', image: 'https://x.test/b.png' },
+      ],
+    });
+    expect(readSheet([['A'], ['B']]).kind).toBe('plain');
   });
 });
