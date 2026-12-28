@@ -14,6 +14,21 @@ import { ApiError } from '../errors';
 import { randomName } from '../names';
 import type { SessionEnv } from '../session';
 
+/**
+ * The name someone gets on a list they join: their account name when they have
+ * one and nobody on the list (owner included) already goes by it, otherwise a
+ * random "Colour Animal". It is a copy: renaming on the list doesn't touch the
+ * account.
+ */
+export function joinName(
+  accountName: string | null | undefined,
+  taken: ReadonlySet<string>,
+): string {
+  const lower = new Set([...taken].map((n) => n.toLowerCase()));
+  if (accountName && !lower.has(accountName.toLowerCase())) return accountName;
+  return randomName(taken);
+}
+
 const reasons = {
   disabled: 'This invite link has been turned off',
   expired: 'This invite link has expired',
@@ -87,11 +102,14 @@ export function joinRoutes({ db }: Deps) {
       const taken = new Set(
         (await listMembers(db, list.id)).map((m) => m.name),
       );
+      // The owner's name is shown too, so it counts as taken.
+      const ownerName = (await getUser(db, list.ownerId))?.name;
+      if (ownerName) taken.add(ownerName);
       const result = await joinWithInvite(
         db,
         invite,
         userId,
-        randomName(taken),
+        joinName(user.name, taken),
       );
       if (result === 'joined' || result === 'already')
         return c.json({ listId: list.id, joined: result === 'joined' });

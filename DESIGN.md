@@ -626,7 +626,11 @@ mode), leaving a list.
   draft where the owner ranks), kept for good, so "The owner" never shows. Set it
   on the Account page, from the pencil on the owner's row (People tab, and the
   Draft setup section), or any time. Participants set theirs in "Done! Add your
-  name"; both use `NameInput`. Results store ids, not names: names resolve at
+  name"; both use `NameInput`. Names are per list: joining copies the person's
+  account name (if they have one) onto their membership, unless someone on the
+  list (owner included) already goes by it, in which case, or when they have
+  none, they get a random "Colour Animal" (`joinName` in `routes/join.ts`).
+  Renaming on the list later doesn't change the account name. Results store ids, not names: names resolve at
   read time from current membership, so a rename shows on the next read with no
   rerun. Test people are ordinary members, so the owner can rename them too.
 - **The owner's people list:** name (the owner can rename anyone), how they

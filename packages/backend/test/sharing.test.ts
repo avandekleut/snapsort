@@ -167,6 +167,43 @@ describe('invite links and joining', () => {
     expect((await stranger.json('/api/lists/summary')).body.shared).toEqual([]);
   });
 
+  it('joins with the account name when there is one and it is free, else a random one', async () => {
+    const owner = new Browser();
+    await owner.json('/api/me', { method: 'PATCH', json: { name: 'Olga' } });
+    const { id } = await newList(owner);
+    const link = await newLink(owner, id);
+    const named = new Browser();
+    await named.json('/api/me', { method: 'PATCH', json: { name: 'Sam' } });
+    const same = new Browser();
+    await same.json('/api/me', { method: 'PATCH', json: { name: 'sam' } });
+    const likeOwner = new Browser();
+    await likeOwner.json('/api/me', {
+      method: 'PATCH',
+      json: { name: 'Olga' },
+    });
+    const unnamed = new Browser();
+    await join(named, link.token);
+    await join(same, link.token);
+    await join(likeOwner, link.token);
+    await join(unnamed, link.token);
+
+    const names = (await people(owner, id)).members.map((m) => m.name);
+    expect(names).toContain('Sam');
+    expect(names).not.toContain('sam');
+    expect(names).not.toContain('Olga');
+    expect(names).toHaveLength(4);
+    for (const n of names.filter((n) => n !== 'Sam'))
+      expect(n).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+/);
+    // The list name is a copy: renaming the account later doesn't move it.
+    await named.json('/api/me', {
+      method: 'PATCH',
+      json: { name: 'Samantha' },
+    });
+    expect((await people(owner, id)).members.map((m) => m.name)).toContain(
+      'Sam',
+    );
+  });
+
   it('records where each person came from, with a random name', async () => {
     const owner = new Browser();
     const { id } = await newList(owner);

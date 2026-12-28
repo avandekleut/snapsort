@@ -130,7 +130,9 @@ export function RankingTab({
   const myResults = myResultsQuery.data;
   // Whether we know yet if results are shared (so the auto-enter can wait).
   const resultsKnown =
-    isOwner || !myResultsQuery.isPending || myResultsQuery.fetchStatus === 'idle';
+    isOwner ||
+    !myResultsQuery.isPending ||
+    myResultsQuery.fetchStatus === 'idle';
   const received = new Set(
     myResults?.shared ? myResults.mine.map((m) => m.itemId) : [],
   );
