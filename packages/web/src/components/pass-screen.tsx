@@ -17,6 +17,7 @@ import { FittedImage, hasImage } from '@/components/thumb';
 import { isTap } from '@/lib/gesture';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { cn } from '@/lib/utils';
 import { preload } from '@/lib/preload';
 import {
   finishTriage,
@@ -177,11 +178,11 @@ export function PassScreen({ list }: { list: List }) {
         }}
       />
 
-      <footer className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <footer className="flex shrink-0 items-center justify-between gap-1 border-t px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <Button
           variant="ghost"
           size="icon"
-          className="shrink-0"
+          className="size-10 shrink-0"
           onClick={() => undoSwipe(list.id)}
           disabled={triage.log.length === 0}
           aria-label="Undo"
@@ -191,7 +192,7 @@ export function PassScreen({ list }: { list: List }) {
         <Button
           variant="secondary"
           size="lg"
-          className="min-w-0 flex-1 basis-0"
+          className="min-w-0 flex-1 basis-0 gap-1.5 px-1.5 max-[339px]:text-[13px] max-[399px]:[&_svg]:hidden"
           disabled={!item}
           onClick={() => decide(false)}
           aria-label="Not interested"
@@ -200,14 +201,14 @@ export function PassScreen({ list }: { list: List }) {
         </Button>
         <Button
           size="lg"
-          className="min-w-0 flex-1 basis-0"
+          className="min-w-0 flex-1 basis-0 gap-1.5 px-1.5 max-[339px]:text-[13px] max-[399px]:[&_svg]:hidden"
           disabled={!item}
           onClick={() => decide(true)}
           aria-label="Keep"
         >
           <Check /> Keep
         </Button>
-        <SettingsSheet list={list} className="shrink-0" />
+        <SettingsSheet list={list} className="size-10 shrink-0" />
       </footer>
     </div>
   );
@@ -336,15 +337,23 @@ function CardFace({
       {hasImage(item) ? (
         <>
           <FittedImage item={item} className="min-h-0 flex-1" />
-          <div className="flex shrink-0 items-center gap-2 p-3 text-lg font-medium">
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            <CopiesPill copies={item.copies} />
+          <div className="flex shrink-0 items-start gap-2 p-3">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="line-clamp-2 text-lg font-medium break-words">
+                {item.label}
+              </span>
+              <CardDetails item={item} />
+            </div>
+            <CopiesPill copies={item.copies} className="mt-1" />
           </div>
         </>
       ) : (
         <>
-          <div className="flex flex-1 items-center justify-center p-6 text-center text-3xl font-semibold text-balance">
-            {item.label}
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+            <span className="text-3xl font-semibold break-words text-balance">
+              {item.label}
+            </span>
+            <CardDetails item={item} className="text-base" />
           </div>
           <CopiesPill
             copies={item.copies}
@@ -354,5 +363,21 @@ function CardFace({
       )}
       {children}
     </div>
+  );
+}
+
+/** The item's details under its name, quietly, as on the Items tab. */
+function CardDetails({ item, className }: { item: Item; className?: string }) {
+  const text = Object.values(item.details ?? {})
+    .map((v) => String(v).trim())
+    .filter(Boolean)
+    .join(' · ');
+  if (!text) return null;
+  return (
+    <span
+      className={cn('line-clamp-2 text-sm text-muted-foreground', className)}
+    >
+      {text}
+    </span>
   );
 }

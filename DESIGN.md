@@ -264,6 +264,9 @@ not interested on each, then rank only the keepers.
   halves of the bottom bar: Keep is the filled primary button, Not interested
   is neutral grey. The faint red/green tint behind a dragged card and the
   stamps show which way a swipe goes. Undo is on the left, settings on the right.
+  The card shows the item's details quietly under its name (as on the Items
+  tab). Below 400px the two buttons drop their icons and, below 340px, use
+  13px text, so "Not interested" fits a 320px phone without overflow.
   The live card, the next card (waiting underneath, already painted) and a
   card flying off are the same mounted component, so a decision never rebuilds
   a card; drag, rotation, stamps and tints run on motion values only, and
