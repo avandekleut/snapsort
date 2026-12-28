@@ -1,6 +1,5 @@
 import { api, failure, messageOf } from './api';
-import { getList, type Item } from './lists';
-import { listKey, queryClient } from './query';
+import { getList, setListLocal, type Item } from './lists';
 import { showError } from './toast';
 
 /** Item ids sorted by name: case and accents ignored, "Set 2" before "Set 10". */
@@ -59,7 +58,7 @@ export function reorderItems(
   const before = list.items.map((i) => i.id);
   const items = inOrder(list.items, ids);
   if (items.every((item, i) => item.id === before[i])) return null;
-  queryClient.setQueryData(listKey(listId), { ...list, items });
+  setListLocal(listId, { ...list, items });
   const after = items.map((i) => i.id);
   const run = async () => {
     try {
@@ -71,10 +70,7 @@ export function reorderItems(
     } catch (error) {
       const now = getList(listId);
       if (now)
-        queryClient.setQueryData(listKey(listId), {
-          ...now,
-          items: inOrder(now.items, before),
-        });
+        setListLocal(listId, { ...now, items: inOrder(now.items, before) });
       showError(`Couldn't save the new order: ${messageOf(error)}`);
     }
   };

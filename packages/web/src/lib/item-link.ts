@@ -1,6 +1,5 @@
 import { api, ApiFailure, failure, messageOf } from './api';
-import { getList } from './lists';
-import { listKey, queryClient } from './query';
+import { getList, setListLocal } from './lists';
 import { showError } from './toast';
 
 /** A picture link must be https (it is shown straight from its address). */
@@ -22,7 +21,7 @@ export function setItemLink(listId: string, itemId: string, link: string) {
   const before = list?.items.find((i) => i.id === itemId);
   if (!list || !before) return;
   const swap = (item: typeof before) =>
-    queryClient.setQueryData(listKey(listId), {
+    setListLocal(listId, {
       ...getList(listId)!,
       items: getList(listId)!.items.map((i) => (i.id === itemId ? item : i)),
     });

@@ -359,6 +359,16 @@ export function getList(id: string): List | undefined {
   return queryClient.getQueryData<List>(listKey(id));
 }
 
+/**
+ * Replace the cached list with a change that is saved by its own request (item
+ * order, a picture link). Counts as a change, so a refetch that started before
+ * it is discarded, but it doesn't mark the ranking as unsaved.
+ */
+export function setListLocal(id: string, list: List) {
+  queryClient.setQueryData(listKey(id), list);
+  changes.set(id, changeCount(id) + 1);
+}
+
 function put(id: string, list: List, save: boolean) {
   queryClient.setQueryData(listKey(id), list);
   changes.set(id, changeCount(id) + 1);
