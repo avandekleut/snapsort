@@ -834,6 +834,21 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
    continues the same rounds (same seed and standing) with "last resort", so
    earlier rounds don't change. It respects items per person unless the admin
    overrides it.
+   - **Hand out more (agreed 2026-12-28).** When everyone is at their
+     items-per-person limit and copies are left, the leftovers line reads
+     "Everyone has their 1. 107 copies left." with **Hand out more**. It asks
+     "Up to how many each?" (default: the current limit + 1, or Until gone)
+     and continues the same rounds on the same snapshot and seed, so nothing
+     already given changes. The items-per-person setting follows, so a rerun
+     gives the same result. The summary notes each step ("Round 2 added: 1
+     more each").
+   - **Hand-outs are steps (agreed 2026-12-28).** Each "Hand them out" or
+     "Hand out more" is stored as a step on the run; removing the last step
+     gives back exactly the result before it. An Undo toast right after
+     ("Handed out 17 more · Undo"), and **Remove the last hand-out** in the
+     run's setup later, newest first only. When results are shared it asks
+     first ("People may have seen these items. Remove them anyway?"). Locks on
+     items the step gave are removed with it; the confirm says how many.
 6. **Overrides: lock and rerun.** The admin locks assignments ("this person
    gets this item", not tied to a round, since the round is an output of the
    tie-break), and everything else is re-allocated around the locks by the same
