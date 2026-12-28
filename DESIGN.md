@@ -849,6 +849,34 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
      run's setup later, newest first only. When results are shared it asks
      first ("People may have seen these items. Remove them anyway?"). Locks on
      items the step gave are removed with it; the confirm says how many.
+   - **Built (2026-12-28).** Both bullets above. Decided in the build:
+     - A step is `{id, kind: lastResort | more, at, gave, from, to}`; `from` and
+       `to` hold items-per-person before and after, for "more". The run keeps
+       its steps and replays them on the stored snapshot, seed and locks, so
+       removing the newest is a recompute, not a stored copy.
+     - "Hand out more" continues the rounds with a higher limit and stops
+       after round N for "up to N" (unwanted items follow the run's setting,
+       not last resort), which with no locks is exactly a fresh run with
+       that limit (allocation test). With locks the count per person is the
+       same but the items can differ, since a lock counts from round 1.
+     - It is offered (`canHandMore`) only when everyone counted is at their
+       limit and one more each would give someone something. If nobody wants
+       what is left, the line says "Nobody wants what is left" and offers
+       nothing (the unwanted ones are still "Hand them out" when someone has
+       room).
+     - The list's items-per-person setting follows the hand-out. Removing the
+       step restores it only if the owner hasn't changed it since.
+     - A lock made on a row a step gave stores that step's id and goes with it;
+       the confirm counts them. A lock may sit above the starting limit
+       (allocation `lockLimit`).
+     - Only the newest step can be removed (409 otherwise). The Undo toast
+       removes with no confirm; **Remove the last hand-out** in Draft setup
+       confirms when results are shared.
+     - A run saved before steps existed with `handedOut` true reads as one
+       last-resort step (`earlier`) that can be removed; locks made on its
+       items before steps can't be told apart and stay. A rerun forgets all
+       steps (the raised setting stays, so the rerun hands out the same
+       amount).
 6. **Overrides: lock and rerun.** The admin locks assignments ("this person
    gets this item", not tied to a round, since the round is an output of the
    tie-break), and everything else is re-allocated around the locks by the same
@@ -944,8 +972,8 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
     their standing too (allocation test), and shows as unwanted.
   - **Hand them out.** With unwanted items "never given" and copies left, the
     summary offers **Hand them out** when someone could take them: it continues
-    the same rounds as a last resort, within items per person (the owner can't
-    override that yet). Handed-out rows say so. A rerun forgets it, so it is
+    the same rounds as a last resort, within items per person (to go past it,
+    **Hand out more**, above). Handed-out rows say so. A rerun forgets it, so it is
     offered again; locks and unlocks keep it.
   - **Run again keeps locks** that still fit and says which were dropped.
   - **Owner's own "You got"** card and Check marks on their Ranking tab when
@@ -1212,7 +1240,7 @@ chunks are deleted after. A run over 5,000,000 characters is refused (409
 with the partition.
 
 The `RESULT` row also holds the owner's **locks** (`{userId, itemId}` pairs, at
-most 2000), `handedOut` and `canHandOut`. A lock or hand-out change rereads the
+most 2000), `steps` (the hand-outs, oldest first), `handedOut`, `canHandOut` and `canHandMore`. A lock or hand-out change rereads the
 snapshot and reruns it with the same seed, then stores the run again under a new
 `runId` (same `ranAt`, same seed); no locks and no hand-out is exactly the
 original result. `canHandOut` is worked out at each run: unwanted is "never
@@ -1262,7 +1290,9 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | `POST /lists/:id/ranking/order-yourself` `{expectedVersion}`  | save a finished ranking in the list's own order (not started yet only). 403 if `dragToOrder` is off; 409 `conflict` if already started                                                     |
 | `POST /lists/:id/results/run`                                 | run the draft with the list's draft settings and a fresh seed (owner only; 20 an hour; 422 `invalid_state` if nobody counts); returns the owner's results                                  |
 | `PUT /lists/:id/results/locks` `{locks}`                      | owner only: replace the locks (400 with a message naming the person and item if one doesn't fit; 422 before the first run); reruns on the stored snapshot and seed; 300 changes an hour    |
-| `POST /lists/:id/results/hand-out`                            | owner only: give the leftovers out as a last resort (422 when no one could take any); the earlier rounds don't change                                                                      |
+| `POST /lists/:id/results/hand-out`                            | owner only: give the leftovers out as a last resort, stored as a step (422 when no one could take any); the earlier rounds don't change                                                    |
+| `POST /lists/:id/results/hand-out-more` `{upTo}`              | owner only: raise items per person to `upTo` (2 to 100, or `'all'`) and continue the same rounds; also sets the list's setting (422 unless higher and `canHandMore`)                         |
+| `DELETE /lists/:id/results/steps/:stepId`                     | owner only: remove the newest hand-out (409 if it isn't the newest) and its locks; the result and the setting go back                                                                       |
 | `GET /lists/:id/results`                                      | the owner's view of the latest run: summary, every assignment, items with copies left, `changedSince`                                                                                      |
 | `GET /lists/:id/my-results`                                   | what this person may see: nothing until `resultsShared`; then their own items, and everyone's only if `showEveryone`; the owner always gets their own items                                |
 | `POST /lists/:id/images`                                      | two presigned POSTs (full, thumb) under `tmp/`: WebP only, 1 byte to 2 MB, fixed keys, 5 minutes                                                                                           |

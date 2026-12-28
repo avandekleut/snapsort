@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { DraftLock, MyResults, OwnerResults } from 'shared';
 import { api, failure } from './api';
 import { whenSaved } from './lists';
-import { queryClient } from './query';
+import { listKey, queryClient } from './query';
 
 const ownerKey = (listId: string) => ['results', listId] as const;
 const mineKey = (listId: string) => ['my-results', listId] as const;
@@ -70,13 +70,41 @@ export async function setLocks(listId: string, locks: DraftLock[]) {
   show(listId, await res.json());
 }
 
-/** Gives the leftovers out as a last resort. */
+/** Gives the leftovers out as a last resort. Returns the new result. */
 export async function handOutLeftovers(listId: string) {
   const res = await api.lists[':id'].results['hand-out'].$post({
     param: { id: listId },
   });
   if (!res.ok) throw await failure(res);
+  const results = await res.json();
+  show(listId, results);
+  return results;
+}
+
+/**
+ * Raises items per person and continues the same rounds. The server also
+ * changes the list's items-per-person setting, so the list is read again.
+ */
+export async function handOutMore(listId: string, upTo: number | 'all') {
+  const res = await api.lists[':id'].results['hand-out-more'].$post({
+    param: { id: listId },
+    json: { upTo },
+  });
+  if (!res.ok) throw await failure(res);
+  const results = await res.json();
+  show(listId, results);
+  void queryClient.invalidateQueries({ queryKey: listKey(listId) });
+  return results;
+}
+
+/** Removes the newest hand-out: the result goes back to what it was before it. */
+export async function removeStep(listId: string, stepId: string) {
+  const res = await api.lists[':id'].results.steps[':stepId'].$delete({
+    param: { id: listId, stepId },
+  });
+  if (!res.ok) throw await failure(res);
   show(listId, await res.json());
+  void queryClient.invalidateQueries({ queryKey: listKey(listId) });
 }
 
 /** Settles a tie at the cut-off: the owner picks, a random draw, or include all. */

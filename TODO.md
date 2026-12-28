@@ -5,9 +5,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Next
 
-2. Rounds, remaining: the owner overriding items per person when handing out
-   leftovers; undoing a hand-out (only a rerun does it now).
-
 - Results tab follow-ups: live results (maybe). Results and reminder emails are
   built; they only send for real once SES is set up.
 

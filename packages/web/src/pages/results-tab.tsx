@@ -14,7 +14,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   countsInDraft,
   countsInVoting,
+  type DraftLock,
   type DraftSettings,
+  type DraftStep,
   type ResultsMode,
   type InviteLink,
   type OwnerResults,
@@ -38,7 +40,9 @@ import { joinUrl, usePeople } from '@/lib/people';
 import {
   afterModeSaved,
   handOutLeftovers,
+  handOutMore,
   refreshMyResults,
+  removeStep,
   runDraft,
   useOwnerResults,
 } from '@/lib/results';
@@ -164,6 +168,8 @@ export function ResultsTab({ list }: { list: List }) {
               list={list}
               who={who}
               ran={ran}
+              steps={results.data.run?.steps ?? []}
+              locks={results.data.run?.locks ?? []}
               onDropped={setDropped}
               onRan={ranNow}
             />
@@ -510,12 +516,16 @@ function DraftSettingsCard({
   list,
   who,
   ran,
+  steps,
+  locks,
   onDropped,
   onRan,
 }: {
   list: List;
   who: Who[];
   ran: boolean;
+  steps: DraftStep[];
+  locks: DraftLock[];
   onDropped: (d: Dropped) => void;
   onRan: () => void;
 }) {
@@ -606,6 +616,9 @@ function DraftSettingsCard({
         checked={d.includeUnfinished}
         onChange={(includeUnfinished) => change({ includeUnfinished })}
       />
+      {ran && steps.length > 0 && (
+        <LastHandOut list={list} steps={steps} locks={locks} />
+      )}
       <div className="flex flex-col items-end gap-2">
         <p className="self-start text-sm text-muted-foreground">
           {plural(list.items.length, 'item')} · {plural(copies, 'copy')} ·{' '}
@@ -637,6 +650,140 @@ function DraftSettingsCard({
         </p>
       </ConfirmDialog>
     </section>
+  );
+}
+
+/** "Round 2 added: 1 more each": what one hand-out did, for the summary and the setup. */
+function stepNote(step: DraftStep, index: number): string {
+  const round = `Round ${index + 2} added`;
+  if (step.kind === 'lastResort')
+    return `${round}: last resort, ${plural(step.gave, 'item')} given`;
+  const from = step.from?.items === 'one' ? 1 : (step.from?.max ?? 1);
+  if (step.to?.items === 'all') return `${round}: until gone`;
+  const more = (step.to?.max ?? from) - from;
+  return `${round}: ${more} more each`;
+}
+
+/** The newest hand-out, with the way to take it back (newest first, one at a time). */
+function LastHandOut({
+  list,
+  steps,
+  locks,
+}: {
+  list: List;
+  steps: DraftStep[];
+  locks: DraftLock[];
+}) {
+  const last = steps[steps.length - 1]!;
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const mine = locks.filter((l) => l.step === last.id).length;
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await removeStep(list.id, last.id);
+      setConfirm(false);
+      showNote('Hand-out removed');
+    } catch (e) {
+      showError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sub title="Hand-outs" hint={stepNote(last, steps.length - 1)}>
+      <div className="flex justify-end">
+        <Button
+          variant="outline"
+          className="h-11"
+          disabled={busy}
+          onClick={() =>
+            list.settings.resultsShared ? setConfirm(true) : void remove()
+          }
+        >
+          Remove the last hand-out
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        title="Remove the last hand-out?"
+        confirmLabel="Remove"
+        busy={busy}
+        onConfirm={() => void remove()}
+        onClose={() => setConfirm(false)}
+      >
+        <p>People may have seen these items. Remove them anyway?</p>
+        {mine > 0 && (
+          <p className="text-muted-foreground">
+            {mine === 1
+              ? '1 lock on an item it gave goes too.'
+              : `${mine} locks on items it gave go too.`}
+          </p>
+        )}
+      </ConfirmDialog>
+    </Sub>
+  );
+}
+
+/** "Up to how many each?" for Hand out more. */
+function HandOutMoreDialog({
+  open,
+  limit,
+  busy,
+  onConfirm,
+  onClose,
+}: {
+  open: boolean;
+  limit: number;
+  busy: boolean;
+  onConfirm: (upTo: number | 'all') => void;
+  onClose: () => void;
+}) {
+  const [until, setUntil] = useState<'n' | 'all'>('n');
+  const [n, setN] = useState(limit + 1);
+  const valid = until === 'all' || (n > limit && n <= 100);
+  return (
+    <ConfirmDialog
+      open={open}
+      title="Hand out more"
+      confirmLabel="Hand out"
+      neutral
+      busy={busy || !valid}
+      onConfirm={() => onConfirm(until === 'all' ? 'all' : n)}
+      onClose={onClose}
+    >
+      <p>Up to how many each?</p>
+      <Segmented<'n' | 'all'>
+        label="Up to how many each"
+        value={until}
+        options={[
+          { value: 'n', label: 'Up to N' },
+          { value: 'all', label: 'Until gone' },
+        ]}
+        onChange={setUntil}
+      />
+      {until === 'n' && (
+        <label className="flex items-center gap-3 text-sm">
+          Up to
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={limit + 1}
+            max={100}
+            aria-label="Most items each person can get"
+            className="h-11 w-20 text-base"
+            value={n}
+            onChange={(e) => setN(Math.round(Number(e.target.value)))}
+          />
+          items each
+        </label>
+      )}
+      <p className="text-muted-foreground">
+        What is already given stays. Items per person changes to match.
+      </p>
+    </ConfirmDialog>
   );
 }
 
@@ -696,10 +843,36 @@ function LatestRun({
     }
   }
 
+  const [more, setMore] = useState(false);
+
+  /** Shows what a hand-out gave, with a way back right away. */
+  function gaveToast(next: OwnerResults) {
+    const step = next.run?.steps[next.run.steps.length - 1];
+    if (!step) return;
+    showToast({
+      message: `Handed out ${step.gave} more`,
+      undo: () => {
+        removeStep(list.id, step.id).catch((e) => showError(messageOf(e)));
+      },
+    });
+  }
+
+  async function handOutMoreNow(upTo: number | 'all') {
+    setBusy(true);
+    try {
+      gaveToast(await handOutMore(list.id, upTo));
+      setMore(false);
+    } catch (e) {
+      showError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handOut() {
     setBusy(true);
     try {
-      await handOutLeftovers(list.id);
+      gaveToast(await handOutLeftovers(list.id));
     } catch (e) {
       showError(messageOf(e));
     } finally {
@@ -737,11 +910,20 @@ function LatestRun({
             />
           )}
         </ul>
+        {run.steps.length > 0 && (
+          <ul aria-label="Hand-outs" className="text-sm text-muted-foreground">
+            {run.steps.map((step, i) => (
+              <li key={step.id}>{stepNote(step, i)}</li>
+            ))}
+          </ul>
+        )}
         {c.leftover > 0 && (
           <div className="flex flex-col items-end gap-2">
             <p className="self-start text-sm">
               <span className="font-medium">
-                {plural(c.leftover, many ? 'copy' : 'item')} left over
+                {run.canHandMore
+                  ? `Everyone has their ${limit}. ${plural(c.leftover, many ? 'copy' : 'item')} left.`
+                  : `${plural(c.leftover, many ? 'copy' : 'item')} left over`}
               </span>
               {run.canHandOut && (
                 <span className="text-muted-foreground">
@@ -749,13 +931,22 @@ function LatestRun({
                   · last resort, within each person’s limit
                 </span>
               )}
-              {!run.canHandOut && atLimit && (
+              {!run.canHandOut && !run.canHandMore && atLimit && (
                 <span className="block text-muted-foreground">
-                  Everyone has their {limit}. Change Items per person to hand
-                  more out.
+                  Everyone has their {limit}. Nobody wants what is left.
                 </span>
               )}
             </p>
+            {run.canHandMore && limit !== null && (
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={busy}
+                onClick={() => setMore(true)}
+              >
+                <Gift /> Hand out more
+              </Button>
+            )}
             {run.canHandOut && (
               <Button
                 variant="outline"
@@ -816,6 +1007,16 @@ function LatestRun({
           ranking.
         </p>
       </ConfirmDialog>
+      {limit !== null && (
+        <HandOutMoreDialog
+          key={limit}
+          open={more}
+          limit={limit}
+          busy={busy}
+          onConfirm={(upTo) => void handOutMoreNow(upTo)}
+          onClose={() => setMore(false)}
+        />
+      )}
       <ShareCard list={list} />
       <RunBreakdown listId={list.id} ownerId={list.ownerId} results={results} />
     </section>
