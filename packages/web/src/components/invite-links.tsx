@@ -1,198 +1,202 @@
-import { Check, Copy, Link2, Power, RefreshCw, UserMinus } from 'lucide-react';
+import { Check, ChevronDown, Link2, Share, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { LIMITS, type InviteLink, type People } from 'shared';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
 import { copyText } from '@/lib/copy';
 import type { List } from '@/lib/lists';
 import {
+  deleteLink,
   joinUrl,
-  patchLink,
   removeLinkMembers,
-  resetLink,
   useCreateLink,
 } from '@/lib/people';
 import { showError, showNote } from '@/lib/toast';
-import { cn } from '@/lib/utils';
 
-const DAY_MS = 24 * 3600 * 1000;
 const persons = (n: number) => (n === 1 ? '1 person' : `${n} people`);
 
-const EXPIRY = [
-  { value: 'never', label: 'Never expires', days: 0 },
-  { value: '1', label: 'Expires in 1 day', days: 1 },
-  { value: '7', label: 'Expires in 7 days', days: 7 },
-  { value: '30', label: 'Expires in 30 days', days: 30 },
-] as const;
+const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
 
-function linkMeta(l: InviteLink): string {
-  const parts = [persons(l.joinCount) + ' joined'];
-  if (l.maxUses) parts.push(`up to ${l.maxUses}`);
-  if (l.expiresAt) {
-    const gone = new Date(l.expiresAt).getTime() <= Date.now();
-    parts.push(
-      gone
-        ? 'expired'
-        : `expires ${new Date(l.expiresAt).toLocaleDateString()}`,
-    );
-  }
+const isGone = (l: InviteLink) =>
+  !!l.expiresAt && new Date(l.expiresAt).getTime() <= Date.now();
+
+/** Label and join count, quietly, and why a link doesn't work if it doesn't. */
+function meta(l: InviteLink): string {
+  const parts: string[] = [];
+  if (l.label) parts.push(l.label);
+  if (l.joinCount > 0) parts.push(`${persons(l.joinCount)} joined`);
   if (!l.enabled) parts.push('turned off');
+  else if (isGone(l)) parts.push('expired');
   return parts.join(' · ');
 }
 
-/** Every invite link with its own label, join count and controls, and a form for another one. */
-export function LinkManager({ list, people }: { list: List; people: People }) {
-  const create = useCreateLink(list.id);
-  const [open, setOpen] = useState(false);
-  const [label, setLabel] = useState('');
-  const [expiry, setExpiry] = useState<string>('never');
-  const [maxUses, setMaxUses] = useState('');
+/** The links that work come first; the first of them is the one shown. */
+function ordered(links: InviteLink[]): InviteLink[] {
+  const works = (l: InviteLink) => l.enabled && !isGone(l);
+  return [...links.filter(works), ...links.filter((l) => !works(l))];
+}
 
-  async function submit() {
-    const days = EXPIRY.find((e) => e.value === expiry)?.days ?? 0;
-    const max = Math.round(Number(maxUses));
+/**
+ * The invite links: the current one to tap and copy, older ones behind an
+ * expander, and one way to make another.
+ */
+export function InviteLinks({ list, people }: { list: List; people: People }) {
+  const [more, setMore] = useState(false);
+  const [making, setMaking] = useState(false);
+  const [first, ...rest] = ordered(people.links);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <h4 className="text-sm font-medium">Invite links</h4>
+        <p className="text-sm text-muted-foreground">
+          Anyone with a link can join and rank.
+        </p>
+      </div>
+      {first && <LinkRow listId={list.id} listName={list.name} link={first} />}
+      {rest.length > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={more}
+            className="flex min-h-9 cursor-pointer items-center gap-1 self-start text-sm text-muted-foreground underline-offset-4 hover:underline"
+            onClick={() => setMore((m) => !m)}
+          >
+            {more
+              ? 'Hide other links'
+              : `${rest.length} more link${rest.length === 1 ? '' : 's'}`}
+            <ChevronDown
+              className={`size-4 transition-transform ${more ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {more &&
+            rest.map((l) => (
+              <LinkRow
+                key={l.id}
+                listId={list.id}
+                listName={list.name}
+                link={l}
+              />
+            ))}
+        </>
+      )}
+      <div className="mt-1 flex justify-end">
+        <Button
+          variant="outline"
+          className="h-11 max-sm:w-full"
+          onClick={() => setMaking(true)}
+        >
+          <Link2 /> New link
+        </Button>
+      </div>
+      {making && (
+        <NewLinkSheet listId={list.id} onClose={() => setMaking(false)} />
+      )}
+    </div>
+  );
+}
+
+/** A name (optional, only the owner sees it) and a button: the link is made and copied. */
+function NewLinkSheet({
+  listId,
+  onClose,
+}: {
+  listId: string;
+  onClose: () => void;
+}) {
+  const create = useCreateLink(listId);
+  const [label, setLabel] = useState('');
+
+  async function make() {
     try {
       const link = await create.mutateAsync({
         label: label.trim() || undefined,
-        expiresAt: days
-          ? new Date(Date.now() + days * DAY_MS).toISOString()
-          : undefined,
-        maxUses: maxUses.trim() && max > 0 ? max : undefined,
       });
-      setOpen(false);
-      setLabel('');
-      setMaxUses('');
-      setExpiry('never');
-      if (await copyText(joinUrl(link.token))) showNote('Invite link copied');
+      onClose();
+      if (await copyText(joinUrl(link.token))) showNote('Link copied');
     } catch (e) {
       showError(`Couldn’t make the link: ${messageOf(e)}`);
     }
   }
 
   return (
-    <div className="flex flex-col gap-3 border-t pt-3">
-      <p className="text-xs text-muted-foreground">
-        Make one link per group to see where people came from.
-      </p>
-      {people.links.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {people.links.map((l) => (
-            <LinkCard key={l.id} listId={list.id} link={l} />
-          ))}
-        </ul>
-      )}
-      {open ? (
-        <form
-          className="flex flex-col gap-3 rounded-lg border bg-card p-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            <span>
-              Label{' '}
-              <span className="font-normal text-muted-foreground">
-                (optional, only you see it)
-              </span>
-            </span>
-            <Input
-              className="h-12 text-base"
-              placeholder="Family chat"
-              value={label}
-              maxLength={LIMITS.linkLabel}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Expires
-            <select
-              className="h-12 rounded-md border bg-card px-3 text-base"
-              value={expiry}
-              onChange={(e) => setExpiry(e.target.value)}
-            >
-              {EXPIRY.map((e) => (
-                <option key={e.value} value={e.value}>
-                  {e.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            <span>
-              Most people{' '}
-              <span className="font-normal text-muted-foreground">
-                (optional)
-              </span>
-            </span>
-            <Input
-              className="h-12 w-32 text-base"
-              inputMode="numeric"
-              placeholder="No limit"
-              value={maxUses}
-              onChange={(e) => setMaxUses(e.target.value.replace(/\D/g, ''))}
-            />
-          </label>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11"
-              onClick={() => setOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" size="lg" disabled={create.isPending}>
-              Create link
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <Button
-          variant="outline"
-          className="h-11 self-start"
-          onClick={() => setOpen(true)}
-        >
-          <Link2 /> New invite link
-        </Button>
-      )}
-    </div>
+    <Sheet title="New link" onClose={onClose}>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void make();
+        }}
+      >
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted-foreground">
+            Name (optional, only you see it)
+          </span>
+          <Input
+            className="h-12 text-base"
+            placeholder="Family chat"
+            value={label}
+            maxLength={LIMITS.linkLabel}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+        </label>
+        <div className="flex justify-end">
+          <Button type="submit" size="lg" disabled={create.isPending}>
+            Make link
+          </Button>
+        </div>
+      </form>
+    </Sheet>
   );
 }
 
-function LinkCard({ listId, link }: { listId: string; link: InviteLink }) {
+/** One link: its address to tap and copy, Share on phones, and the trash. */
+function LinkRow({
+  listId,
+  listName,
+  link,
+}: {
+  listId: string;
+  listName: string;
+  link: InviteLink;
+}) {
   const [copied, setCopied] = useState(false);
-  const [confirm, setConfirm] = useState<'reset' | 'remove' | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [alsoPeople, setAlsoPeople] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const url = joinUrl(link.token);
-  const gone =
-    !!link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now();
-  const dead = !link.enabled || gone;
+  const dead = !link.enabled || isGone(link);
+  const info = meta(link);
 
-  async function act(job: () => Promise<unknown>, failed: string) {
-    setBusy(true);
+  async function copy() {
+    if (!(await copyText(url)))
+      return showError('Couldn’t copy. Select the link and copy it.');
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function share() {
     try {
-      await job();
-    } catch (e) {
-      showError(`${failed}: ${messageOf(e)}`);
-    } finally {
-      setBusy(false);
+      await navigator.share({ title: listName, url });
+    } catch {
+      // Closing the share sheet is not an error.
     }
   }
 
-  async function confirmed() {
+  async function remove() {
     setBusy(true);
     setError(null);
     try {
-      if (confirm === 'reset') await resetLink(listId, link.id);
-      else {
+      if (alsoPeople && link.joinCount > 0) {
         const n = await removeLinkMembers(listId, link.id);
         showNote(`Removed ${persons(n)}`);
       }
-      setConfirm(null);
+      await deleteLink(listId, link.id);
+      setConfirm(false);
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -201,103 +205,75 @@ function LinkCard({ listId, link }: { listId: string; link: InviteLink }) {
   }
 
   return (
-    <li
-      className={cn(
-        'flex flex-col gap-2 rounded-lg border bg-card p-3',
-        dead && 'opacity-80',
-      )}
-    >
-      <div>
-        <div className="truncate font-medium">
-          {link.label ?? 'Invite link'}
-        </div>
-        <div className="text-xs text-muted-foreground">{linkMeta(link)}</div>
-      </div>
-      <input
-        readOnly
-        aria-label={`Link${link.label ? ` ${link.label}` : ''}`}
-        value={url}
-        onFocus={(e) => e.currentTarget.select()}
-        className="h-11 min-w-0 rounded-md border bg-muted px-3 text-sm"
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          className="h-11"
-          onClick={() =>
-            void copyText(url).then((ok) => {
-              if (!ok)
-                return showError('Couldn’t copy. Select the link and copy it.');
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            })
-          }
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label={copied ? 'Copied' : `Copy link ${url}`}
+          className={`flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border bg-muted px-3 text-left text-sm hover:bg-accent ${dead ? 'opacity-70' : ''}`}
+          onClick={() => void copy()}
         >
-          {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy link'}
-        </Button>
-        <Button
-          variant="outline"
-          className="h-11"
-          disabled={busy}
-          onClick={() =>
-            void act(
-              () => patchLink(listId, link.id, { enabled: !link.enabled }),
-              'Couldn’t change the link',
-            )
-          }
-        >
-          <Power /> {link.enabled ? 'Turn off' : 'Turn on'}
-        </Button>
-        <Button
-          variant="outline"
-          className="h-11"
-          disabled={busy}
-          onClick={() => {
-            setError(null);
-            setConfirm('reset');
-          }}
-        >
-          <RefreshCw /> New address
-        </Button>
-        {link.joinCount > 0 && (
+          <span className="min-w-0 flex-1 truncate">
+            {copied ? 'Copied' : url.replace(/^https?:\/\//, '')}
+          </span>
+          {copied && <Check className="size-4 shrink-0" />}
+        </button>
+        {canShare && !dead && (
           <Button
-            variant="destructive"
-            className="h-11"
-            disabled={busy}
-            onClick={() => {
-              setError(null);
-              setConfirm('remove');
-            }}
+            variant="ghost"
+            size="icon"
+            className="size-11 shrink-0"
+            aria-label="Share link"
+            onClick={() => void share()}
           >
-            <UserMinus /> Remove everyone from this link
+            <Share />
           </Button>
         )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-11 shrink-0"
+          aria-label="Delete link"
+          onClick={() => {
+            setError(null);
+            setAlsoPeople(false);
+            setConfirm(true);
+          }}
+        >
+          <Trash2 />
+        </Button>
       </div>
+      {info && <p className="px-1 text-xs text-muted-foreground">{info}</p>}
       <ConfirmDialog
-        open={confirm !== null}
-        title={
-          confirm === 'reset'
-            ? 'Give this link a new address?'
-            : `Remove everyone who joined from ${link.label ?? 'this link'}?`
-        }
-        confirmLabel={confirm === 'reset' ? 'Reset link' : 'Remove them'}
+        open={confirm}
+        title="Delete this link?"
+        confirmLabel="Delete link"
         busy={busy}
         error={error}
-        onConfirm={() => void confirmed()}
-        onClose={() => setConfirm(null)}
+        onConfirm={() => void remove()}
+        onClose={() => setConfirm(false)}
       >
-        {confirm === 'reset' ? (
-          <p>
-            The old address stops working at once. People already in the list
-            stay in it.
-          </p>
-        ) : (
-          <p>
-            {persons(link.joinCount)} will be removed and their rankings of this
-            list deleted. This can’t be undone.
-          </p>
+        <p>
+          It stops working at once.
+          {link.joinCount > 0
+            ? ` The ${persons(link.joinCount)} who joined through it stay.`
+            : ''}
+        </p>
+        {link.joinCount > 0 && (
+          <label className="flex min-h-11 cursor-pointer items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1 size-4"
+              checked={alsoPeople}
+              onChange={(e) => setAlsoPeople(e.target.checked)}
+            />
+            <span>
+              Also remove the {persons(link.joinCount)} who joined through it.
+              Their rankings of this list are deleted and can’t be undone.
+            </span>
+          </label>
         )}
       </ConfirmDialog>
-    </li>
+    </div>
   );
 }

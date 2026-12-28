@@ -1,21 +1,18 @@
-import { Check, ChevronDown, Copy, Mail, Share, Users } from 'lucide-react';
+import { Mail, Users } from 'lucide-react';
 import { useState } from 'react';
 import { LIMITS, type EmailInviteResult, type People } from 'shared';
 import { InviteFromListsSheet } from '@/components/invite-from-lists-sheet';
-import { LinkManager } from '@/components/link-manager';
+import { InviteLinks } from '@/components/invite-links';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
-import { copyText } from '@/lib/copy';
 import type { List } from '@/lib/lists';
 import { useMe } from '@/lib/me';
 import { meKey, queryClient } from '@/lib/query';
 import {
-  joinUrl,
   sendEmailInvites,
   setAccountName,
-  useCreateLink,
   useInviteCandidates,
   useTypedAddresses,
 } from '@/lib/people';
@@ -23,112 +20,31 @@ import { showError, showNote } from '@/lib/toast';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
-
-/** The invite link most people need: the first one that still works. */
-function usableLink(people: People) {
-  return people.links.find(
-    (l) =>
-      l.enabled &&
-      (!l.expiresAt || new Date(l.expiresAt).getTime() > Date.now()),
-  );
-}
-
-/**
- * The one place to invite from: copy (or share) the link, add people by
- * email, and, folded away, manage the links themselves.
- */
+/** The one place to invite from: add people by email, and the invite links. */
 export function InviteCard({ list, people }: { list: List; people: People }) {
-  const create = useCreateLink(list.id);
-  const [copied, setCopied] = useState(false);
-  const [manage, setManage] = useState(false);
   const [email, setEmail] = useState(false);
   const [text, setText] = useState('');
   const [picker, setPicker] = useState(false);
   const candidates = useInviteCandidates(list.id, true);
-  const link = usableLink(people);
-
-  /** The link to hand out: the existing one, or a new one when there is none. */
-  async function theUrl(): Promise<string | null> {
-    if (link) return joinUrl(link.token);
-    try {
-      return joinUrl((await create.mutateAsync({})).token);
-    } catch (e) {
-      showError(`Couldn’t make the link: ${messageOf(e)}`);
-      return null;
-    }
-  }
-
-  async function copy() {
-    const url = await theUrl();
-    if (!url) return;
-    if (!(await copyText(url)))
-      return showError('Couldn’t copy. Open Manage links and copy it there.');
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  async function share() {
-    const url = await theUrl();
-    if (!url) return;
-    try {
-      await navigator.share({ title: list.name, url });
-    } catch {
-      // Closing the share sheet is not an error.
-    }
-  }
 
   return (
     <section
       aria-label="Invite people"
       className="flex flex-col gap-3 rounded-xl border bg-card p-4"
     >
-      <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h3 className="font-medium">Invite people</h3>
-        <p className="text-sm text-muted-foreground">
-          Anyone with the link can join and rank.
-        </p>
-      </div>
-      <div className="flex gap-2">
         <Button
           variant="outline"
-          className="h-11 flex-1"
+          className="h-11 w-full sm:w-auto"
           onClick={() => setEmail(true)}
         >
           <Mail /> Add by email
         </Button>
-        {canShare && (
-          <Button
-            variant="outline"
-            className="h-11 flex-1"
-            disabled={create.isPending}
-            onClick={() => void share()}
-          >
-            <Share /> Share
-          </Button>
-        )}
       </div>
-      <Button
-        size="lg"
-        className="w-full"
-        disabled={create.isPending}
-        onClick={() => void copy()}
-      >
-        {copied ? <Check /> : <Copy />}
-        {copied ? 'Copied' : link ? 'Copy link' : 'Make and copy a link'}
-      </Button>
-      <button
-        type="button"
-        aria-expanded={manage}
-        className="flex min-h-9 cursor-pointer items-center gap-1 self-start text-sm text-muted-foreground underline-offset-4 hover:underline"
-        onClick={() => setManage((m) => !m)}
-      >
-        Manage links
-        <ChevronDown
-          className={`size-4 transition-transform ${manage ? 'rotate-180' : ''}`}
-        />
-      </button>
-      {manage && <LinkManager list={list} people={people} />}
+      <div className="border-t pt-3">
+        <InviteLinks list={list} people={people} />
+      </div>
 
       {email && (
         <EmailInviteSheet

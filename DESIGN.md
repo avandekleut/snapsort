@@ -637,8 +637,9 @@ re-rank for everyone, "Shared with you", leaving a list).
   it too. Running a draft is something done on top of a shared list.
 - **Invite links, Discord-style.** A list can have several. Each has an
   optional label ("family group chat"), optional expiry and maximum uses, a
-  count of who joined through it, and can be turned off or reset. "Remove
-  everyone who joined from this link" cleans up after a leak.
+  count of who joined through it, and can be deleted (it stops working; people who
+  joined stay, or are removed with it by a checkbox in the confirm, which
+  cleans up after a leak).
 - **Email invites:** the owner pastes addresses (one per line, or a column from
   a spreadsheet); each gets an email ("<owner> invited you to rank <list> · N
   items"). Mailpit locally, SES in production. Sending needs the owner's
@@ -688,8 +689,8 @@ re-rank for everyone, "Shared with you", leaving a list).
   can't be reused), and so would the owner re-adding them if that ever exists.
   The record is per account: someone on an anonymous session can clear their
   cookies and arrive as a new person, so for a real lockout use "Confirmed email
-  required" or turn the link off and make a new one. "Remove everyone from this
-  link" removes the same way.
+  required" or delete the link and make a new one. Removing people through the link
+  delete confirm removes them the same way.
 - **Members per list** are capped at `LIMITS.membersPerList` (500). The List
   item holds a `memberCount`; joining adds one in the same `TransactWrite` as
   the member row, conditional on `memberCount < cap` (so two people can't take
@@ -717,12 +718,15 @@ re-rank for everyone, "Shared with you", leaving a list).
 
 ### People tab layout (agreed 2026-12-28)
 
-- **Top: one invite card.** **Copy link** is the main button (with Share on
-  phones, the system share sheet). **Add by email** opens a sheet holding the
-  address box (with past-address suggestions) and "From your other lists" (the
-  picker below), so there is one email path. **Manage links** (labels, join
-  counts, turn off, reset, remove everyone from a link, more links) folds away
-  behind a small link: most owners only need the one link.
+- **Top: one invite card with two parts** (simplified 2026-12-28): **Add by
+  email** (one button opening a sheet with the address box, past-address
+  suggestions and "From your other lists", so there is one email path) and
+  **Invite links**: the current link shown as its address, tap to copy
+  ("Copied"), with a trash icon; label and join count as small quiet text under
+  it; Share (phones) as a small icon beside it. Older links sit behind "N more
+  links"; expanded, each is the same row. One way to make a link: **New link**
+  (a small sheet with an optional name, then the link is made and copied). With
+  no link, the part shows just New link.
 - **Then one list of everyone:** "N people, including you" (or "Just you").
   Email invites not yet joined are rows in it ("Invited by email · not joined
   yet"), beside "Joined · 40%" and "Done". Each row's menu has Rename and
@@ -737,12 +741,24 @@ re-rank for everyone, "Shared with you", leaving a list).
   - **Files:** `invite-card.tsx` (card, Add by email sheet), `link-manager.tsx`
     (Manage links), `people-list.tsx` (the one list and row menus), `sheet.tsx`
     (bottom sheet and the row action sheet).
-  - **Invite card:** "Add by email" (and **Share** where `navigator.share`
-    exists, hidden otherwise) sit above a full-width **Copy link**. Copy uses the
-    first link that is on and not expired; with none, the button reads "Make and
-    copy a link" and creates one. "Your name in the email" moved into the Add by
-    email sheet (it edits the account name, as before). "From your other lists"
-    is a button in that sheet; opening it closes the email sheet.
+  - **Invite card:** "Add by email" (heading row, right on wide screens, full
+    width on phones) above the **Invite links** part (`invite-links.tsx`).
+    "Your name in the email" is in the Add by email sheet (it edits the account
+    name). "From your other lists" is a button in that sheet; opening it closes
+    the email sheet. The current link is the first one that is on and not
+    expired. Links turned off or expired (old data) show "turned off" or
+    "expired" and no Share.
+  - **Trash** opens a confirm: "Delete this link?" (it stops working at once;
+    people who joined stay), with a checkbox "Also remove the N people who
+    joined through it" (their rankings are deleted) when anyone joined. Backend:
+    `DELETE /lists/:id/invite-links/:linkId`; the join preview then says
+    `invalid`. People rows keep "Joined via <label>" (the label is copied onto
+    the member).
+  - **Dropped from the UI (2026-12-28):** "New address" (the reset route is
+    removed), "Turn off" (PATCH `enabled` stays in the API, unused by the UI),
+    renaming a link after it is made, and expiry and maximum uses in the New
+    link form (the API still accepts them). Naming a link is kept: the optional
+    Name in New link.
   - **List:** one bordered list with dividers and a small initial circle (a dashed
     mail circle for an invite). The header counts the owner and members and adds
     "· N invited" for pending invites instead of counting them as people. The

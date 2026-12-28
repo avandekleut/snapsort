@@ -233,7 +233,7 @@ export function PeopleList({ list, people }: { list: List; people: People }) {
       {people.members.length === 0 && pending.length === 0 && (
         <p className="text-sm text-muted-foreground">
           Nobody else yet.
-          {people.ownerHasEmail && ' Share the link above.'}
+          {people.ownerHasEmail && ' Invite people above.'}
         </p>
       )}
       {menu && (

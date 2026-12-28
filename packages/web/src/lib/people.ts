@@ -81,26 +81,9 @@ export function useCreateLink(listId: string) {
   });
 }
 
-export async function patchLink(
-  listId: string,
-  linkId: string,
-  json: {
-    label?: string | null;
-    enabled?: boolean;
-    expiresAt?: string | null;
-    maxUses?: number | null;
-  },
-) {
-  const res = await api.lists[':id']['invite-links'][':linkId'].$patch({
-    param: { id: listId, linkId },
-    json,
-  });
-  if (!res.ok) throw await failure(res);
-  await refresh(listId);
-}
-
-export async function resetLink(listId: string, linkId: string) {
-  const res = await api.lists[':id']['invite-links'][':linkId'].reset.$post({
+/** Deletes a link: it stops working; people who joined through it stay. */
+export async function deleteLink(listId: string, linkId: string) {
+  const res = await api.lists[':id']['invite-links'][':linkId'].$delete({
     param: { id: listId, linkId },
   });
   if (!res.ok) throw await failure(res);
