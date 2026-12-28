@@ -4,6 +4,7 @@ import {
   Copy,
   EyeOff,
   Gift,
+  Mail,
   Lock,
   Play,
   Share2,
@@ -30,7 +31,8 @@ import { Toggle } from '@/components/settings-sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
-import { messageOf } from '@/lib/api';
+import { failure, messageOf, api } from '@/lib/api';
+import { emailReminders, emailResults } from '@/lib/mailing';
 import { updateSettings, type List } from '@/lib/lists';
 import { joinUrl, usePeople } from '@/lib/people';
 import {
@@ -375,6 +377,7 @@ function Readiness({
   who: Who[];
 }) {
   const [noLink, setNoLink] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const done = who.filter((w) => w.done).length;
   const waiting = who.filter((w) => !w.done);
   const link = usableLink(people.links);
@@ -392,6 +395,17 @@ function Readiness({
     } to finish ranking ${list.name}: ${joinUrl(link.token)}`;
     if (await copyText(message)) showNote('Reminder copied');
     else showError('Couldn’t copy. Select and copy the link on People.');
+  }
+
+  async function emailReminder() {
+    setEmailing(true);
+    try {
+      await emailReminders(list.id);
+    } catch (error) {
+      showError(messageOf(error));
+    } finally {
+      setEmailing(false);
+    }
   }
 
   return (
@@ -428,13 +442,22 @@ function Readiness({
               .
             </p>
           )}
-          <Button
-            variant="outline"
-            className="h-11"
-            onClick={() => void remind()}
-          >
-            <Copy /> Copy reminder
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="outline"
+              className="h-11"
+              onClick={() => void remind()}
+            >
+              <Copy /> Copy reminder
+            </Button>
+            <Button
+              className="h-11"
+              disabled={emailing}
+              onClick={() => void emailReminder()}
+            >
+              <Mail /> Email reminder
+            </Button>
+          </div>
         </div>
       )}
     </section>
@@ -828,14 +851,35 @@ function Stat({
 
 function ShareCard({ list, voting }: { list: List; voting?: boolean }) {
   const s = list.settings;
+  const [emailAll, setEmailAll] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   function set(change: { resultsShared?: boolean; showEveryone?: boolean }) {
     updateSettings(list.id, change);
     void refreshMyResults(list.id);
   }
 
+  // Sharing and emailing: the email needs the results already shared, so wait for the save.
+  async function shareAndEmail() {
+    setBusy(true);
+    try {
+      const res = await api.lists[':id'].$patch({
+        param: { id: list.id },
+        json: { settings: { resultsShared: true } },
+      });
+      if (!res.ok) throw await failure(res);
+      set({ resultsShared: true });
+      await emailResults(list.id);
+    } catch (error) {
+      showError(messageOf(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function toggleShared() {
     const next = !s.resultsShared;
+    if (next && emailAll) return void shareAndEmail();
     set({ resultsShared: next });
     showToast({
       message: next ? 'Results shared' : 'Results hidden',
@@ -861,10 +905,19 @@ function ShareCard({ list, voting }: { list: List; voting?: boolean }) {
         checked={s.showEveryone}
         onChange={(showEveryone) => set({ showEveryone })}
       />
+      {!s.resultsShared && (
+        <Toggle
+          label="Email everyone their results"
+          hint="People with an email address get a message when you share. They can stop emails about this list."
+          checked={emailAll}
+          onChange={setEmailAll}
+        />
+      )}
       <div className="flex justify-end">
         <Button
           size="lg"
           variant={s.resultsShared ? 'outline' : 'default'}
+          disabled={busy}
           onClick={toggleShared}
         >
           {s.resultsShared ? <EyeOff /> : <Share2 />}

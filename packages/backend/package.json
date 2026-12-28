@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env src/node.ts",
     "start": "tsx --env-file=.env src/node.ts",
+    "mail:preview": "tsx --env-file=.env scripts/mail-preview.ts",
     "setup:local": "tsx --env-file=.env scripts/setup-local.ts",
     "type-check": "tsc -p .",
     "test:unit": "vitest run --maxWorkers=2 --config vitest.unit.config.ts",

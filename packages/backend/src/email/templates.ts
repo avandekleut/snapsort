@@ -65,7 +65,7 @@ export function inviteEmail(a: {
     appUrl: a.appUrl,
     preheader: `${items} to rank.`,
     heading: headline,
-    paragraphs: [`${items} to rank. It takes a few minutes.`],
+    paragraphs: [`${items} to rank.`],
     button: { label: 'Open the list', href: a.url },
     notes: [
       'Opening the link doesn’t sign you in or tell anyone your email address; it only shows you the list.',
