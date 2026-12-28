@@ -1335,7 +1335,12 @@ export async function finishDelete(snap: ListSnapshot) {
     if (!res.ok && res.status !== 404) throw await failure(res);
     dropUndo(id);
     queryClient.removeQueries({ queryKey: listKey(id) });
+    // The home rows may have been fetched while the server still had the list
+    // (after an Undo, or on coming back home during the toast): without this
+    // the row would show again as soon as the hidden mark is cleared.
+    setSummaries((lists) => lists.filter((l) => l.id !== id));
     setDeleted(id, false);
+    void queryClient.invalidateQueries({ queryKey: listsKey });
   } catch (error) {
     // Still there on the server: show it again rather than lose track of it.
     restoreSnapshot(snap);

@@ -22,8 +22,6 @@ this is the backlog. Remove an item in the same commit that does it.
 - Public, searchable lists are parked (need reporting, takedown, spam, search).
 - Email invites: an invite for an address someone else already used on another
   account isn't linked to that account.
-- Delete list, Undo, then delete again: the home page still showed the list for a
-  while after the second delete (gone after reload). Check the summary refresh.
 
 ## Backend
 
