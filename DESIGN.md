@@ -715,6 +715,33 @@ re-rank for everyone, "Shared with you", leaving a list).
 - **Shared lists on the home page** show under "Shared with you" and open the
   ranking screens only (no tabs).
 
+### Inviting people from your other lists (agreed 2026-12-28)
+
+- **Where:** "Invite people from your other lists" beside the email invite box
+  on the People tab. A sheet lists people from the owner's other lists, newest
+  list first, grouped by list, with checkboxes, "Select all" per list, and a
+  search box once it is long.
+- **Rows:** the person's name on that list; their email only if the owner
+  invited them by email (an address the owner already knows). People who
+  joined by link and confirmed an email show by name only and can still be
+  invited: the server sends to their address and never shows it to the owner.
+- **Who appears:** people with a confirmed email, not on this list already
+  (members, pending invites), not removed from this list, and not opted out of
+  emails on any of the owner's lists (so a new list can't get round "Stop
+  emails"). Anonymous people have no address and don't appear. The owner never
+  appears.
+- **Sending:** the same invite email, the same 50-a-day cap, the same "not
+  joined yet" row as a typed invite. An invite chosen by name shows its name,
+  not the address, in the owner's people list.
+- **Autocomplete:** the email invite box suggests only addresses the owner
+  typed in before.
+- **Invites to an address that already has an account** link to that account
+  transparently: opening the invite, or signing in with that address later,
+  joins the list as that account with no extra step.
+- **Resend results:** once results are shared, "Email everyone their results"
+  stays available (after a rerun, or for people who joined since), under the
+  same 3-a-day cap.
+
 ### Test people (dev only)
 
 "Add test people" (bottom of the People tab) adds eight made-up members to a
