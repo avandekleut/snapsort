@@ -765,6 +765,77 @@ describe('email invites', () => {
   });
 });
 
+describe('pending email invites', () => {
+  it('resends with a fresh link, cancels, and counts resends against the cap', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    await signInAs(owner, uniqueEmail());
+    const a = uniqueEmail();
+    const b = uniqueEmail();
+    await owner.json(`/api/lists/${id}/email-invites`, {
+      json: { emails: [a, b] },
+    });
+    const oldToken = (await waitForMail(a)).text.match(
+      /\/join\/([A-Za-z0-9_-]+)/,
+    )![1]!;
+    const before = await people(owner, id);
+    const inviteA = before.emailInvites.find((i) => i.address === a)!;
+    const inviteB = before.emailInvites.find((i) => i.address === b)!;
+
+    const resent = await owner.json(
+      `/api/lists/${id}/email-invites/${inviteA.id}/resend`,
+      { json: {} },
+    );
+    expect(resent.status).toBe(200);
+    const after = await people(owner, id);
+    expect(after.emailInvitesLeftToday).toBe(before.emailInvitesLeftToday - 1);
+    expect((await new Browser().json(`/api/join/${oldToken}`)).body.status).not.toBe('ok');
+
+    const cancelled = await owner.json(
+      `/api/lists/${id}/email-invites/${inviteB.id}`,
+      { method: 'DELETE' },
+    );
+    expect(cancelled.status).toBe(200);
+    expect(
+      (await people(owner, id)).emailInvites.map((i) => i.address),
+    ).toEqual([a]);
+    expect(
+      (
+        await owner.json(`/api/lists/${id}/email-invites/${inviteB.id}`, {
+          method: 'DELETE',
+        })
+      ).status,
+    ).toBe(404);
+
+    // Joined invites can't be resent or cancelled; strangers can't touch them.
+    const stranger = new Browser();
+    await signInAs(stranger, uniqueEmail());
+    expect(
+      (
+        await stranger.json(
+          `/api/lists/${id}/email-invites/${inviteA.id}/resend`,
+          { json: {} },
+        )
+      ).status,
+    ).toBe(404);
+
+    await countHits(
+      deps.db,
+      `invite:${(await owner.me()).id}`,
+      LIMITS.emailInvitesPerDay,
+      86400,
+    );
+    expect(
+      (
+        await owner.json(
+          `/api/lists/${id}/email-invites/${inviteA.id}/resend`,
+          { json: {} },
+        )
+      ).status,
+    ).toBe(429);
+  });
+});
+
 describe('shared lists on the home page', () => {
   it('includes shared lists with the member’s own progress', async () => {
     const owner = new Browser();

@@ -55,6 +55,14 @@ const normalizeTime = (t: string | null | undefined) =>
 /** Managing who is in a list (owner only), plus a member's own name. */
 export function peopleRoutes(deps: Deps) {
   const { db, config, mailer } = deps;
+  /** An invite not yet joined, found by the id the People response gives it. */
+  async function pendingInvite(listId: string, inviteId: string) {
+    const row = (await listEmailInvites(db, listId)).find(
+      (i) => sha256(`row:${i.hash}`).slice(0, 16) === inviteId,
+    );
+    if (!row || row.joinedAt) throw notFound('Invite not found');
+    return row;
+  }
   return (
     new Hono<SessionEnv>()
       // Who am I in this list: the owner, or a member with a name.
@@ -410,6 +418,59 @@ export function peopleRoutes(deps: Deps) {
           return c.json({ results }, 200);
         },
       )
+      // Sends a pending invite again with a fresh link (the old one stops). Counts against the daily cap.
+      .post('/:id/email-invites/:inviteId/resend', async (c) => {
+        const userId = c.get('userId');
+        const list = await requireList(db, c.req.param('id'), userId, 'edit');
+        const owner = await ensureUser(db, userId);
+        const row = await pendingInvite(list.id, c.req.param('inviteId'));
+        const total = await countHits(db, `invite:${userId}`, 1, DAY);
+        if (total > LIMITS.emailInvitesPerDay)
+          throw new ApiError(
+            429,
+            'rate_limited',
+            `Limit of ${LIMITS.emailInvitesPerDay} invites a day reached`,
+          );
+        const token = newToken();
+        try {
+          await putEmailInvite(
+            db,
+            list.id,
+            row.address,
+            token,
+            row.byName ? row.name : null,
+          );
+          await mailer.send({
+            to: row.address,
+            ...inviteEmail({
+              appUrl: config.APP_URL,
+              who: oneLine(owner.name ?? owner.email ?? ''),
+              listName: oneLine(list.name),
+              itemCount: list.itemCount,
+              url: `${config.APP_URL}/join/${token}`,
+            }),
+          });
+        } catch {
+          throw new ApiError(
+            502,
+            'send_failed',
+            'The email could not be sent',
+          );
+        }
+        return c.json({ ok: true });
+      })
+      // Cancels a pending invite: its link stops working.
+      .delete('/:id/email-invites/:inviteId', async (c) => {
+        const list = await requireList(
+          db,
+          c.req.param('id'),
+          c.get('userId'),
+          'edit',
+        );
+        const row = await pendingInvite(list.id, c.req.param('inviteId'));
+        await deleteEmailInvite(db, list.id, row.hash);
+        return c.json({ ok: true });
+      })
       // People from the owner's other lists, for "Invite people from your other lists".
       .get('/:id/invite-candidates', async (c) => {
         const list = await requireList(
