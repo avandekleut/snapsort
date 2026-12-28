@@ -9,6 +9,7 @@ import {
   type RankingState,
 } from 'shared';
 import { findInvite, joinWithInvite } from '../src/db/members';
+import { getRanking } from '../src/db/ranking';
 import { getRunData, getRunMeta } from '../src/db/results';
 import { createUser } from '../src/db/users';
 import {
@@ -375,5 +376,97 @@ describe('a sign-in merge', () => {
     await signInAs(phone, email, 1);
     expect((await join(phone, link.token)).status).toBe(403);
     expect((await join(account, link.token)).status).toBe(403);
+  });
+});
+
+describe('leaving a list', () => {
+  it('takes a member out with their ranking, and they can come back through a link', async () => {
+    const owner = await signedInOwner();
+    const { id, ids } = await newList(owner, 'Leavable', 4);
+    const link = await newLink(owner, id);
+    const guest = new Browser();
+    const stayer = new Browser();
+    await join(guest, link.token);
+    await join(stayer, link.token);
+    await putRanking(guest, id, ids);
+    const guestId = (await guest.me()).id;
+    expect((await metaOf(id)).memberCount).toBe(2);
+
+    const left = await guest.json(`/api/lists/${id}/membership`, {
+      method: 'DELETE',
+    });
+    expect(left.status).toBe(200);
+    expect((await guest.json(`/api/lists/${id}`)).status).toBe(404);
+    expect(await getRanking(deps.db, id, guestId)).toBeNull();
+    expect((await metaOf(id)).memberCount).toBe(1);
+    expect((await linkOf(id, link.id)).joinCount).toBe(1);
+    const people = await owner.json(`/api/lists/${id}/people`);
+    expect(people.body.members).toHaveLength(1);
+    // Leaving twice: they aren't in the list any more.
+    expect(
+      (await guest.json(`/api/lists/${id}/membership`, { method: 'DELETE' }))
+        .status,
+    ).toBe(404);
+
+    // Unlike a removal, leaving doesn't block the link.
+    expect((await guest.json(`/api/join/${link.token}`)).body.status).toBe(
+      'ok',
+    );
+    expect((await join(guest, link.token)).status).toBe(200);
+    expect((await guest.json(`/api/lists/${id}`)).status).toBe(200);
+    expect((await metaOf(id)).memberCount).toBe(2);
+  });
+
+  it('is refused for the owner, who deletes the list instead', async () => {
+    const owner = await signedInOwner();
+    const { id } = await newList(owner);
+    const res = await owner.json(`/api/lists/${id}/membership`, {
+      method: 'DELETE',
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toMatch(/Delete it instead/);
+    expect((await owner.json(`/api/lists/${id}`)).status).toBe(200);
+    // And a stranger can't tell the list exists.
+    expect(
+      (
+        await new Browser().json(`/api/lists/${id}/membership`, {
+          method: 'DELETE',
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it('leaves them in an old draft run, shown as left', async () => {
+    const owner = await signedInOwner();
+    const { id, ids } = await newList(owner, 'Draft', 4);
+    await owner.json(`/api/lists/${id}`, {
+      method: 'PATCH',
+      json: { settings: { ownerRanks: false } },
+    });
+    const link = await newLink(owner, id);
+    const a = new Browser();
+    const b = new Browser();
+    for (const x of [a, b]) {
+      await join(x, link.token);
+      await putRanking(x, id, ids);
+    }
+    const aId = (await a.me()).id;
+    const bId = (await b.me()).id;
+    await owner.json(`/api/lists/${id}/results/run`, { method: 'POST' });
+    await a.json(`/api/lists/${id}/membership`, { method: 'DELETE' });
+
+    const view = ownerResultsSchema.parse(
+      (await owner.json(`/api/lists/${id}/results`)).body,
+    );
+    const byId = Object.fromEntries(view.run!.people.map((p) => [p.userId, p]));
+    expect(byId[aId]!.gone).toBe('left');
+    expect(byId[bId]!.gone).toBeUndefined();
+    // Others sharing results don't see them.
+    await owner.json(`/api/lists/${id}`, {
+      method: 'PATCH',
+      json: { settings: { resultsShared: true, showEveryone: true } },
+    });
+    const mine = (await b.json(`/api/lists/${id}/my-results`)).body;
+    expect(mine.everyone.people.map((p: any) => p.userId)).toEqual([bId]);
   });
 });

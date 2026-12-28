@@ -128,6 +128,24 @@ describe('lists', () => {
     expect(JSON.stringify(saved)).not.toContain('history');
   });
 
+  it("the ranked-list toggle is the person's own choice, saved with their ranking", async () => {
+    const api = await load();
+    const list = api.createList('l', items(4), { offerNarrowDown: false });
+    // No choice yet: the list's default decides.
+    expect(list.sidebar).toBeNull();
+    expect(api.showsSidebar(list)).toBe(true);
+    expect(api.toRankingState(list).sidebar).toBeNull();
+    api.setSidebar(list.id, false);
+    const now = api.getList(list.id)!;
+    expect(api.showsSidebar(now)).toBe(false);
+    expect(api.toRankingState(now).sidebar).toBe(false);
+    // The list's own setting is untouched.
+    expect(now.settings.sidebar).toBe(true);
+    // Re-sorting keeps it.
+    api.resort(list.id);
+    expect(api.getList(list.id)!.sidebar).toBe(false);
+  });
+
   it('records milestones once: undo past one and re-cross adds nothing; re-sort clears', async () => {
     const { createList, setSort, undo, resort, getList } = await load();
     const list = createList('long', items(60), { offerNarrowDown: false });

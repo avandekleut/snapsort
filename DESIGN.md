@@ -191,7 +191,7 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
 - **Settings** (`pages/settings-tab.tsx`, opened from a gear at the right
   of the title row, owners only): list name (rename here, saved on
   blur or Enter), who can join, "I'm ranking too", narrow down Auto/On/Off,
-  the sidebar toggle, "Let people order by dragging", and **Delete list** at the bottom (immediate,
+  the sidebar toggle (your own choice, see Settings below), "Let people order by dragging", and **Delete list** at the bottom (immediate,
   undo toast on the home page).
 - No pencil on the list page; the only gear is Settings in the title row. The compare
   screen keeps its own gear for mid-ranking settings (sidebar, narrow down,
@@ -236,7 +236,13 @@ their ranking and drag from there.
 A list's ranking settings are also in a sheet opened by a gear button on the
 compare screen (so the sidebar can be turned off mid-ranking): a bottom sheet
 on phones, a popover on desktop. The owner's full settings are the Settings tab. It holds the sidebar and
-"offer to narrow down" setting, and re-sort. Rounds reuse it for
+"offer to narrow down" setting, and re-sort. **The sidebar toggle is personal:**
+everyone (owner or not) sets it for themselves, it is saved with their ranking
+state (`sidebar`: true, false, or null to follow the list's `settings.sidebar`
+default, which only decides for people who haven't chosen and isn't edited any
+more), and it is never locked. The narrow-down setting stays the owner's;
+others see it locked. Someone invited to rank also gets "Leave this list" here
+(see Sharing and invites). Rounds reuse it for
 the organiser's settings, showing a lock on settings the organiser has fixed.
 
 ### Choosing how to start, and the "not interested" pass
@@ -602,8 +608,7 @@ strips (`FittedImage` in `thumb.tsx`).
 ## Sharing and invites
 
 Agreed 2026-12-27. **Built** (members, invite links, email invites, people list,
-re-rank for everyone, "Shared with you"). Not built: running a draft (Round
-mode), leaving a list.
+re-rank for everyone, "Shared with you", leaving a list).
 
 - **Private by default.** Only people with an invite link or an email invite
   can see a list. Public, searchable lists are dropped for now (they need
@@ -682,6 +687,17 @@ mode), leaving a list.
   the preview says `listFull`). Lists made before the counter existed get it
   set from their real member rows the first time someone joins. The owner
   doesn't count.
+- **Leaving a list.** Anyone invited to rank a list (not its owner) can leave
+  it: "Leave this list" in the settings (gear) on the ranking screens, and as a
+  quiet link at the bottom of the Ranking tab (people who aren't the owner have
+  no People tab, so that is where it lives), each with a confirm ("Your ranking
+  of this list is deleted. This can't be undone."). `DELETE
+/lists/:id/membership` removes the membership and ranking, takes one off the
+  member count and the link's join count, and leaves a `left` record. Unlike a
+  removal it doesn't block joining again through a link (they start over). The
+  owner can't leave (409 `conflict`: delete the list instead). In an old draft
+  run a person who left stays, marked "(left)" in the owner's view, until the
+  next run.
 - **The owner ranks too** by default ("I'm ranking too", can be turned off, for
   example when only running a draft).
 - **Shared lists on the home page** show under "Shared with you" and open the
@@ -952,8 +968,8 @@ than instant-runoff.
   sign-in. The insertion code is shared with the backend in `packages/shared`.
 - **Saved on the server** (ranking state, per list and person): `sort`,
   `notInterested`, `triage`, `choice`, `milestones`, `again` (a "rank again" run
-  with the state it came from, without history) and `lastAgain`. **List
-  settings** (`sidebar`, `offerNarrowDown`) are saved with `PATCH /lists/:id`.
+  with the state it came from, without history) and `lastAgain`. `sidebar` (this person's own choice, or null) too. **List
+  settings** (`offerNarrowDown`, the `sidebar` default) are saved with `PATCH /lists/:id`.
   **Browser only:** the undo `history` (and the history inside an `again` run),
   in localStorage `snapsort.undo.<listId>`, used on load only if its sort state
   equals the saved one (otherwise another device changed it and the old steps no

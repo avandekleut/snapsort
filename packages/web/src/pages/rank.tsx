@@ -43,6 +43,7 @@ import {
   needsChoice,
   startRanking,
   setSort,
+  showsSidebar,
   undo,
   useList,
   useListState,
@@ -290,7 +291,7 @@ function ComparePage({ listId }: { listId: string }) {
   const currentSide = q ? sideOf(q.current) : 0;
   const ctx = { kind: shown?.kind ?? 'fade', compact };
   const total = list.sort.sorted.length + list.sort.pending.length;
-  const showSidebar = list.settings.sidebar;
+  const showSidebar = showsSidebar(list);
   // No landing flash on phones: the progress bar and the sheet are enough.
   const sidebar = {
     listId,

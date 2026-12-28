@@ -163,6 +163,11 @@ export interface List {
   triage: Triage | null;
   /** The choice made on the screen before ranking; null until it is made. */
   choice: RankChoice | null;
+  /**
+   * This person's own choice to show the ranked list while ranking (saved with
+   * their ranking); null follows the list's `settings.sidebar` default.
+   */
+  sidebar: boolean | null;
   sort: SortState;
   /** Progress milestones (percent) already announced; cleared by re-sort. */
   milestones: number[];
@@ -257,6 +262,7 @@ export function buildList(
     notInterested: s?.notInterested ?? [],
     triage: s?.triage ?? null,
     choice: s?.choice ?? null,
+    sidebar: s?.sidebar ?? null,
     sort: s?.sort ?? start([]),
     milestones: s?.milestones ?? [],
     history: [],
@@ -284,7 +290,7 @@ export function toRankingState(list: List): RankingState {
     sort: list.sort,
     notInterested: list.notInterested,
     triage: list.triage,
-    sidebar: null,
+    sidebar: list.sidebar,
     choice: list.choice,
     milestones: list.milestones,
     again: list.again && {
@@ -1263,6 +1269,16 @@ export function setNarrowDown(id: string, mode: NarrowDown) {
   });
 }
 
+/** Whether the ranked list shows while this person ranks: their own choice, else the list's default. */
+export function showsSidebar(list: List): boolean {
+  return list.sidebar ?? list.settings.sidebar;
+}
+
+/** Show or hide the ranked list for this person only; it is saved with their ranking. */
+export function setSidebar(id: string, on: boolean) {
+  update(id, (list) => ({ ...list, sidebar: on }));
+}
+
 export function renameList(id: string, name: string) {
   const before = getList(id)?.name;
   if (before === undefined) return;
@@ -1300,6 +1316,24 @@ export async function finishDelete(snap: ListSnapshot) {
     restoreSnapshot(snap);
     showError(`Couldn't delete ${snap.list.name}: ${messageOf(error)}`);
   }
+}
+
+/**
+ * Leave a list someone else owns: the server drops the membership and ranking,
+ * and this app forgets the list so it leaves the home page at once.
+ */
+export async function leaveList(id: string) {
+  await flush(id).catch(() => {});
+  const res = await api.lists[':id'].membership.$delete({ param: { id } });
+  if (!res.ok && res.status !== 404) throw await failure(res);
+  forget(id);
+  dropUndo(id);
+  queryClient.removeQueries({ queryKey: listKey(id) });
+  queryClient.setQueryData<SharedListSummary[]>(sharedKey, (old) =>
+    (old ?? []).filter((l) => l.id !== id),
+  );
+  setSummaries((lists) => lists.filter((l) => l.id !== id));
+  void queryClient.invalidateQueries({ queryKey: listsKey });
 }
 
 /** Delete a list at once, with no undo (replacing the sample lists). */

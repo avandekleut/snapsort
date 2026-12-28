@@ -18,6 +18,7 @@ import {
   deleteEmailInvite,
   getInviteLink,
   getMember,
+  leaveList,
   listEmailInvites,
   listInviteLinks,
   listMembers,
@@ -92,6 +93,25 @@ export function peopleRoutes(deps: Deps) {
           return c.json({ name: c.req.valid('json').name });
         },
       )
+      // A member leaves: their membership and ranking go, and nothing stops
+      // them rejoining through a link. The owner deletes the list instead.
+      .delete('/:id/membership', async (c) => {
+        const userId = c.get('userId');
+        const { list, role } = await requireAccess(
+          db,
+          c.req.param('id'),
+          userId,
+          'view',
+        );
+        if (role === 'owner')
+          throw new ApiError(
+            409,
+            'conflict',
+            'The owner can’t leave their own list. Delete it instead.',
+          );
+        await leaveList(db, list.id, userId);
+        return c.json({ ok: true });
+      })
       // The owner's people screen in one request.
       .get('/:id/people', async (c) => {
         const list = await requireList(

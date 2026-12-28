@@ -22,6 +22,7 @@ import { ItemActions } from '@/components/item-actions';
 import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { LeaveListButton } from '@/components/leave-list';
 import { StartOverLink } from '@/components/settings-sheet';
 import { KeepListsCard } from '@/components/keep-lists-card';
 import { MemberDonePrompt } from '@/components/member-done-prompt';
@@ -444,6 +445,7 @@ export function RankingTab({
       {isOwner && done && unplaced.length === 0 && <KeepListsCard />}
 
       {started && <StartOverLink list={list} />}
+      {!isOwner && <LeaveListButton list={list} variant="link" />}
 
       <ItemDetail
         sheet

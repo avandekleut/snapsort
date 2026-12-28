@@ -20,9 +20,6 @@ this is the backlog. Remove an item in the same commit that does it.
 ## Sharing follow-ups
 
 - Public, searchable lists are parked (need reporting, takedown, spam, search).
-- Let a member leave a list.
-- The sidebar toggle is a personal display preference but is locked for
-  non-owners with the other settings; make it per person.
 - Email invites: an invite for an address someone else already used on another
   account isn't linked to that account.
 - Delete list, Undo, then delete again: the home page still showed the list for a

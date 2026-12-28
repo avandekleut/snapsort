@@ -3,12 +3,14 @@ import { Lock, RotateCcw, Settings, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { LeaveListButton } from '@/components/leave-list';
 import { Button } from '@/components/ui/button';
 import {
   resort,
   restoreSnapshot,
   setNarrowDown,
-  updateSettings,
+  setSidebar,
+  showsSidebar,
   type List,
   type ListSettings,
 } from '@/lib/lists';
@@ -151,17 +153,17 @@ function SettingsBody({
   const me = useMe();
   // Settings belong to the owner: someone invited to rank sees them, locked.
   const notOwner = !!me.data && me.data.id !== list.ownerId;
-  if (notOwner) locked = { sidebar: true, offerNarrowDown: true };
+  // The ranked list is each person's own choice; the rest is the owner's.
+  if (notOwner) locked = { offerNarrowDown: true };
 
   return (
     <div className="flex flex-col gap-3">
       <h2 className="text-sm font-semibold">Settings</h2>
       <Toggle
         label="Show the ranked list while ranking"
-        hint="Beside the questions on larger screens; a “ranked” button on phones."
-        checked={list.settings.sidebar}
-        locked={locked.sidebar}
-        onChange={(sidebar) => updateSettings(list.id, { sidebar })}
+        hint="Beside the questions on larger screens; a “ranked” button on phones. Only for you."
+        checked={showsSidebar(list)}
+        onChange={(on) => setSidebar(list.id, on)}
       />
       <Toggle
         label="Offer to narrow down before ranking"
@@ -170,8 +172,9 @@ function SettingsBody({
         locked={locked.offerNarrowDown}
         onChange={(on) => setNarrowDown(list.id, on ? 'on' : 'off')}
       />
-      <div className="border-t pt-3">
+      <div className="flex flex-col gap-2 border-t pt-3">
         <ResortButton list={list} onDone={onDone} />
+        {notOwner && <LeaveListButton list={list} onDone={onDone} />}
       </div>
     </div>
   );

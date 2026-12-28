@@ -10,6 +10,8 @@ import {
   finishDelete,
   renameList,
   restoreSnapshot,
+  setSidebar,
+  showsSidebar,
   updateSettings,
   type List,
 } from '@/lib/lists';
@@ -69,9 +71,9 @@ export function SettingsTab({ list }: { list: List }) {
 
       <Toggle
         label="Show the ranked list while ranking"
-        hint="Beside the questions on larger screens; a “ranked” button on phones."
-        checked={list.settings.sidebar}
-        onChange={(sidebar) => updateSettings(list.id, { sidebar })}
+        hint="Beside the questions on larger screens; a “ranked” button on phones. Only for you: everyone chooses their own."
+        checked={showsSidebar(list)}
+        onChange={(on) => setSidebar(list.id, on)}
       />
 
       <Toggle
