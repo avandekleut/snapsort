@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
   CreateInviteLink,
   EmailInviteResult,
+  InviteCandidate,
   JoinPreview,
   Membership,
   People,
@@ -115,16 +116,52 @@ export async function removeLinkMembers(listId: string, linkId: string) {
   return (await res.json()).removed;
 }
 
+/** People from the owner's other lists who could be invited here (ids are opaque). */
+export function useInviteCandidates(listId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['invite-candidates', listId] as const,
+    enabled,
+    staleTime: 0,
+    queryFn: async (): Promise<InviteCandidate[]> => {
+      const res = await api.lists[':id']['invite-candidates'].$get({
+        param: { id: listId },
+      });
+      if (!res.ok) throw await failure(res);
+      return (await res.json()).candidates;
+    },
+  });
+}
+
+/** Addresses the owner typed into the email box before. */
+export function useTypedAddresses(listId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['invite-addresses', listId] as const,
+    enabled,
+    staleTime: 60_000,
+    queryFn: async (): Promise<string[]> => {
+      const res = await api.lists[':id']['invite-addresses'].$get({
+        param: { id: listId },
+      });
+      if (!res.ok) throw await failure(res);
+      return (await res.json()).addresses;
+    },
+  });
+}
+
 export async function sendEmailInvites(
   listId: string,
-  emails: string[],
+  who: { emails?: string[]; people?: string[] },
 ): Promise<EmailInviteResult[]> {
   const res = await api.lists[':id']['email-invites'].$post({
     param: { id: listId },
-    json: { emails },
+    json: who,
   });
   if (!res.ok) throw await failure(res);
   await refresh(listId);
+  void queryClient.invalidateQueries({
+    queryKey: ['invite-candidates', listId],
+  });
+  void queryClient.invalidateQueries({ queryKey: ['invite-addresses'] });
   return (await res.json()).results;
 }
 

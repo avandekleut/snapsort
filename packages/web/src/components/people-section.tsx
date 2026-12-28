@@ -9,6 +9,7 @@ import {
   Power,
   RefreshCw,
   UserMinus,
+  Users,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import {
@@ -40,8 +41,11 @@ import {
   sendEmailInvites,
   setAccountName,
   useCreateLink,
+  useInviteCandidates,
   usePeople,
+  useTypedAddresses,
 } from '@/lib/people';
+import { InviteFromListsSheet } from '@/components/invite-from-lists-sheet';
 import { useMe } from '@/lib/me';
 import { showError, showNote } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -180,7 +184,8 @@ function progressText(p: Person['progress']): string {
 
 function via(p: Person): string {
   const v = p.joinedVia;
-  if (v.type === 'email') return `via email to ${v.address}`;
+  if (v.type === 'email')
+    return v.address ? `via email to ${v.address}` : 'via your other lists';
   return v.label ? `via ${v.label}` : 'via an invite link';
 }
 
@@ -639,22 +644,36 @@ function EmailInvites({ list, people }: { list: List; people: People }) {
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<EmailInviteResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
   const me = useMe();
+  const typed = useTypedAddresses(list.id, people.ownerHasEmail);
+  const candidates = useInviteCandidates(list.id, people.ownerHasEmail);
 
   const addresses = text.split(/[\s,;]+/).filter(Boolean);
+  // Addresses typed before that match what is being typed now (the last word).
+  const partial = (text.split(/[\s,;]+/).pop() ?? '').toLowerCase();
+  const suggestions =
+    partial.length >= 2
+      ? (typed.data ?? [])
+          .filter((a) => a.startsWith(partial) && a !== partial)
+          .filter((a) => !addresses.slice(0, -1).includes(a))
+          .slice(0, 4)
+      : [];
+  const accept = (address: string) =>
+    setText(text.slice(0, text.length - partial.length) + address + '\n');
 
   async function send() {
     setBusy(true);
     setError(null);
     setResults(null);
     try {
-      const out = await sendEmailInvites(list.id, addresses);
+      const out = await sendEmailInvites(list.id, { emails: addresses });
       setResults(out);
       if (out.every((r) => r.status === 'sent')) setText('');
       else
         setText(
           out
-            .filter((r) => r.status !== 'sent')
+            .filter((r) => r.status !== 'sent' && r.address)
             .map((r) => r.address)
             .join('\n'),
         );
@@ -690,6 +709,17 @@ function EmailInvites({ list, people }: { list: List; people: People }) {
             Your name in the email
             <AccountName initial={me.data?.name ?? ''} />
           </label>
+          {(candidates.data?.length ?? 0) > 0 && (
+            <div>
+              <Button
+                variant="outline"
+                className="w-full sm:w-auto"
+                onClick={() => setSheet(true)}
+              >
+                <Users /> Invite people from your other lists
+              </Button>
+            </div>
+          )}
           <Textarea
             aria-label="Email addresses"
             className="min-h-24 text-base"
@@ -697,6 +727,24 @@ function EmailInvites({ list, people }: { list: List; people: People }) {
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
+          {suggestions.length > 0 && (
+            <ul
+              aria-label="Addresses you used before"
+              className="flex flex-col overflow-hidden rounded-lg border"
+            >
+              {suggestions.map((a) => (
+                <li key={a} className="border-b last:border-b-0">
+                  <button
+                    type="button"
+                    className="flex min-h-11 w-full cursor-pointer items-center px-3 text-left text-sm hover:bg-accent"
+                    onClick={() => accept(a)}
+                  >
+                    <span className="truncate">{a}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-muted-foreground">
               {plural(people.emailInvitesLeftToday, 'invite')} left today
@@ -712,6 +760,14 @@ function EmailInvites({ list, people }: { list: List; people: People }) {
                 : 'Send invites'}
             </Button>
           </div>
+          {sheet && candidates.data && (
+            <InviteFromListsSheet
+              listId={list.id}
+              candidates={candidates.data}
+              leftToday={people.emailInvitesLeftToday}
+              onClose={() => setSheet(false)}
+            />
+          )}
         </>
       )}
       {error && (
@@ -723,10 +779,10 @@ function EmailInvites({ list, people }: { list: List; people: People }) {
         <ul aria-label="Results" className="flex flex-col gap-1 text-sm">
           {results.map((r) => (
             <li
-              key={r.address}
+              key={r.address ?? r.name}
               className={r.status === 'sent' ? '' : 'text-destructive'}
             >
-              {r.address}: {word[r.status]}
+              {r.address ?? r.name}: {word[r.status]}
             </li>
           ))}
         </ul>
@@ -735,10 +791,10 @@ function EmailInvites({ list, people }: { list: List; people: People }) {
         <ul aria-label="Email invites sent" className="flex flex-col gap-1">
           {people.emailInvites.map((i) => (
             <li
-              key={i.address}
+              key={i.id}
               className="flex items-center justify-between gap-3 text-sm"
             >
-              <span className="truncate">{i.address}</span>
+              <span className="truncate">{i.name ?? i.address}</span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {i.joinedAt ? 'joined' : 'not joined yet'}
               </span>

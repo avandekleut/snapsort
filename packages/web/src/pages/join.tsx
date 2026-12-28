@@ -108,7 +108,19 @@ export function JoinPage() {
         <p className="text-sm text-muted-foreground">{items}</p>
       </div>
 
-      {p.needsEmail ? (
+      {p.signInRequired ? (
+        <section className="flex flex-col gap-3">
+          <p className="text-sm">
+            This invite was sent to an address that already has an account. Sign
+            in with it to open the list.
+          </p>
+          <SignInForm
+            intro="We’ll email you a code."
+            sendLabel="Email me a code"
+            onSignedIn={() => void join()}
+          />
+        </section>
+      ) : p.needsEmail ? (
         <section className="flex flex-col gap-3">
           <p className="text-sm">
             This list asks you to confirm your email address before you join.

@@ -922,7 +922,7 @@ function LatestRun({
             <p className="self-start text-sm">
               <span className="font-medium">
                 {run.canHandMore
-                  ? `Everyone has their ${limit}. ${plural(c.leftover, many ? 'copy' : 'item')} left.`
+                  ? `Everyone has ${plural(limit ?? 0, many ? 'copy' : 'item')}. ${plural(c.leftover, many ? 'copy' : 'item')} left.`
                   : `${plural(c.leftover, many ? 'copy' : 'item')} left over`}
               </span>
               {run.canHandOut && (
@@ -933,7 +933,8 @@ function LatestRun({
               )}
               {!run.canHandOut && !run.canHandMore && atLimit && (
                 <span className="block text-muted-foreground">
-                  Everyone has their {limit}. Nobody wants what is left.
+                  Everyone has {plural(limit ?? 0, many ? 'copy' : 'item')}.
+                  Nobody wants what is left.
                 </span>
               )}
             </p>
@@ -1078,6 +1079,17 @@ function ShareCard({ list, voting }: { list: List; voting?: boolean }) {
     }
   }
 
+  async function resend() {
+    setBusy(true);
+    try {
+      await emailResults(list.id);
+    } catch (error) {
+      showError(messageOf(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function toggleShared() {
     const next = !s.resultsShared;
     if (next && emailAll) return void shareAndEmail();
@@ -1114,7 +1126,19 @@ function ShareCard({ list, voting }: { list: List; voting?: boolean }) {
           onChange={setEmailAll}
         />
       )}
-      <div className="flex justify-end">
+      {s.resultsShared && (
+        <p className="text-xs text-muted-foreground">
+          Rerun, or people who joined since? Email everyone their results again,
+          up to 3 times a day. People who stopped emails about this list are
+          skipped.
+        </p>
+      )}
+      <div className="flex flex-col items-end gap-2">
+        {s.resultsShared && (
+          <Button size="lg" variant="outline" disabled={busy} onClick={resend}>
+            <Mail /> Email everyone their results
+          </Button>
+        )}
         <Button
           size="lg"
           variant={s.resultsShared ? 'outline' : 'default'}
