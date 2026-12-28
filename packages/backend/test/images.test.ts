@@ -161,6 +161,49 @@ describe('image upload', () => {
     expect(removed.body.item.imageKey).toBeUndefined();
   });
 
+  it('keeps one picture: a link replaces an upload and an upload replaces a link', async () => {
+    const { alice, listId, itemId, ticket } = await setup();
+    const path = `/api/lists/${listId}/items/${itemId}`;
+    const link = 'https://example.test/a.png';
+    await alice.json(path, { method: 'PATCH', json: { image: link } });
+
+    await upload(ticket.full, webp());
+    await upload(ticket.thumb, webp());
+    const up = await alice.json(`${path}/image`, {
+      method: 'PUT',
+      json: { uploadId: ticket.uploadId },
+    });
+    const key = up.body.item.imageKey as string;
+    expect(up.body.item.image).toBeUndefined();
+    expect(await exists(`img/lists/${listId}/${key}/full`)).toBe(true);
+
+    const other = 'https://example.test/b.png';
+    const patched = await alice.json(path, {
+      method: 'PATCH',
+      json: { image: other },
+    });
+    expect(patched.body.item.image).toBe(other);
+    expect(patched.body.item.imageKey).toBeUndefined();
+    expect(await exists(`img/lists/${listId}/${key}/full`)).toBe(false);
+
+    // Remove picture clears a link too.
+    const removed = await alice.json(`${path}/image`, { method: 'DELETE' });
+    expect(removed.body.item.image).toBeUndefined();
+    const read = await alice.json(`/api/lists/${listId}`);
+    const item = read.body.items.find((i: any) => i.id === itemId);
+    expect(item.image).toBeUndefined();
+    expect(item.imageKey).toBeUndefined();
+  });
+
+  it('refuses a link that is not http(s)', async () => {
+    const { alice, listId, itemId } = await setup();
+    const res = await alice.json(`/api/lists/${listId}/items/${itemId}`, {
+      method: 'PATCH',
+      json: { image: 'javascript:alert(1)' },
+    });
+    expect(res.status).toBe(400);
+  });
+
   it('refuses a file over 2 MB at the storage layer', async () => {
     const { ticket } = await setup();
     const res = await upload(ticket.full, webp(LIMITS.imageBytes + 1));

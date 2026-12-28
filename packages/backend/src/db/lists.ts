@@ -394,7 +394,7 @@ export async function updateItem(
   }
 }
 
-/** Sets (or with null, removes) an item's uploaded image. Returns the item as it was. */
+/** Sets an item's uploaded image (dropping any link), or with null removes its picture, upload and link. Returns the item before and after. */
 export async function setItemImage(
   db: Db,
   listId: string,
@@ -406,11 +406,13 @@ export async function setItemImage(
       new UpdateCommand({
         TableName: db.table,
         Key: keys.item(listId, itemId),
+        // An item has one picture: an upload replaces a link, and removing
+        // clears both.
         UpdateExpression: !image
-          ? 'REMOVE imageKey, thumbhash'
+          ? 'REMOVE imageKey, thumbhash, image'
           : image.thumbhash
-            ? 'SET imageKey = :k, thumbhash = :t'
-            : 'SET imageKey = :k REMOVE thumbhash',
+            ? 'SET imageKey = :k, thumbhash = :t REMOVE image'
+            : 'SET imageKey = :k REMOVE thumbhash, image',
         ConditionExpression: 'attribute_exists(PK)',
         ...(image
           ? {
@@ -425,13 +427,62 @@ export async function setItemImage(
     );
     const before = toItem(Attributes!);
     const after: Item = image
-      ? { ...before, imageKey: image.imageKey, thumbhash: image.thumbhash }
-      : { ...before, imageKey: undefined, thumbhash: undefined };
+      ? {
+          ...before,
+          imageKey: image.imageKey,
+          thumbhash: image.thumbhash,
+          image: undefined,
+        }
+      : {
+          ...before,
+          imageKey: undefined,
+          thumbhash: undefined,
+          image: undefined,
+        };
     return { before, after };
   } catch (error) {
     if (isConditionFailure(error))
       throw new ApiError(404, 'not_found', 'Item not found');
     throw error;
+  }
+}
+
+/**
+ * Gives the named items the positions they already hold, in the new order, so
+ * items not named keep their place. Only items that move are written.
+ */
+export async function reorderItems(
+  db: Db,
+  listId: string,
+  order: readonly string[],
+): Promise<void> {
+  const items = await getItems(db, listId);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const ids = [...new Set(order)].filter((id) => byId.has(id));
+  const slots = ids.map((id) => byId.get(id)!.position).sort((a, b) => a - b);
+  const moves = ids
+    .map((id, i) => ({ id, position: slots[i]! }))
+    .filter((m) => byId.get(m.id)!.position !== m.position);
+  for (let i = 0; i < moves.length; i += 25) {
+    await Promise.all(
+      moves.slice(i, i + 25).map(async (m) => {
+        try {
+          await db.doc.send(
+            new UpdateCommand({
+              TableName: db.table,
+              Key: keys.item(listId, m.id),
+              UpdateExpression: 'SET #p = :p',
+              ConditionExpression: 'attribute_exists(PK)',
+              ExpressionAttributeNames: { '#p': 'position' },
+              ExpressionAttributeValues: { ':p': m.position },
+            }),
+          );
+        } catch (error) {
+          // Deleted meanwhile: nothing to move.
+          if (!isConditionFailure(error)) throw error;
+        }
+      }),
+    );
   }
 }
 

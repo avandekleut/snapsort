@@ -198,6 +198,11 @@ export const addItemsSchema = z.object({
   items: z.array(itemInputSchema).min(1).max(LIMITS.itemsPerRequest),
 });
 
+/** New order for items: their ids, first to last. Items not named keep their place. */
+export const reorderItemsSchema = z.object({
+  order: z.array(idSchema).min(1).max(LIMITS.itemsPerList),
+});
+
 export const listWithItemsSchema = z.object({
   list: listSchema,
   items: z.array(itemSchema),

@@ -4,6 +4,7 @@ import {
   createListSchema,
   itemPatchSchema,
   LIMITS,
+  reorderItemsSchema,
   summarizeList,
   updateListSchema,
   type List,
@@ -20,6 +21,8 @@ import {
   getItems,
   getListsByIds,
   listsOwnedBy,
+  reorderItems,
+  setItemImage,
   updateItem,
   updateList,
 } from '../db/lists';
@@ -148,6 +151,21 @@ export function listRoutes({ db, storage }: Deps) {
         );
         return c.json({ items }, 201);
       })
+      // Before '/:id/items/:itemId' so "order" isn't read as an item id.
+      .put(
+        '/:id/items-order',
+        validate('json', reorderItemsSchema),
+        async (c) => {
+          const list = await requireList(
+            db,
+            c.req.param('id'),
+            c.get('userId'),
+            'edit',
+          );
+          await reorderItems(db, list.id, c.req.valid('json').order);
+          return c.json({ items: await getItems(db, list.id) });
+        },
+      )
       .patch(
         '/:id/items/:itemId',
         validate('json', itemPatchSchema),
@@ -158,12 +176,17 @@ export function listRoutes({ db, storage }: Deps) {
             c.get('userId'),
             'edit',
           );
-          const item = await updateItem(
-            db,
-            list.id,
-            c.req.param('itemId'),
-            c.req.valid('json'),
-          );
+          const patch = c.req.valid('json');
+          const itemId = c.req.param('itemId');
+          // An item has one picture: a new link replaces an upload.
+          if (typeof patch.image === 'string') {
+            const old = await getItem(db, list.id, itemId);
+            if (old?.imageKey) {
+              await setItemImage(db, list.id, itemId, null);
+              await storage.deleteImage(list.id, old.imageKey);
+            }
+          }
+          const item = await updateItem(db, list.id, itemId, patch);
           return c.json({ item });
         },
       )

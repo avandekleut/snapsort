@@ -141,6 +141,42 @@ describe('lists', () => {
     }
   });
 
+  it('reorders items, leaving unnamed ones in place', async () => {
+    const alice = new Browser();
+    const { list, items } = await newList(alice, {
+      name: 'Order',
+      items: sampleItems(4),
+    });
+    const [a, b, c, d] = items.map((i: any) => i.id as string);
+    const put = (order: string[]) =>
+      alice.json(`/api/lists/${list.id}/items-order`, {
+        method: 'PUT',
+        json: { order },
+      });
+    const labels = async () =>
+      (await alice.json(`/api/lists/${list.id}`)).body.items.map(
+        (i: any) => i.id,
+      );
+
+    expect((await put([d, c, b, a])).status).toBe(200);
+    expect(await labels()).toEqual([d, c, b, a]);
+
+    // Only b and d named: they swap places, a and c stay.
+    await put([a, b, c, d]);
+    await put([d, b]);
+    expect(await labels()).toEqual([a, d, c, b]);
+
+    // Unknown ids are ignored; someone else can't reorder.
+    expect((await put(['nope', a])).status).toBe(200);
+    expect(await labels()).toEqual([a, d, c, b]);
+    const bob = new Browser();
+    const res = await bob.json(`/api/lists/${list.id}/items-order`, {
+      method: 'PUT',
+      json: { order: [b, a] },
+    });
+    expect(res.status).toBe(404);
+  });
+
   it('holds at most 2000 items per list', async () => {
     const alice = new Browser();
     const { list } = await newList(alice, {
