@@ -427,6 +427,35 @@ export async function removeMembershipsOf(
 
 // ---- Invite links ----
 
+/**
+ * Keeps the link name on the rows of people who joined through it in step with
+ * the link ("Joined via <name>"). The copy on the row outlives a deleted link.
+ */
+export async function relabelMembersOfLink(
+  db: Db,
+  listId: string,
+  linkId: string,
+  label: string | null,
+): Promise<void> {
+  for (const m of await listMembers(db, listId)) {
+    if (m.joinedVia.type !== 'link' || m.joinedVia.linkId !== linkId) continue;
+    try {
+      await db.doc.send(
+        new UpdateCommand({
+          TableName: db.table,
+          Key: keys.member(listId, m.userId),
+          UpdateExpression: 'SET joinedVia.label = :l',
+          // Someone removed meanwhile must not come back as a half row.
+          ConditionExpression: 'attribute_exists(PK)',
+          ExpressionAttributeValues: { ':l': label },
+        }),
+      );
+    } catch (error) {
+      if (!isConditionFailure(error)) throw error;
+    }
+  }
+}
+
 const toLink = (row: Record<string, unknown>): InviteLink => ({
   id: row.id as string,
   token: row.token as string,

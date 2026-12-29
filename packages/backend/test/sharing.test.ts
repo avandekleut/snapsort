@@ -232,14 +232,63 @@ describe('invite links and joining', () => {
       });
     }
     expect(p.links.find((l) => l.id === a.id)!.joinCount).toBe(1);
-    // The label at the time stays on the person even if the link is relabelled.
-    await owner.json(`/api/lists/${id}/invite-links/${a.id}`, {
-      method: 'PATCH',
-      json: { label: 'renamed' },
+  });
+
+  it('names, renames and unnames a link, for the people who joined too', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    const link = await newLink(owner, id);
+    const other = await newLink(owner, id, { label: 'work' });
+    const guest = new Browser();
+    await join(guest, link.token);
+    await join(new Browser(), other.token);
+
+    const name = (label: string | null) =>
+      owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
+        method: 'PATCH',
+        json: { label },
+      });
+    const seen = async () => {
+      const p = await people(owner, id);
+      const via = p.members.map((m) => m.joinedVia);
+      expect(via).toContainEqual({
+        type: 'link',
+        linkId: other.id,
+        label: 'work',
+      });
+      return {
+        link: p.links.find((l) => l.id === link.id)!.label,
+        row: via.find((v) => v.type === 'link' && v.linkId === link.id),
+      };
+    };
+    const both = (label: string | null) => ({
+      link: label,
+      row: { type: 'link', linkId: link.id, label },
+    });
+
+    expect((await name('  family chat ')).status).toBe(200);
+    expect(await seen()).toEqual(both('family chat'));
+    await name('cousins');
+    expect(await seen()).toEqual(both('cousins'));
+    await name('');
+    expect(await seen()).toEqual(both(null));
+    await name('cousins');
+    await name(null);
+    expect(await seen()).toEqual(both(null));
+
+    // The same limits as when the link is made.
+    expect((await name('x'.repeat(LIMITS.linkLabel))).status).toBe(200);
+    expect((await name('x'.repeat(LIMITS.linkLabel + 1))).status).toBe(400);
+    expect((await name('two\nlines')).status).toBe(400);
+
+    // Deleting the link leaves its last name on the people who used it.
+    await name('cousins');
+    await owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
+      method: 'DELETE',
     });
     expect(
       (await people(owner, id)).members.map((m) => m.joinedVia),
-    ).toContainEqual({ type: 'link', linkId: a.id, label: 'family chat' });
+    ).toContainEqual({ type: 'link', linkId: link.id, label: 'cousins' });
   });
 
   it('rejects invalid tokens clearly', async () => {

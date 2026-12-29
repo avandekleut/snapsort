@@ -24,6 +24,7 @@ import {
   listInviteLinks,
   listMembers,
   patchInviteLink,
+  relabelMembersOfLink,
   progressByUser,
   putEmailInvite,
   removeMember,
@@ -254,6 +255,8 @@ export function peopleRoutes(deps: Deps) {
                 : {}),
             },
           );
+          if (c.req.valid('json').label !== undefined)
+            await relabelMembersOfLink(db, list.id, link.id, link.label);
           return c.json({ link });
         },
       )

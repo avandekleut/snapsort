@@ -334,7 +334,7 @@ export const joinedViaSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('link'),
     linkId: idSchema,
-    /** The link's label at the time, or null if it had none. */
+    /** The link's name (kept in step when renamed), or null if it has none. */
     label: z.string().nullable(),
   }),
   /** `address` is null when the owner picked the person from another list. */
