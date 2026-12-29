@@ -61,6 +61,14 @@ describe('SnapsortStack', () => {
       ['/api/*', '/img/*'],
     );
     expect(config.DefaultCacheBehavior.FunctionAssociations).toHaveLength(1);
+    // The API gets the caller's address, for the invite code limit.
+    const api = config.CacheBehaviors.find(
+      (b: any) => b.PathPattern === '/api/*',
+    );
+    expect(api.FunctionAssociations).toHaveLength(1);
+    expect(
+      JSON.stringify(template.findResources('AWS::CloudFront::Function')),
+    ).toContain("request.headers['x-viewer-ip'] = { value: event.viewer.ip }");
     // No distribution-wide error pages: they would turn API 404s into index.html.
     expect(config.CustomErrorResponses).toBeUndefined();
   });

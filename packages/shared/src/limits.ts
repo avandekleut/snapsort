@@ -33,6 +33,9 @@ export const LIMITS = {
   draftLocks: 2000,
   /** Stored size of one run (result plus the rankings it used), in characters of JSON. */
   draftBytes: 5_000_000,
+  /** Unknown invite codes one address may try in a window, then 429. */
+  joinMisses: 30,
+  joinMissSeconds: 600,
   /** Magic link requests per hour, per user and per email address. */
   linkRequestsPerHour: 5,
   /** Minutes a magic link works for. */

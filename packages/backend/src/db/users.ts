@@ -252,6 +252,28 @@ export async function countHit(db: Db, scope: string): Promise<number> {
   return countHits(db, scope, 1, 3600);
 }
 
+const rateKey = (scope: string, periodSeconds: number, bucket: number) =>
+  keys.rate(
+    `${scope}:${periodSeconds === 3600 ? '' : `${periodSeconds}:`}${bucket}`,
+  );
+
+/** How many uses `countHits` has counted in the current window, without adding one. */
+export async function readHits(
+  db: Db,
+  scope: string,
+  periodSeconds: number,
+): Promise<number> {
+  const bucket = Math.floor(Date.now() / 1000 / periodSeconds);
+  const { Item } = await db.doc.send(
+    new GetCommand({
+      TableName: db.table,
+      Key: rateKey(scope, periodSeconds, bucket),
+      ConsistentRead: true,
+    }),
+  );
+  return (Item?.hits as number | undefined) ?? 0;
+}
+
 /**
  * Counts `n` uses of a limited action in the current window (an hour by
  * default, or `periodSeconds`) and returns the total so far in that window.
@@ -266,9 +288,7 @@ export async function countHits(
   const { Attributes } = await db.doc.send(
     new UpdateCommand({
       TableName: db.table,
-      Key: keys.rate(
-        `${scope}:${periodSeconds === 3600 ? '' : `${periodSeconds}:`}${bucket}`,
-      ),
+      Key: rateKey(scope, periodSeconds, bucket),
       UpdateExpression: 'ADD hits :n SET #ttl = :ttl',
       ExpressionAttributeNames: { '#ttl': 'ttl' },
       ExpressionAttributeValues: {

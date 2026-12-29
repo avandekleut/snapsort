@@ -1,5 +1,5 @@
-import { Hono } from 'hono';
-import type { JoinPreview } from 'shared';
+import { Hono, type Context } from 'hono';
+import { LIMITS, type JoinPreview } from 'shared';
 import type { Deps } from '../deps';
 import { getList } from '../db/lists';
 import {
@@ -10,8 +10,15 @@ import {
   joinWithInvite,
   listIsFull,
 } from '../db/members';
-import { ensureUser, getEmailOwner, getUser } from '../db/users';
+import {
+  countHits,
+  ensureUser,
+  getEmailOwner,
+  getUser,
+  readHits,
+} from '../db/users';
 import { ApiError } from '../errors';
+import { clientIp } from '../http';
 import { claimEmailInvites, joinName, takenNames } from '../linked-invites';
 import type { SessionEnv } from '../session';
 
@@ -48,12 +55,33 @@ export function joinRoutes({ db }: Deps) {
     return owner && owner !== userId ? owner : null;
   }
 
+  /**
+   * The invite and list a code opens, or null if there are none. Unknown codes
+   * are counted per IP address; past the limit every lookup from it is refused,
+   * good codes too, so guessing learns nothing.
+   */
+  async function lookUp(c: Context, code: string) {
+    const scope = `join-miss:${clientIp(c)}`;
+    const misses = await readHits(db, scope, LIMITS.joinMissSeconds);
+    if (misses >= LIMITS.joinMisses)
+      throw new ApiError(
+        429,
+        'rate_limited',
+        'Too many tries. Wait a few minutes and try again.',
+      );
+    const invite = await findInvite(db, code);
+    const list = invite && (await getList(db, invite.listId));
+    if (invite && list) return { invite, list };
+    await countHits(db, scope, 1, LIMITS.joinMissSeconds);
+    return null;
+  }
+
   return new Hono<SessionEnv>()
     .get('/:token', async (c) => {
       const userId = c.get('userId');
-      const invite = await findInvite(db, c.req.param('token'));
-      const list = invite && (await getList(db, invite.listId));
-      if (!invite || !list) return c.json(none);
+      const found = await lookUp(c, c.req.param('token'));
+      if (!found) return c.json(none);
+      const { invite, list } = found;
       const [owner, user, member] = await Promise.all([
         getUser(db, list.ownerId),
         ensureUser(db, userId),
@@ -108,14 +136,14 @@ export function joinRoutes({ db }: Deps) {
     })
     .post('/:token', async (c) => {
       const userId = c.get('userId');
-      const invite = await findInvite(db, c.req.param('token'));
-      const list = invite && (await getList(db, invite.listId));
-      if (!invite || !list)
+      const found = await lookUp(c, c.req.param('token'));
+      if (!found)
         throw new ApiError(
           409,
           'invite_unavailable',
           'This invite link isn’t valid',
         );
+      const { invite, list } = found;
       if (list.ownerId === userId || (await getMember(db, list.id, userId)))
         return c.json({ listId: list.id, joined: false });
       const status = inviteStatus(invite, userId);

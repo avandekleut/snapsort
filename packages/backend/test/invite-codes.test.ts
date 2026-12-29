@@ -1,7 +1,8 @@
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { keys, inviteIndexKeys } from '../src/db/keys';
 import { sha256 } from '../src/ids';
+import { LIMITS } from 'shared';
 import {
   Browser,
   deps,
@@ -96,5 +97,51 @@ describe('invite codes', () => {
     expect((await open(old.toLowerCase())).body.status).toBe('invalid');
     expect((await open(old)).body.status).toBe('ok');
     expect((await join(old)).body).toEqual({ listId, joined: true });
+  });
+});
+
+describe('the limit on unknown codes', () => {
+  it('answers 429 after too many from one address, good codes too', async () => {
+    const { link } = await listWithLink();
+    // Early in a window, so the test can't straddle two.
+    const window = LIMITS.joinMissSeconds * 1000;
+    const start = Math.floor(Date.now() / window) * window + 1000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      const guesser = new Browser();
+      const from = (ip: string, code: string, method = 'GET') =>
+        guesser.json(`/api/join/${code}`, {
+          method,
+          headers: { 'x-viewer-ip': ip },
+        });
+      // Good codes don't count.
+      expect((await from('203.0.113.7', link.token)).status).toBe(200);
+      for (let i = 0; i < LIMITS.joinMisses; i++) {
+        // Previews and joins share the count.
+        const res = await from(
+          '203.0.113.7',
+          'aaaaa-aaaaa',
+          i % 2 ? 'POST' : 'GET',
+        );
+        expect(res.status).toBe(i % 2 ? 409 : 200);
+      }
+      for (const method of ['GET', 'POST']) {
+        for (const code of ['aaaaa-aaaaa', link.token]) {
+          const res = await from('203.0.113.7', code, method);
+          expect(res.status).toBe(429);
+          expect(res.body.error).toEqual({
+            code: 'rate_limited',
+            message: 'Too many tries. Wait a few minutes and try again.',
+          });
+        }
+      }
+      // Someone else is unaffected.
+      expect((await from('198.51.100.2', link.token)).body.status).toBe('ok');
+      // The next window starts over.
+      clock.mockReturnValue(start + window);
+      expect((await from('203.0.113.7', link.token)).status).toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

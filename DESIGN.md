@@ -652,6 +652,17 @@ re-rank for everyone, "Shared with you", leaving a list).
   work. Magic-link tokens and sessions are unchanged.
 - **Link address:** `/j/<code>`, in the app and in emails. The older
   `/join/<token>` page redirects to it. The API stays `/api/join/<code>`.
+- **Guessing limit** (agreed 2026-12-29): 30 unknown codes in 10 minutes from
+  one IP address, previews and joins counted together, then every join lookup
+  from it (good codes too) answers 429 `rate_limited` and the join page says
+  "Too many tries. Wait a few minutes and try again." Turned-off, expired or
+  full links are known codes and don't count. Fixed 10-minute windows, the same
+  DynamoDB counters as the other limits (`RATE#join-miss:<ip>:…`, `ttl`). The
+  address is `x-viewer-ip`, which a CloudFront function on `/api/*` sets from
+  the viewer's address, replacing anything the client sent; locally there is no
+  such header and everyone shares one count. An IPv6 caller is counted per full
+  address, so this slows guessing rather than stopping it; the 50-bit codes are
+  what make guessing hopeless.
 - **Email invites:** the owner pastes addresses (one per line, or a column from
   a spreadsheet); each gets an email ("<owner> invited you to rank <list> · N
   items"). Mailpit locally, SES in production. Sending needs the owner's
@@ -1309,7 +1320,7 @@ that knows the layout.
 | User         | `USER#<u>`    | `PROFILE`                     |                       |              | email (once confirmed), createdAt                                             |
 | Email        | `EMAIL#<e>`   | `EMAIL`                       |                       |              | userId (uniqueness and lookup by address)                                     |
 | Magic link   | `LINK#<hash>` | `LINK`                        |                       |              | userId of the requester, email, `ttl` (SHA-256 of the token)                  |
-| Rate counter | `RATE#<s>`    | `RATE`                        |                       |              | count, `ttl`; `<s>` is `user:<u>:<hour>` or `email:<e>:<hour>`                |
+| Rate counter | `RATE#<s>`    | `RATE`                        |                       |              | count, `ttl`; `<s>` is `<what>:<who>:<window>`, e.g. `join-miss:<ip>:600:<n>` |
 | List         | `LIST#<l>`    | `META`                        | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, memberCount, ownerId, timestamps                   |
 | Item         | `LIST#<l>`    | `ITEM#<i>`                    |                       |              | label, copies, details, image link, imageKey, thumbhash, position             |
 | Ranking      | `LIST#<l>`    | `RANK#<u>`                    | `USER#<u>`            | `RANK#<l>`   | the person's whole ranking state, `version`, updatedAt                        |

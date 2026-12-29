@@ -150,6 +150,17 @@ export class SnapsortStack extends cdk.Stack {
 }`),
     });
 
+    // The API limits guessing of invite codes per IP address: pass it on in a
+    // header of our own, overwriting whatever the client sent under that name.
+    const viewerIp = new cloudfront.Function(this, 'ViewerIp', {
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
+  var request = event.request;
+  request.headers['x-viewer-ip'] = { value: event.viewer.ip };
+  return request;
+}`),
+    });
+
     const imageHeaders = new cloudfront.ResponseHeadersPolicy(
       this,
       'ImageHeaders',
@@ -187,6 +198,12 @@ export class SnapsortStack extends cdk.Stack {
           // Cookies, query string and the Origin header, but not Host (the Function URL needs its own).
           originRequestPolicy:
             cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          functionAssociations: [
+            {
+              function: viewerIp,
+              eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
+            },
+          ],
         },
         '/img/*': {
           origin: origins.S3BucketOrigin.withOriginAccessControl(imageBucket),
