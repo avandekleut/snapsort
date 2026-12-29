@@ -88,8 +88,17 @@ const privacyRoute = createRoute({
 
 export const joinRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/join/$token',
+  path: '/j/$token',
   component: JoinPage,
+});
+
+/** Links sent before `/j/` keep working. */
+const oldJoinRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/join/$token',
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/j/$token', params, replace: true });
+  },
 });
 
 const listRoute = createRoute({
@@ -148,6 +157,7 @@ export const router = createRouter({
     accountRoute,
     privacyRoute,
     joinRoute,
+    oldJoinRoute,
     listRoute,
     itemsRoute,
     peopleRoute,

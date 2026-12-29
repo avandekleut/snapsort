@@ -7,7 +7,9 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import {
+  INVITE_CODE_LENGTH,
   LIMITS,
+  normalizeInviteCode,
   personProgress,
   rankingStateSchema,
   rerankItem,
@@ -15,7 +17,7 @@ import {
   type JoinedVia,
 } from 'shared';
 import { ApiError } from '../errors';
-import { newId, newToken, sha256 } from '../ids';
+import { newId, newInviteCode, sha256 } from '../ids';
 import { cancellationCodes, isConditionFailure, type Db } from './client';
 import {
   goneIndexKeys,
@@ -470,7 +472,7 @@ export async function createInviteLink(
       `A list can have at most ${maxLinks} invite links`,
     );
   const id = newId();
-  const token = newToken();
+  const token = newInviteCode();
   const row = {
     ...keys.inviteLink(listId, id),
     ...inviteIndexKeys(sha256(token)),
@@ -699,13 +701,17 @@ export type Invite =
       byName: string | null;
     };
 
-/** Finds the invite a token belongs to (GSI1 `JOIN#<hash>`). */
+/**
+ * Finds the invite a code or old token belongs to (GSI1 `JOIN#<hash>`). Codes
+ * match however they are typed (see `normalizeInviteCode`).
+ */
 export async function findInvite(
   db: Db,
   token: string,
 ): Promise<Invite | null> {
-  if (token.length < 20 || token.length > 100) return null;
-  const hashKey = inviteIndexKeys(sha256(token)).GSI1PK;
+  const code = normalizeInviteCode(token);
+  if (code.length < INVITE_CODE_LENGTH || code.length > 100) return null;
+  const hashKey = inviteIndexKeys(sha256(code)).GSI1PK;
   const { Items } = await db.doc.send(
     new QueryCommand({
       TableName: db.table,

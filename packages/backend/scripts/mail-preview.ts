@@ -50,7 +50,7 @@ const emails = [
       who: 'Alex',
       listName: 'Lego night',
       itemCount: 12,
-      url: `${appUrl}/join/Zk3vQ1x8n2Lw9sTq7YbHc4RpA6eUj0MfDgNoXiVtKaE`,
+      url: `${appUrl}/j/k7m3x-q9tfa`,
     }),
   },
   {

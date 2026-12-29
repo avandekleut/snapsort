@@ -9,6 +9,7 @@ import {
   sendEmailInvitesSchema,
   type EmailInviteResult,
   type People,
+  invitePath,
 } from 'shared';
 import { requireAccess, requireList } from '../access';
 import type { Deps } from '../deps';
@@ -41,7 +42,7 @@ import {
 import { inviteEmail, oneLine } from '../email/templates';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
-import { newToken, sha256 } from '../ids';
+import { newInviteCode, sha256 } from '../ids';
 import { inviteCandidates, typedAddresses } from '../db/candidates';
 import { addressHash } from '../db/members';
 import type { SessionEnv } from '../session';
@@ -385,7 +386,7 @@ export function peopleRoutes(deps: Deps) {
           for (let i = 0; i < toSend.length; i += 5) {
             await Promise.all(
               toSend.slice(i, i + 5).map(async (t) => {
-                const token = newToken();
+                const token = newInviteCode();
                 try {
                   await putEmailInvite(db, list.id, t.address, token, t.name);
                   await mailer.send({
@@ -395,7 +396,7 @@ export function peopleRoutes(deps: Deps) {
                       who,
                       listName: oneLine(list.name),
                       itemCount: list.itemCount,
-                      url: `${config.APP_URL}/join/${token}`,
+                      url: `${config.APP_URL}${invitePath(token)}`,
                     }),
                   });
                   results.push({ ...shown(t), status: 'sent' });
@@ -430,7 +431,7 @@ export function peopleRoutes(deps: Deps) {
             'rate_limited',
             `Limit of ${LIMITS.emailInvitesPerDay} invites a day reached`,
           );
-        const token = newToken();
+        const token = newInviteCode();
         try {
           await putEmailInvite(
             db,
@@ -446,7 +447,7 @@ export function peopleRoutes(deps: Deps) {
               who: oneLine(owner.name ?? owner.email ?? ''),
               listName: oneLine(list.name),
               itemCount: list.itemCount,
-              url: `${config.APP_URL}/join/${token}`,
+              url: `${config.APP_URL}${invitePath(token)}`,
             }),
           });
         } catch {

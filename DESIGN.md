@@ -640,6 +640,18 @@ re-rank for everyone, "Shared with you", leaving a list).
   count of who joined through it, and can be deleted (it stops working; people who
   joined stay, or are removed with it by a checkbox in the confirm, which
   cleans up after a leak).
+- **Invite codes** (agreed 2026-12-29, links and email invites alike): 10
+  characters shown as `xxxxx-xxxxx`, from `abcdefghijkmnpqrstuvwxyz23456789`
+  (lowercase, no l, 1, o or 0), drawn from a CSPRNG without modulo bias (50
+  bits; `newInviteCode` in `backend/src/ids.ts`, shared rules in
+  `shared/src/invite-code.ts`). The stored and hashed form has no dash. Before a
+  lookup, what was typed is lowercased and stripped of dashes and spaces, so
+  `K7M3X Q9TFA`, `k7m3xq9tfa` and `k7m3x-q9tfa` are the same code; only when
+  that leaves something shaped like a code. Anything else is looked up as it
+  is, so the long base64url tokens made before this (case-sensitive) still
+  work. Magic-link tokens and sessions are unchanged.
+- **Link address:** `/j/<code>`, in the app and in emails. The older
+  `/join/<token>` page redirects to it. The API stays `/api/join/<code>`.
 - **Email invites:** the owner pastes addresses (one per line, or a column from
   a spreadsheet); each gets an email ("<owner> invited you to rank <list> · N
   items"). Mailpit locally, SES in production. Sending needs the owner's

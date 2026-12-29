@@ -75,7 +75,7 @@ describe('invite candidates', () => {
       json: { emails: [typed] },
     });
     const mail = await waitForMail(typed);
-    const typedToken = mail.text.match(/\/join\/([A-Za-z0-9_-]+)/)![1]!;
+    const typedToken = mail.text.match(/\/j\/([A-Za-z0-9_-]+)/)![1]!;
     const typedPerson = new Browser();
     await typedPerson.json(`/api/join/${typedToken}`, { method: 'POST' });
     await signInAs(typedPerson, typed, 1);
@@ -207,7 +207,7 @@ describe('inviting people by candidate id', () => {
       json: { people: [c!.id] },
     });
     const mail = await waitForMail(person.email!);
-    const token = mail.text.match(/\/join\/([A-Za-z0-9_-]+)/)![1]!;
+    const token = mail.text.match(/\/j\/([A-Za-z0-9_-]+)/)![1]!;
     const stranger = new Browser();
     expect(
       (await stranger.json(`/api/join/${token}`, { method: 'POST' })).status,
@@ -311,7 +311,7 @@ describe('invites to an address that already has an account', () => {
       json: { emails: [email] },
     });
     const mail = await waitForMail(email);
-    const token = mail.text.match(/\/join\/([A-Za-z0-9_-]+)/)![1]!;
+    const token = mail.text.match(/\/j\/([A-Za-z0-9_-]+)/)![1]!;
     return { o, id, email, account, token };
   }
 

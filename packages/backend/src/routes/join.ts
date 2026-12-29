@@ -25,7 +25,7 @@ const reasons = {
   used: 'This email invite has already been used',
 } as const;
 
-/** Opening and using an invite (`/join/<token>`). The link never signs anyone in. */
+/** Opening and using an invite (`/j/<code>` in the app). The link never signs anyone in. */
 export function joinRoutes({ db }: Deps) {
   const none: JoinPreview = {
     status: 'invalid',

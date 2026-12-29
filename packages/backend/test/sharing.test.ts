@@ -683,7 +683,7 @@ describe('email invites', () => {
     expect(mail.text).toContain('3 items to rank');
     expect(mail.html).toContain('Open the list');
     expect(mail.html).toContain('/email-logo.png');
-    const token = mail.text.match(/\/join\/([A-Za-z0-9_-]+)/)![1]!;
+    const token = mail.text.match(/\/j\/([A-Za-z0-9_-]+)/)![1]!;
 
     const invitee = new Browser();
     const preview = await invitee.json(`/api/join/${token}`);
@@ -732,7 +732,7 @@ describe('email invites', () => {
       json: { emails: [a] },
     });
     const token = (await waitForMail(a)).text.match(
-      /\/join\/([A-Za-z0-9_-]+)/,
+      /\/j\/([A-Za-z0-9_-]+)/,
     )![1]!;
     const invitee = new Browser();
     expect((await join(invitee, token)).body.error.code).toBe('email_required');
@@ -781,7 +781,7 @@ describe('pending email invites', () => {
       json: { emails: [a, b] },
     });
     const oldToken = (await waitForMail(a)).text.match(
-      /\/join\/([A-Za-z0-9_-]+)/,
+      /\/j\/([A-Za-z0-9_-]+)/,
     )![1]!;
     const before = await people(owner, id);
     const inviteA = before.emailInvites.find((i) => i.address === a)!;

@@ -5,6 +5,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
+import { INVITE_ALPHABET, INVITE_CODE_LENGTH } from 'shared';
 
 /** 12 url-safe characters (72 random bits). */
 export function newId(): string {
@@ -13,6 +14,17 @@ export function newId(): string {
 
 export function newToken(): string {
   return randomBytes(32).toString('base64url');
+}
+
+/**
+ * An invite code, in its stored form (no dash). `randomInt` draws each
+ * character from a CSPRNG without modulo bias.
+ */
+export function newInviteCode(): string {
+  return Array.from(
+    { length: INVITE_CODE_LENGTH },
+    () => INVITE_ALPHABET[randomInt(INVITE_ALPHABET.length)],
+  ).join('');
 }
 
 export function sha256(value: string): string {

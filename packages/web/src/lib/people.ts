@@ -7,6 +7,7 @@ import type {
   Membership,
   People,
 } from 'shared';
+import { invitePath } from 'shared';
 import { api, failure, request } from './api';
 import { queryClient } from './query';
 
@@ -201,7 +202,8 @@ export async function joinList(token: string) {
 }
 
 /** The link people open (the same origin as the app). */
-export const joinUrl = (token: string) => `${location.origin}/join/${token}`;
+export const joinUrl = (token: string) =>
+  `${location.origin}${invitePath(token)}`;
 
 /**
  * Dev only (the server 404s in production): adds about eight made-up people

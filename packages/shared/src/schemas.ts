@@ -344,7 +344,7 @@ export type JoinedVia = z.infer<typeof joinedViaSchema>;
 
 export const inviteLinkSchema = z.object({
   id: idSchema,
-  /** The secret in the link (`/join/<token>`). Resetting makes a new one. */
+  /** The secret in the link (`/j/<code>`): a 10-character code, or an older long token. */
   token: z.string(),
   label: z.string().nullable(),
   expiresAt: timestamp.nullable(),

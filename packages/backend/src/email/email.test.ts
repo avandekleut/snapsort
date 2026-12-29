@@ -75,10 +75,12 @@ describe('the emails', () => {
       who: 'Alex',
       listName: 'Lego night',
       itemCount: 1,
-      url: 'http://localhost:5183/join/t',
+      url: 'http://localhost:5183/j/k7m3x-q9tfa',
     });
     expect(m.subject).toBe('Alex invited you to rank Lego night · 1 item');
-    expect(m.text).toContain('Open the list: http://localhost:5183/join/t');
+    expect(m.text).toContain(
+      'Open the list: http://localhost:5183/j/k7m3x-q9tfa',
+    );
     expect(m.text).not.toContain('Stop emails');
   });
 
