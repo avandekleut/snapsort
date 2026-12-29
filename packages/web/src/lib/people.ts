@@ -82,6 +82,20 @@ export function useCreateLink(listId: string) {
   });
 }
 
+/** Sets a link's name; an empty one clears it. */
+export async function renameLink(
+  listId: string,
+  linkId: string,
+  label: string,
+) {
+  const res = await api.lists[':id']['invite-links'][':linkId'].$patch({
+    param: { id: listId, linkId },
+    json: { label },
+  });
+  if (!res.ok) throw await failure(res);
+  await refresh(listId);
+}
+
 /** Deletes a link: it stops working; people who joined through it stay. */
 export async function deleteLink(listId: string, linkId: string) {
   const res = await api.lists[':id']['invite-links'][':linkId'].$delete({

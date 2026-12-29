@@ -35,12 +35,13 @@ function progressText(p: Person['progress']): string {
   return parts.join(' · ');
 }
 
-/** "Joined", plus the link's label when the owner gave it one, then how far they are. */
-function joinedText(p: Person): string {
+/** How far they are, after "Joined via <name>" when they used a named link. */
+function memberText(p: Person): string {
   const v = p.joinedVia;
-  const where =
-    v.type === 'link' && v.label ? `Joined via ${v.label}` : 'Joined';
-  return `${where} · ${progressText(p.progress)}`;
+  const progress = progressText(p.progress);
+  return v.type === 'link' && v.label
+    ? `Joined via ${v.label} · ${progress}`
+    : progress;
 }
 
 /** A person's first letter in a quiet circle; a dashed one with a mail icon for an invite. */
@@ -206,7 +207,7 @@ export function PeopleList({ list, people }: { list: List; people: People }) {
               key={m.userId}
               avatar={<Avatar name={m.name} />}
               title={m.name}
-              sub={joinedText(m)}
+              sub={memberText(m)}
               menu={{
                 label: `More for ${m.name}`,
                 onOpen: () => setMenu({ kind: 'person', person: m }),
