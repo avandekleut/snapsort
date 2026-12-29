@@ -120,7 +120,7 @@ describe('removed members', () => {
       json: { emails: [address] },
     });
     const first = (await waitForMails(address, 1))[0]!;
-    const oldToken = first.text.match(/\/join\/([A-Za-z0-9_-]+)/)![1]!;
+    const oldToken = first.text.match(/\/j\/([A-Za-z0-9_-]+)/)![1]!;
     const guest = new Browser();
     expect((await join(guest, oldToken)).status).toBe(200);
     const guestId = (await guest.me()).id;
@@ -136,7 +136,7 @@ describe('removed members', () => {
       json: { emails: [address] },
     });
     const second = (await waitForMails(address, 2))[1]!;
-    const newToken = second.text.match(/\/join\/([A-Za-z0-9_-]+)/)![1]!;
+    const newToken = second.text.match(/\/j\/([A-Za-z0-9_-]+)/)![1]!;
     expect((await guest.json(`/api/join/${newToken}`)).body.status).toBe('ok');
     expect((await join(guest, newToken)).status).toBe(200);
     expect((await guest.json(`/api/lists/${id}`)).status).toBe(200);
