@@ -745,14 +745,13 @@ re-rank for everyone, "Shared with you", leaving a list).
   email** (one button opening a sheet with the address box, past-address
   suggestions and "From your other lists", so there is one email path) and
   **Invite links**: the current link shown as its address, tap to copy
-  ("Copied"), with a trash icon; label and join count as small quiet text under
-  it; Share (phones) as a small icon beside it. Older links sit behind "N more
+  ("Copied"), with a trash icon; a quiet line under it (see "Link names"); Share (phones) as a small icon beside it. Older links sit behind "N more
   links"; expanded, each is the same row. One way to make a link: **New link**
   (a small sheet with an optional name, then the link is made and copied). With
   no link, the part shows just New link.
 - **Then one list of everyone:** "N people, including you" (or "Just you").
   Email invites not yet joined are rows in it ("Invited by email · not joined
-  yet"), beside "Joined · 40%" and "Done". Each row's menu has Rename and
+  yet"), beside "40%" and "Done". Each row's menu has Rename and
   Remove; a pending invite's has Resend and Cancel invite. No always-visible
   pencil.
 - **The owner's row** reads "You" with progress or "not ranking"; the owner's
@@ -760,6 +759,20 @@ re-rank for everyone, "Shared with you", leaving a list).
   results), not here.
 - Dev-only "Add test people" stays at the very bottom. "Who can join" stays in
   Settings.
+- **Link names** (agreed 2026-12-29):
+  - A name stays optional when making a link. No random codenames.
+  - The quiet line under each link reads "<name> · N joined" for a named link
+    and "Made Dec 28 · N joined" for an unnamed one (the year only when it isn't
+    this one); with nobody yet, "nobody joined yet". A link turned off or
+    expired (old data) adds "turned off" or "expired".
+  - Tapping that line (it has a small pencil) opens a "Link name" sheet to add,
+    change or clear the name, with Save at bottom right (`PATCH` with `label`,
+    the same length rule as when making one).
+  - A member row says "Joined via <name>" only for a named link; otherwise just
+    the progress ("Done", "33%", "Not started"), email invites included.
+    Renaming or clearing a link's name updates the rows: the name is copied onto
+    each member, and the `PATCH` rewrites those copies. Deleting a link leaves
+    its last name on them.
 - **Built (2026-12-28).**
   - **Files:** `invite-card.tsx` (card, Add by email sheet), `link-manager.tsx`
     (Manage links), `people-list.tsx` (the one list and row menus), `sheet.tsx`
@@ -775,19 +788,18 @@ re-rank for everyone, "Shared with you", leaving a list).
     people who joined stay), with a checkbox "Also remove the N people who
     joined through it" (their rankings are deleted) when anyone joined. Backend:
     `DELETE /lists/:id/invite-links/:linkId`; the join preview then says
-    `invalid`. People rows keep "Joined via <label>" (the label is copied onto
+    `invalid`. People rows keep "Joined via <name>" (the name is copied onto
     the member).
   - **Dropped from the UI (2026-12-28):** "New address" (the reset route is
     removed), "Turn off" (PATCH `enabled` stays in the API, unused by the UI),
-    renaming a link after it is made, and expiry and maximum uses in the New
-    link form (the API still accepts them). Naming a link is kept: the optional
-    Name in New link.
+    and expiry and maximum uses in the New link form (the API still accepts
+    them). Naming a link is kept: the optional Name in New link, and the line
+    under each link (see "Link names").
   - **List:** one bordered list with dividers and a small initial circle (a dashed
     mail circle for an invite). The header counts the owner and members and adds
     "· N invited" for pending invites instead of counting them as people. The
-    owner row reads "You" with progress or "Not ranking". Member rows read
-    "Joined · 40%" (with "via <label>" when the link has a label, so where people
-    came from is still visible), "Done" or "Not started".
+    owner row reads "You" with progress or "Not ranking". Member rows read as
+    in "Link names".
   - **Row menu:** a "more" (three dots) button opens a bottom action sheet on
     every screen size: Rename / Remove, or Resend invite / Cancel invite. Remove
     keeps its confirm; Cancel invite does not (re-inviting is one tap). Rename
