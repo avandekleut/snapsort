@@ -2,6 +2,7 @@ import { Undo2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
 import { closeToast, TOAST_MS, undoToast, useToast } from '@/lib/toast';
 
@@ -9,19 +10,21 @@ import { closeToast, TOAST_MS, undoToast, useToast } from '@/lib/toast';
 const ON_TOAST =
   'text-background hover:bg-background/15 hover:text-background focus-visible:ring-background/50';
 
-/** How much of the bottom of the page a phone's keyboard is covering. */
-function useKeyboardInset(): number {
-  const [inset, setInset] = useState(0);
+/** Where there is a mouse and room for it, the toast sits at the bottom. */
+const DESKTOP = '(min-width: 40rem) and (pointer: fine)';
+
+/**
+ * How far the visible part of the page starts below the top of the layout
+ * page. An iPhone pans it like this while the keyboard is up, which would
+ * leave something fixed to the top out of sight.
+ */
+function useViewportTop(): number {
+  const [top, setTop] = useState(0);
   useEffect(() => {
     const view = window.visualViewport;
     if (!view) return;
-    const read = () =>
-      setInset(
-        // Pinch-zoomed, the gap is not a keyboard.
-        view.scale === 1
-          ? Math.max(0, window.innerHeight - view.height - view.offsetTop)
-          : 0,
-      );
+    // Pinch-zoomed, the offset is the person looking around.
+    const read = () => setTop(view.scale === 1 ? view.offsetTop : 0);
     read();
     view.addEventListener('resize', read);
     view.addEventListener('scroll', read);
@@ -30,18 +33,22 @@ function useKeyboardInset(): number {
       view.removeEventListener('scroll', read);
     };
   }, []);
-  return inset;
+  return top;
 }
 
 /**
  * The one undo toast, inverted (dark on light pages, light on dark) so it
- * stands out from the cards behind it. It sits above the thumb area
- * (clear of the compare screen's bottom bar), slides up (opacity only with
- * reduced motion, via MotionConfig) and closes itself after a few seconds.
+ * stands out from the cards behind it. On phones and touch screens it drops in
+ * just under the header, out of the way of the thumbs and the keyboard; on a
+ * desktop it slides up near the bottom. Opacity only with reduced motion (via
+ * MotionConfig). It closes itself after a few seconds.
  */
 export function ToastHost() {
   const toast = useToast();
-  const keyboard = useKeyboardInset();
+  const desktop = useMediaQuery(DESKTOP);
+  const viewportTop = useViewportTop();
+  /** Where it comes from and leaves to: its own edge of the screen. */
+  const away = desktop ? 16 : -16;
   const id = toast?.id;
   useEffect(() => {
     if (id === undefined) return;
@@ -51,8 +58,17 @@ export function ToastHost() {
 
   return (
     <div
-      style={keyboard ? { translate: `0 -${keyboard}px` } : undefined}
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[100] flex justify-center px-3 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]"
+      style={
+        !desktop && viewportTop
+          ? { translate: `0 ${viewportTop}px` }
+          : undefined
+      }
+      className={cn(
+        'pointer-events-none fixed inset-x-0 z-[100] flex justify-center px-3 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]',
+        desktop
+          ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]'
+          : 'top-[calc(3.5rem+env(safe-area-inset-top))]',
+      )}
     >
       <AnimatePresence mode="popLayout">
         {toast && (
@@ -64,9 +80,9 @@ export function ToastHost() {
               'pointer-events-auto flex w-full max-w-md items-center gap-1 rounded-lg bg-foreground p-2 pl-4 text-sm text-background shadow-lg',
               toast.tone === 'error' && 'ring-2 ring-destructive',
             )}
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: away }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16, transition: { duration: 0.12 } }}
+            exit={{ opacity: 0, y: away, transition: { duration: 0.12 } }}
             transition={{ duration: 0.18, ease: [0.2, 0.7, 0.2, 1] }}
           >
             <span

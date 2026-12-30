@@ -215,8 +215,7 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   field keeps "Item N". The rest of the row opens the editor, and a named row is
   an ordinary row again. After photos are added, the first new row's field takes
   the cursor (unless something is being typed) and is scrolled clear of the
-  keyboard; an iPhone may not raise the keyboard until it is tapped. The toast
-  sits above the keyboard.
+  keyboard; an iPhone may not raise the keyboard until it is tapped.
 - **People** (`components/people-section.tsx`): the invite link, email invites and
   the people list (see "Sharing and invites").
 - **Results:** what everyone's rankings decide. See "The Results tab" under
@@ -411,11 +410,12 @@ regeneration steps are in `packages/web/design/icon/`.
   (a snapshot of the list: `removeFromList`, `deleteList` and `resort` return
   one, `restoreSnapshot` puts it back, a deleted list in its old place).
 - **One toast** (`lib/toast.ts`, `components/toast-host.tsx`, mounted at the
-  root): bottom of the screen, 5rem above the safe area so it clears the
-  compare screen's bottom bar and the thumb area (and above a phone's keyboard),
-  about 6s, message, Undo and
-  X. A new toast replaces the old one (the old change becomes final). Slides up
-  with opacity; reduced motion fades only.
+  root). On phones and touch screens (agreed 2026-12-30) it is at the top, just
+  under the header and the safe area, slides down, and stays in view when a
+  phone's keyboard pans the page: the bottom is where the work is. On a desktop
+  (at least 640px wide with a mouse) it is at the bottom, 5rem up, and slides
+  up. About 6s; message, Undo and X. A new toast replaces the old one (the old
+  change becomes final). Slides with opacity; reduced motion fades only.
 - **The server delete outlives the toast.** Removing an item or deleting a list
   hides it here at once, but the server still has it (and its images) until the
   toast closes without Undo, including when it is replaced (`finishRemove`,
