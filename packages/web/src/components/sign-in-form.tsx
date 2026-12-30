@@ -19,6 +19,7 @@ export function SignInForm({
   subline,
   mergeNote = false,
   defaultEmail = '',
+  quietSend = false,
   onSignedIn,
 }: {
   intro?: string;
@@ -35,6 +36,8 @@ export function SignInForm({
   mergeNote?: boolean;
   /** Fills the address field to start with; it stays editable. */
   defaultEmail?: string;
+  /** An outline send button, for forms inside a card that has its own main action. */
+  quietSend?: boolean;
   /** Called once the code was accepted. */
   onSignedIn?: () => void;
 }) {
@@ -180,7 +183,12 @@ export function SignInForm({
         </p>
       )}
       <div className="flex justify-center sm:justify-end">
-        <Button type="submit" className="w-full sm:w-auto" disabled={busy}>
+        <Button
+          type="submit"
+          variant={quietSend ? 'outline' : 'default'}
+          className="w-full sm:w-auto"
+          disabled={busy}
+        >
           {sendLabel}
         </Button>
       </div>
