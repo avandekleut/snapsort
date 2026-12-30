@@ -11,8 +11,11 @@
   `yarn test:integration` when the backend changed).
 - Write the allocation tests listed in `DESIGN.md` before the allocation code.
 - Commit straight to `main` as work goes, in small commits. No branches or
-  pull requests. The remote is the private repo avandekleut/snapsort; push only
-  when the owner asks, with the `avandekleut` gh account.
+  pull requests. The remote is avandekleut/snapsort (private until the owner
+  makes it public); push only when the owner asks, with the `avandekleut` gh
+  account.
+- The repository is meant to be public: no account numbers, zone ids,
+  addresses, home paths or secrets in it.
 
 ## Running it locally
 
@@ -44,11 +47,11 @@ LAN address>:5183`. Vite proxies `/api`, `/img` and `/s3`, so one origin
 
 ## Deploying
 
-- Deploys go only to the personal AWS account <account-id>, region
-  ca-central-1, with `--profile personal` (IAM Identity Center; if the session
-  expired the owner runs `aws sso login --profile personal`). Never use the
-  default credentials or the `work` profile. The script refuses any other
-  account.
+- Deploys go only to the owner's personal AWS account (`AWS_ACCOUNT` in
+  `deploy.env`), region ca-central-1, with `--profile personal`
+  (`DEPLOY_PROFILE`; IAM Identity Center; if the session expired the owner runs
+  `aws sso login --profile personal`). Never use the default credentials or any
+  other profile. The script refuses any other account.
 - Two stacks: `Snapsort` (ca-central-1) and `SnapsortCert` (us-east-1, the
   CloudFront certificate for snapsort.page), deployed together. The script
   bootstraps CDK in us-east-1 if it isn't. The hosted zone came with the domain
@@ -60,9 +63,11 @@ deploy`, upload of the site to the site bucket (`assets/` (hashed) with a year o
 destroy` and never delete the retained table or buckets.
 - Secrets (`SessionSecret`, `OriginSecret`) live in `~/.config/snapsort/deploy.env`
   (chmod 600, outside the repo; the script creates it on the first run). Never
-  print or commit them. `AppUrl`, `MailFrom`, `SesIdentityArn` and
-  `FORWARD_TO` (the owner's address: forwarded mail and alarms; required) are in
-  the same file; edit it and run `yarn deploy` again to change them.
+  print or commit them. `AWS_ACCOUNT`, `HOSTED_ZONE_ID`, `AppUrl`, `MailFrom`,
+  `SesIdentityArn` and `FORWARD_TO` (the owner's address: forwarded mail, alarms
+  and budget warnings; required) are in the same file
+  (`scripts/deploy.env.example` lists the names); edit it and run `yarn deploy`
+  again to change them. `yarn synth` needs none of it and uses placeholders.
 - `AppUrl` is `https://snapsort.page`; the script passes the CloudFront address
   as `ExtraOrigin` so it keeps working too. A config with the placeholder
   `AppUrl` gets the CloudFront address on a second pass.

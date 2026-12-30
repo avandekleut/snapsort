@@ -1,36 +1,43 @@
 #!/usr/bin/env bash
-# Deploys Snapsort to the personal AWS account (<account-id>, ca-central-1).
-# See CLAUDE.md "Deploying". Never prints secrets.
+# Deploys Snapsort to the AWS account named in deploy.env (ca-central-1).
+# See AGENTS.md "Deploying" and scripts/deploy.env.example. Never prints secrets.
 set -euo pipefail
 
-export AWS_PROFILE=personal AWS_REGION=ca-central-1 AWS_DEFAULT_REGION=ca-central-1
-ACCOUNT=<account-id>
 STACK=Snapsort
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CONF="${SNAPSORT_DEPLOY_ENV:-$HOME/.config/snapsort/deploy.env}"
 
-actual=$(aws sts get-caller-identity --query Account --output text) || {
-  echo "AWS session invalid. Run: aws sso login --profile personal" >&2; exit 1; }
-[ "$actual" = "$ACCOUNT" ] || { echo "Refusing: account $actual is not $ACCOUNT" >&2; exit 1; }
-
 # Config: created once with random secrets; later edits (AppUrl, MailFrom) stay.
 if [ ! -f "$CONF" ]; then
-  mkdir -p "$(dirname "$CONF")"; umask 077
-  {
-    echo "SESSION_SECRET=$(openssl rand -hex 32)"
-    echo "ORIGIN_SECRET=$(openssl rand -hex 32)"
-    echo "APP_URL=https://example.com"
-    echo "MAIL_FROM='snapsort <noreply@example.com>'"
-    echo "SES_IDENTITY_ARN=arn:aws:ses:ca-central-1:$ACCOUNT:identity/*"
-    echo "FORWARD_TO="
-  } > "$CONF"
-  chmod 600 "$CONF"
+  mkdir -p "$(dirname "$CONF")"; (
+    umask 077
+    {
+      echo "AWS_ACCOUNT="
+      echo "DEPLOY_PROFILE=personal"
+      echo "HOSTED_ZONE_ID="
+      echo "SESSION_SECRET=$(openssl rand -hex 32)"
+      echo "ORIGIN_SECRET=$(openssl rand -hex 32)"
+      echo "APP_URL=https://example.com"
+      echo "MAIL_FROM='snapsort <noreply@example.com>'"
+      echo "SES_IDENTITY_ARN="
+      echo "FORWARD_TO="
+    } > "$CONF"
+  )
   echo "Created $CONF"
 fi
 # shellcheck disable=SC1090
 set -a; . "$CONF"; set +a
-[ -n "${FORWARD_TO:-}" ] || {
-  echo "Set FORWARD_TO (your own email address) in $CONF" >&2; exit 1; }
+for name in AWS_ACCOUNT HOSTED_ZONE_ID FORWARD_TO; do
+  [ -n "${!name:-}" ] || { echo "Set $name in $CONF" >&2; exit 1; }
+done
+: "${SES_IDENTITY_ARN:=arn:aws:ses:ca-central-1:$AWS_ACCOUNT:identity/*}"
+
+export AWS_PROFILE="${DEPLOY_PROFILE:-personal}"
+export AWS_REGION=ca-central-1 AWS_DEFAULT_REGION=ca-central-1
+actual=$(aws sts get-caller-identity --query Account --output text) || {
+  echo "AWS session invalid. Run: aws sso login --profile $AWS_PROFILE" >&2; exit 1; }
+[ "$actual" = "$AWS_ACCOUNT" ] || {
+  echo "Refusing: profile $AWS_PROFILE is not the account in $CONF" >&2; exit 1; }
 
 cd "$ROOT/packages/infrastructure"
 outputs() { aws cloudformation describe-stacks --stack-name "$STACK" \
@@ -38,7 +45,7 @@ outputs() { aws cloudformation describe-stacks --stack-name "$STACK" \
 
 # The certificate stack is in us-east-1, which needs CDK's bootstrap once too.
 aws cloudformation describe-stacks --region us-east-1 --stack-name CDKToolkit >/dev/null 2>&1 ||
-  npx cdk bootstrap "aws://$ACCOUNT/us-east-1"
+  npx cdk bootstrap "aws://$AWS_ACCOUNT/us-east-1"
 
 cdk_deploy() {
   # The CloudFront address keeps working beside AppUrl (empty before the first deploy).

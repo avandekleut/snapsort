@@ -22,11 +22,16 @@ await bundleBackend(
 );
 
 // The one account deploys go to, spelled out because the two stacks are in
-// different regions. Nothing is looked up, so `cdk synth` needs no credentials.
-const account = '<account-id>';
+// different regions; scripts/deploy.sh passes it and the hosted zone from
+// deploy.env. Without them (`yarn synth`) placeholders do: nothing is looked
+// up, so synthesising needs no credentials, and they can't be deployed to.
+const { AWS_ACCOUNT, HOSTED_ZONE_ID } = process.env;
+if (!AWS_ACCOUNT !== !HOSTED_ZONE_ID)
+  throw new Error('Set both AWS_ACCOUNT and HOSTED_ZONE_ID, or neither');
+const account = AWS_ACCOUNT || '000000000000';
 const domain = {
   name: 'snapsort.page',
-  hostedZoneId: '<hosted-zone-id>',
+  hostedZoneId: HOSTED_ZONE_ID || 'ZPLACEHOLDER',
 };
 
 const app = new cdk.App();
