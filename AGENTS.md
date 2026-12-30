@@ -11,7 +11,8 @@
   `yarn test:integration` when the backend changed).
 - Write the allocation tests listed in `DESIGN.md` before the allocation code.
 - Commit straight to `main` as work goes, in small commits. No branches or
-  pull requests. There is no remote yet, so don't push.
+  pull requests. The remote is the private repo avandekleut/snapsort; push only
+  when the owner asks, with the `avandekleut` gh account.
 
 ## Running it locally
 
