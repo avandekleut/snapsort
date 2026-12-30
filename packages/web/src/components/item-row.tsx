@@ -64,8 +64,15 @@ export function ItemRow({
           label={item.label}
           unnamed={isUnnamed(item)}
           onName={onName}
-          // Two lines still fit the compact row's 40px.
-          className={details ? 'h-6' : 'h-10'}
+          // Two lines still fit the compact row's 40px. A large row has the
+          // height for a hint that wraps; a compact one with details hasn't.
+          className={
+            !details
+              ? 'h-10'
+              : size === 'compact'
+                ? 'h-6 flex-nowrap'
+                : 'min-h-6'
+          }
         />
         {details && (
           <span className="block truncate text-xs leading-4 text-muted-foreground">

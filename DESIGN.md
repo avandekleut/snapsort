@@ -216,8 +216,12 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
     uploaded and attached to that item, with a spinner on the square meanwhile.
     A failure is an error toast with the reason.
   - **The name** is a field on every row (`components/item-name-field.tsx`). It
-    looks like plain text (a faint underline on mouse hover) until tapped; Enter
-    or leaving saves, Escape gives up, and an empty field keeps the old name.
+    looks like plain text (a faint underline on mouse hover) until tapped, with
+    a small grey pencil just after it as the "tap to edit" hint (agreed
+    2026-12-30; always there, since phones have no hover). Tapping the name or
+    the pencil starts editing, and the pencil goes while typing. A long name is
+    cut short before the pencil. Enter or leaving saves, Escape gives up, and
+    an empty field keeps the old name.
   - **⋮** ("Options for <name>") opens the same action sheet People rows use:
     **Copies and details…** (the editor), **Add photo** or **Change photo**,
     **Remove photo** (when there is one; undo toast, as in the editor) and
@@ -255,8 +259,11 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   is no stored flag: an item is unnamed while its label matches "Item N" and it
   has a picture (`isUnnamed`), so someone who types "Item 9" themselves sees it
   as unnamed too. Naming is optional: no red, warning or badge. Its name field
-  shows "Item 9" muted with a dashed underline and a pencil, and Enter moves to
-  the next unnamed row below. After photos are added, the first new row's field
+  shows "Item 9" muted and, in place of the pencil, a small "Add a name" in the
+  accent colour: a gentle "this one needs a name" (agreed 2026-12-30). Tapping
+  either starts editing, and Enter moves to
+  the next unnamed row below. Where the two don't fit side by side (large rows
+  on a very narrow phone), "Add a name" goes under "Item 9". After photos are added, the first new row's field
   takes the cursor (unless something is being typed) and is scrolled clear of
   the keyboard; an iPhone may not raise the keyboard until it is tapped.
 - **People** (`components/people-section.tsx`): the invite link, email invites and

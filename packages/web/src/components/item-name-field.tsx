@@ -15,8 +15,9 @@ function keepVisible(field: HTMLElement) {
 }
 
 /**
- * An item's name, editable where it stands. A name looks like plain text until
- * tapped; a photo's "Item N" is muted, with a dashed underline and a pencil.
+ * An item's name, editable where it stands. A small grey pencil after it says
+ * it can be tapped; a photo's "Item N" is muted, with "Add a name" instead.
+ * Both are part of the field's label, so tapping them starts editing too.
  * Enter or leaving saves, Escape gives up, and an empty field keeps the old
  * name. On an unnamed row Enter moves to the next unnamed one.
  */
@@ -65,15 +66,20 @@ export function ItemNameField({
     <span className="flex min-w-0 pr-8 focus-within:pr-0">
       <label
         className={cn(
-          'flex max-w-full min-w-24 cursor-text items-center gap-2 border-b focus-within:flex-1 focus-within:border-solid focus-within:border-ring',
-          unnamed
-            ? 'border-dashed border-muted-foreground/60'
-            : 'border-transparent [@media(hover:hover)]:hover:border-border',
+          'group/name flex max-w-full cursor-text items-center gap-1.5 border-b border-transparent focus-within:flex-1 focus-within:border-ring [@media(hover:hover)]:not-focus-within:hover:border-border',
+          // Too narrow for both, the hint goes under "Item N".
+          unnamed && 'flex-wrap content-center',
           className,
         )}
       >
         {/* The unseen copy of the text gives the field its width. */}
-        <span className="grid min-w-0 flex-1 grid-cols-1 items-center">
+        <span
+          className={cn(
+            'grid min-w-0 grid-cols-1 items-center',
+            // "Item N" stays whole: the hint wraps rather than squeeze it.
+            unnamed ? 'flex-auto' : 'flex-1',
+          )}
+        >
           <span
             aria-hidden
             className="invisible col-start-1 row-start-1 h-0 overflow-hidden text-base whitespace-pre"
@@ -113,10 +119,15 @@ export function ItemNameField({
             }}
           />
         </span>
-        {unnamed && (
+        {/* The hint goes while typing, which leaves the field the whole row. */}
+        {unnamed ? (
+          <span className="shrink-0 text-sm leading-4 whitespace-nowrap text-primary group-focus-within/name:hidden">
+            Add a name
+          </span>
+        ) : (
           <Pencil
             aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground"
+            className="size-3.5 shrink-0 text-muted-foreground/70 group-focus-within/name:hidden"
           />
         )}
       </label>
