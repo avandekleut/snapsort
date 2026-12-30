@@ -25,11 +25,17 @@ const nodeResolution: Plugin = {
   },
 };
 
-/** Bundles the backend's Lambda entry into `outDir/index.js` with esbuild (no Docker). */
-export async function bundleBackend(entry: string, outDir: string) {
+/**
+ * Bundles the backend's Lambda entries (`{ index: …/lambda.ts }` makes
+ * `outDir/index.js`) with esbuild (no Docker).
+ */
+export async function bundleBackend(
+  entries: Record<string, string>,
+  outDir: string,
+) {
   await build({
-    entryPoints: [entry],
-    outfile: `${outDir}/index.js`,
+    entryPoints: entries,
+    outdir: outDir,
     bundle: true,
     platform: 'node',
     target: 'node22',

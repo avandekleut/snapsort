@@ -4,10 +4,20 @@ import { bundleBackend } from '../lib/bundle';
 import { CertificateStack } from '../lib/certificate-stack';
 import { SnapsortStack } from '../lib/snapsort-stack';
 
-// Bundle the Lambda first (esbuild is async), then describe the stack.
+// Bundle the Lambdas first (esbuild is async), then describe the stack.
 const codeDir = fileURLToPath(new URL('../dist/api', import.meta.url));
 await bundleBackend(
-  fileURLToPath(new URL('../../backend/src/lambda.ts', import.meta.url)),
+  {
+    index: fileURLToPath(
+      new URL('../../backend/src/lambda.ts', import.meta.url),
+    ),
+    forward: fileURLToPath(
+      new URL('../../backend/src/forward-lambda.ts', import.meta.url),
+    ),
+    feedback: fileURLToPath(
+      new URL('../../backend/src/feedback-lambda.ts', import.meta.url),
+    ),
+  },
   codeDir,
 );
 

@@ -131,7 +131,7 @@ describe('SnapsortStack with a domain', () => {
       ...config.CacheBehaviors,
     ])
       expect(behaviour.FunctionAssociations).toHaveLength(1);
-    withDomain.resourceCountIs('AWS::Route53::RecordSet', 10);
+    withDomain.resourceCountIs('AWS::Route53::RecordSet', 11);
   });
 
   it('redirects www to the apex, keeping path and query', () => {
@@ -147,6 +147,53 @@ describe('SnapsortStack with a domain', () => {
       );
       expect(run(code, 'd111.cloudfront.net', '/x.js').uri).toBe('/x.js');
     }
+  });
+
+  it('reports bounces and complaints, and alarms on the rates', () => {
+    withDomain.hasResourceProperties('AWS::SES::EmailIdentity', {
+      EmailIdentity: 'example.com',
+      ConfigurationSetAttributes: Match.anyValue(),
+      FeedbackAttributes: { EmailForwardingEnabled: false },
+    });
+    withDomain.hasResourceProperties(
+      'AWS::SES::ConfigurationSetEventDestination',
+      {
+        EventDestination: Match.objectLike({
+          MatchingEventTypes: ['bounce', 'complaint'],
+        }),
+      },
+    );
+    for (const [MetricName, Threshold] of [
+      ['Reputation.BounceRate', 0.05],
+      ['Reputation.ComplaintRate', 0.001],
+    ])
+      withDomain.hasResourceProperties('AWS::CloudWatch::Alarm', {
+        MetricName,
+        Threshold,
+        AlarmActions: Match.anyValue(),
+      });
+  });
+
+  it('receives mail for the owner and keeps it 30 days', () => {
+    withDomain.hasResourceProperties('AWS::Route53::RecordSet', {
+      Name: 'example.com.',
+      Type: 'MX',
+    });
+    withDomain.hasResourceProperties('AWS::SES::ReceiptRule', {
+      Rule: Match.objectLike({
+        Recipients: [
+          'hello@example.com',
+          'postmaster@example.com',
+          'abuse@example.com',
+        ],
+        ScanEnabled: true,
+      }),
+    });
+    withDomain.hasResourceProperties('AWS::S3::Bucket', {
+      LifecycleConfiguration: {
+        Rules: [Match.objectLike({ Id: 'expire-mail', ExpirationInDays: 30 })],
+      },
+    });
   });
 
   it('sends mail from the domain', () => {

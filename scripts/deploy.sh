@@ -22,12 +22,15 @@ if [ ! -f "$CONF" ]; then
     echo "APP_URL=https://example.com"
     echo "MAIL_FROM='snapsort <noreply@example.com>'"
     echo "SES_IDENTITY_ARN=arn:aws:ses:ca-central-1:$ACCOUNT:identity/*"
+    echo "FORWARD_TO="
   } > "$CONF"
   chmod 600 "$CONF"
   echo "Created $CONF"
 fi
 # shellcheck disable=SC1090
 set -a; . "$CONF"; set +a
+[ -n "${FORWARD_TO:-}" ] || {
+  echo "Set FORWARD_TO (your own email address) in $CONF" >&2; exit 1; }
 
 cd "$ROOT/packages/infrastructure"
 outputs() { aws cloudformation describe-stacks --stack-name "$STACK" \
@@ -48,7 +51,8 @@ cdk_deploy() {
     --parameters "$STACK:SessionSecret=$SESSION_SECRET" \
     --parameters "$STACK:OriginSecret=$ORIGIN_SECRET" \
     --parameters "$STACK:MailFrom=$MAIL_FROM" \
-    --parameters "$STACK:SesIdentityArn=$SES_IDENTITY_ARN"
+    --parameters "$STACK:SesIdentityArn=$SES_IDENTITY_ARN" \
+    --parameters "$STACK:ForwardTo=$FORWARD_TO"
 }
 
 echo "== web build"
@@ -56,6 +60,18 @@ echo "== web build"
 
 echo "== cdk deploy"
 cdk_deploy "$APP_URL"
+
+# Account settings and the one active receipt rule set (CloudFormation can't set either).
+aws sesv2 put-account-suppression-attributes --suppressed-reasons BOUNCE COMPLAINT
+RULES=$(outputs InboundRuleSet)
+ACTIVE=$(aws ses describe-active-receipt-rule-set --query Metadata.Name --output text)
+if [ -z "$ACTIVE" ] || [ "$ACTIVE" = "None" ]; then
+  echo "== activate receipt rule set $RULES"
+  aws ses set-active-receipt-rule-set --rule-set-name "$RULES"
+elif [ "$ACTIVE" != "$RULES" ]; then
+  echo "Another receipt rule set ($ACTIVE) is active; inbound mail is not forwarded." >&2
+  exit 1
+fi
 
 DOMAIN=$(outputs DistributionDomain)
 # Bare CloudFront address: AppUrl must be the distribution itself.

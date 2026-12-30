@@ -8,15 +8,15 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import * as s3 from 'aws-cdk-lib/aws-s3';
-import * as ses from 'aws-cdk-lib/aws-ses';
 import type { Construct } from 'constructs';
 import { hostedZone, type Domain } from './certificate-stack';
+import { Mail } from './mail';
 
 /**
  * The whole site: one CloudFront in front of the S3 site (default), the image
  * bucket (/img/*) and the API Lambda (/api/*), so the browser sees one origin.
  *
- * With a `domain`, the site is also served there, and mail can be sent from it.
+ * With a `domain`, the site is also served there, and it has mail (`Mail`).
  *
  * Nothing here looks anything up in an account, so it synthesises offline.
  * Secrets and addresses are CloudFormation parameters (see below).
@@ -272,15 +272,12 @@ ${domain ? wwwRedirect(domain.name) : ''}${body}  return request;
           target,
         });
       }
-      // Also writes the Easy DKIM CNAMEs and the MAIL FROM MX and SPF records.
-      new ses.EmailIdentity(this, 'MailIdentity', {
-        identity: ses.Identity.publicHostedZone(zone),
-        mailFromDomain: `mail.${domain.name}`,
-      });
-      new route53.TxtRecord(this, 'Dmarc', {
+      new Mail(this, 'Mail', {
+        domain: domain.name,
         zone,
-        recordName: `_dmarc.${domain.name}`,
-        values: ['v=DMARC1; p=none'],
+        codeDir: props.codeDir,
+        table,
+        api,
       });
     }
 
