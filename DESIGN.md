@@ -220,7 +220,7 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
     or leaving saves, Escape gives up, and an empty field keeps the old name.
   - **⋮** ("Options for <name>") opens the same action sheet People rows use:
     **Copies and details…** (the editor), **Add photo** or **Change photo**,
-    **Remove photo** (when there is one; at once, as in the editor) and
+    **Remove photo** (when there is one; undo toast, as in the editor) and
     **Remove item** (undo toast).
   - **Compact or large:** two icon buttons beside Sort. Compact squares are
     40px, large ones 96px. The default is large when more than half the items
@@ -229,8 +229,25 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
     The choice is remembered on the device for each list (`lib/row-size.ts`):
     what suits a list of photos doesn't suit a list of words.
 - **The editor** (`components/item-editor.tsx`, a bottom sheet on phones, from
-  ⋮) edits name, copies, details ("Key: value" lines) and the picture, with Save
-  bottom right and **Remove item** (immediate, undo toast) bottom left.
+  ⋮) edits name, copies, details and the picture, with Save bottom right and
+  **Remove item** (immediate, undo toast) bottom left. **Remove photo** acts at
+  once with an undo toast, and the editor stays open.
+- **Details are rows** (agreed 2026-12-30, `components/details-editor.tsx`,
+  `lib/detail-fields.ts`), so nobody has to type any syntax: one row per detail
+  with a name field, a value field and ✕, and **Add detail** below. Copies keeps
+  its own number field.
+  - Return in a name goes to its value; Return in a value goes to the next row's
+    name, adding a row after the last one. Return in a row with both fields
+    empty saves, as does Return elsewhere in the editor.
+  - Under the name being typed, up to 6 names used by other items in the list
+    are offered as buttons (filtered by what is typed, without the ones this
+    item already has), so names stay alike.
+  - Pasting "Key: value" lines (or tab-separated ones, from a spreadsheet) into
+    a name field splits them into rows.
+  - A row missing its name or value is dropped on save. A name used twice keeps
+    the later value, in the first one's place; a quiet note says so.
+  - There is no reordering control: rows keep the order they were added in, and
+    removing one and adding it again puts it last.
 - **Unnamed photos** (agreed 2026-12-30): "Item N" is the item's real label, so
   emails, toasts, screen readers and exports need nothing special. N is fixed
   when the item is made: past both the number of items and any "Item N" already
@@ -435,6 +452,8 @@ regeneration steps are in `packages/web/design/icon/`.
   sheet, and a finished Rank again. Undo restores the exact earlier state
   (a snapshot of the list: `removeFromList`, `deleteList` and `resort` return
   one, `restoreSnapshot` puts it back, a deleted list in its old place).
+  Remove photo ("Removed photo") hides the picture and Undo shows it again
+  (`hidePicture` in `lists.ts`).
 - **One toast** (`lib/toast.ts`, `components/toast-host.tsx`, mounted at the
   root). On phones and touch screens (agreed 2026-12-30) it is at the top, just
   under the header and the safe area, slides down, and stays in view when a
@@ -448,7 +467,7 @@ regeneration steps are in `packages/web/design/icon/`.
 - **The server delete outlives the toast.** Removing an item or deleting a list
   hides it here at once, but the server still has it (and its images) until the
   toast closes without Undo, including when it is replaced (`finishRemove`,
-  `finishDelete` in `lists.ts`). If the page is hidden or closed mid-toast, the
+  `finishDelete` in `lists.ts`). A removed photo is deleted the same way. If the page is hidden or closed mid-toast, the
   `pagehide` handler closes the toast, which sends the delete (with `keepalive`).
   Re-sort is only a ranking-state change, so its Undo restores the saved state.
 - **Errors use the same toast** (`showError`, red ring, no Undo). One that
@@ -466,6 +485,16 @@ key-value details (the spreadsheet's other columns; Lego items have "Set
 number" and "Category"); the view lists them in order, plus "Copies" when
 there are more than one (`lib/details.ts`). Items with no image show the label
 and details only.
+
+**Details keep their order** everywhere they show (Items rows, the pass card,
+this view, the editor): the order they were typed in, or the spreadsheet's
+column order. So they are a list of `[name, value]` pairs on the wire and in the
+table, not a map: DynamoDB doesn't keep a map's order, and JavaScript moves
+number-like keys such as "2024" to the front. Items saved earlier hold a map;
+it is turned into pairs when read, in whatever order it comes back (the order
+they were typed in is lost), and stored as pairs the next time their details are
+saved. The API still accepts a map, for pages loaded before this change
+(`toDetails` in `packages/shared/src/schemas.ts`).
 
 - **Pass:** a tap (moved under 8px, released within 300ms: `isTap` in
   `lib/gesture.ts`) on the card opens it; anything else is the start of a
@@ -1443,22 +1472,22 @@ that knows the layout.
 
 ### Items
 
-| Item         | PK             | SK                            | GSI1PK                | GSI1SK       | Holds                                                                         |
-| ------------ | -------------- | ----------------------------- | --------------------- | ------------ | ----------------------------------------------------------------------------- |
-| User         | `USER#<u>`     | `PROFILE`                     |                       |              | email (once confirmed), createdAt                                             |
-| Email        | `EMAIL#<e>`    | `EMAIL`                       |                       |              | userId (uniqueness and lookup by address)                                     |
-| Magic link   | `LINK#<hash>`  | `LINK`                        |                       |              | userId of the requester, email, `ttl` (SHA-256 of the token)                  |
-| Rate counter | `RATE#<s>`     | `RATE`                        |                       |              | count, `ttl`; `<s>` is `<what>:<who>:<window>`, e.g. `join-miss:<ip>:600:<n>` |
-| List         | `LIST#<l>`     | `META`                        | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, memberCount, ownerId, timestamps                   |
-| Item         | `LIST#<l>`     | `ITEM#<i>`                    |                       |              | label, copies, details, image link, imageKey, thumbhash, position             |
-| Ranking      | `LIST#<l>`     | `RANK#<u>`                    | `USER#<u>`            | `RANK#<l>`   | the person's whole ranking state, `version`, updatedAt                        |
-| Member       | `LIST#<l>`     | `MEMBER#<u>`                  | `USER#<u>`            | `MEMBER#<l>` | name, how they joined (link or email invite), joinedAt                        |
-| Gone         | `LIST#<l>`     | `GONE#<u>`                    | `USER#<u>`            | `GONE#<l>`   | `how` (`removed` or `left`), at: why a person isn't in the list any more      |
-| Draft run    | `LIST#<l>`     | `RESULT`                      |                       |              | latest run: runId, seed, settings used, who counted, counts, ranking versions |
-| Run data     | `LIST#<l>`     | `RESULTDATA#<run>#<a\|s>#<n>` |                       |              | chunks of JSON: the result (`a`) and the rankings it used (`s`)               |
-| Invite link  | `LIST#<l>`     | `INVITE#current`              | `JOIN#<sha256 token>` | `JOIN`       | token, createdAt (older rows: random ids, see Sharing)                        |
-| Email invite | `LIST#<l>`     | `EMAILINV#<hash>`             |                       |              | address, token hash, sentAt, joined user                                      |
-| Suppressed   | `SUPPRESS#<h>` | `SUPPRESS`                    |                       |              | reason (bounce or complaint), at; `<h>` is SHA-256 of the address             |
+| Item         | PK             | SK                            | GSI1PK                | GSI1SK       | Holds                                                                             |
+| ------------ | -------------- | ----------------------------- | --------------------- | ------------ | --------------------------------------------------------------------------------- |
+| User         | `USER#<u>`     | `PROFILE`                     |                       |              | email (once confirmed), createdAt                                                 |
+| Email        | `EMAIL#<e>`    | `EMAIL`                       |                       |              | userId (uniqueness and lookup by address)                                         |
+| Magic link   | `LINK#<hash>`  | `LINK`                        |                       |              | userId of the requester, email, `ttl` (SHA-256 of the token)                      |
+| Rate counter | `RATE#<s>`     | `RATE`                        |                       |              | count, `ttl`; `<s>` is `<what>:<who>:<window>`, e.g. `join-miss:<ip>:600:<n>`     |
+| List         | `LIST#<l>`     | `META`                        | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, memberCount, ownerId, timestamps                       |
+| Item         | `LIST#<l>`     | `ITEM#<i>`                    |                       |              | label, copies, details (ordered pairs), image link, imageKey, thumbhash, position |
+| Ranking      | `LIST#<l>`     | `RANK#<u>`                    | `USER#<u>`            | `RANK#<l>`   | the person's whole ranking state, `version`, updatedAt                            |
+| Member       | `LIST#<l>`     | `MEMBER#<u>`                  | `USER#<u>`            | `MEMBER#<l>` | name, how they joined (link or email invite), joinedAt                            |
+| Gone         | `LIST#<l>`     | `GONE#<u>`                    | `USER#<u>`            | `GONE#<l>`   | `how` (`removed` or `left`), at: why a person isn't in the list any more          |
+| Draft run    | `LIST#<l>`     | `RESULT`                      |                       |              | latest run: runId, seed, settings used, who counted, counts, ranking versions     |
+| Run data     | `LIST#<l>`     | `RESULTDATA#<run>#<a\|s>#<n>` |                       |              | chunks of JSON: the result (`a`) and the rankings it used (`s`)                   |
+| Invite link  | `LIST#<l>`     | `INVITE#current`              | `JOIN#<sha256 token>` | `JOIN`       | token, createdAt (older rows: random ids, see Sharing)                            |
+| Email invite | `LIST#<l>`     | `EMAILINV#<hash>`             |                       |              | address, token hash, sentAt, joined user                                          |
+| Suppressed   | `SUPPRESS#<h>` | `SUPPRESS`                    |                       |              | reason (bounce or complaint), at; `<h>` is SHA-256 of the address                 |
 
 How each pattern is served:
 
@@ -1675,6 +1704,7 @@ column, its heading on the left and a role select on the right (native
   Copies = Quantity, Detail = Set Number + Category, the rest Skip.)
 - **Live result:** each change updates the item count and a sample row (the
   first item: name, details joined with " · ", copies pill).
+- Detail columns keep their order in the file.
 - Plain text, pasted lines and a single column without a heading have no
   picker: they are just names. Several columns without a header row get the
   picker with untitled columns; a column of links starts as Picture.

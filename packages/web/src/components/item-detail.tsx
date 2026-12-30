@@ -222,8 +222,8 @@ function DetailBody({
         )}
         {rows.length > 0 ? (
           <dl className="grid shrink-0 grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-            {rows.map(([k, v]) => (
-              <div key={k} className="contents">
+            {rows.map(([k, v], i) => (
+              <div key={i} className="contents">
                 <dt className="text-muted-foreground">{k}</dt>
                 <dd className="min-w-0 break-words font-medium">{v}</dd>
               </div>

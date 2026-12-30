@@ -10,8 +10,10 @@ import {
 import {
   defaultListSettings,
   LIMITS,
+  toDetails,
+  type Details,
   type Item,
-  type ItemInput,
+  type ParsedItemInput,
   type List,
   type ListSettings,
 } from 'shared';
@@ -43,7 +45,10 @@ function toItem(row: Row): Item {
     id: row.id as string,
     label: row.label as string,
     copies: row.copies as number,
-    details: row.details as Record<string, string> | undefined,
+    // Rows from before details were pairs hold a map, whose order is lost.
+    details: row.details
+      ? toDetails(row.details as Details | Record<string, string>)
+      : undefined,
     image: row.image as string | undefined,
     imageKey: row.imageKey as string | undefined,
     thumbhash: row.thumbhash as string | undefined,
@@ -270,7 +275,7 @@ const CHUNK = 50;
 export async function addItems(
   db: Db,
   listId: string,
-  inputs: readonly (ItemInput & { copies: number })[],
+  inputs: readonly ParsedItemInput[],
 ): Promise<Item[]> {
   const base = Date.now() * 1000;
   const added: Item[] = [];
@@ -333,7 +338,7 @@ export async function updateItem(
   patch: {
     label?: string | undefined;
     copies?: number | undefined;
-    details?: Record<string, string> | null | undefined;
+    details?: Details | null | undefined;
     image?: string | null | undefined;
   },
 ): Promise<Item> {

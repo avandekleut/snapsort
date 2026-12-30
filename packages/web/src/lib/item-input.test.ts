@@ -9,13 +9,13 @@ describe('toItemInput', () => {
         label: ' Castle ',
         copies: 3,
         image: 'https://x.test/a.png',
-        details: { Set: '10' },
+        details: [['Set', '10']],
       }),
     ).toEqual({
       label: 'Castle',
       copies: 3,
       image: 'https://x.test/a.png',
-      details: { Set: '10' },
+      details: [['Set', '10']],
     });
   });
 
@@ -34,16 +34,12 @@ describe('toItemInput', () => {
   });
 
   it('always makes something the server schema accepts', () => {
-    const huge = Object.fromEntries(
-      Array.from({ length: 200 }, (_, i) => [
-        `k${i}`.repeat(40),
-        'v'.repeat(900),
-      ]),
-    );
+    const huge = Array.from({ length: 200 }, (_, i): [string, string] => [
+      `k${i}`.repeat(40),
+      'v'.repeat(900),
+    ]);
     const out = toItemInput({ label: 'a', details: huge });
     expect(itemInputSchema.safeParse(out).success).toBe(true);
-    expect(Object.keys(out.details!).length).toBeLessThanOrEqual(
-      LIMITS.detailsPerItem,
-    );
+    expect(out.details!.length).toBeLessThanOrEqual(LIMITS.detailsPerItem);
   });
 });

@@ -45,10 +45,10 @@ describe('lists', () => {
       'Castle',
       'Ship',
     ]);
-    expect(read.body.items[0].details).toEqual({
-      Set: '10',
-      Category: 'Icons',
-    });
+    expect(read.body.items[0].details).toEqual([
+      ['Set', '10'],
+      ['Category', 'Icons'],
+    ]);
 
     const all = await alice.json('/api/lists');
     expect(all.body.lists.map((l: any) => l.id)).toContain(list.id);
@@ -128,7 +128,7 @@ describe('lists', () => {
     expect(edit.body.item).toMatchObject({
       label: 'Renamed',
       copies: 5,
-      details: { a: 'hi' },
+      details: [['a', 'hi']],
     });
     const cleared = await alice.json(`/api/lists/${list.id}/items/${id}`, {
       method: 'PATCH',

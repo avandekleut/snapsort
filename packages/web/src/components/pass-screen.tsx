@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CopiesPill } from '@/components/copies-pill';
 import { SettingsSheet } from '@/components/settings-sheet';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
+import { detailsSummary } from '@/lib/details';
 import { ToastSlot } from '@/components/toast-host';
 import { FittedImage, hasImage } from '@/components/thumb';
 import { isTap } from '@/lib/gesture';
@@ -371,10 +372,7 @@ function CardFace({
 
 /** The item's details under its name, quietly, as on the Items tab. */
 function CardDetails({ item, className }: { item: Item; className?: string }) {
-  const text = Object.values(item.details ?? {})
-    .map((v) => String(v).trim())
-    .filter(Boolean)
-    .join(' · ');
+  const text = detailsSummary(item.details);
   if (!text) return null;
   return (
     <span

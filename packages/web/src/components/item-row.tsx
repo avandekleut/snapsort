@@ -4,6 +4,7 @@ import { ItemNameField } from '@/components/item-name-field';
 import { GripCue, rowClass, useSortableRow } from '@/components/sortable-row';
 import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
+import { detailsSummary } from '@/lib/details';
 import type { Item } from '@/lib/lists';
 import { isUnnamed } from '@/lib/photos';
 import type { RowSize } from '@/lib/row-size';
@@ -39,7 +40,7 @@ export function ItemRow({
   onMenu: () => void;
 }) {
   const { isDragging, rowProps } = useSortableRow(item.id);
-  const details = item.details && Object.values(item.details).join(' · ');
+  const details = detailsSummary(item.details);
   return (
     <li
       {...rowProps}

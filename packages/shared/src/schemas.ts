@@ -123,17 +123,42 @@ export const defaultListSettings: ListSettings = {
 };
 
 const label = z.string().trim().min(1).max(LIMITS.itemLabel);
-/** Other facts about an item (a spreadsheet's other columns), in column order. */
+/**
+ * Other facts about an item (a spreadsheet's other columns) as [key, value]
+ * pairs: the order given is the order shown. A list, not a map, because
+ * DynamoDB doesn't keep a map's order.
+ */
+export type Details = [string, string][];
+
+/**
+ * Pairs from either form: a list of pairs, or the key→value map that older
+ * rows and pages hold (in whatever order it comes). One pair per key: the last
+ * value wins, at the first one's place.
+ */
+export function toDetails(details: Details | Record<string, string>): Details {
+  return [
+    ...new Map(Array.isArray(details) ? details : Object.entries(details)),
+  ];
+}
+
+/** How much of an item's size limit its details take. */
+export const detailsSize = (details: Details): number =>
+  JSON.stringify(Object.fromEntries(details)).length;
+
+const detailKey = z.string().max(LIMITS.detailKey);
+const detailValue = z.string().max(LIMITS.detailValue);
 const details = z
-  .record(z.string().max(LIMITS.detailKey), z.string().max(LIMITS.detailValue))
+  .union([
+    z.array(z.tuple([detailKey, detailValue])),
+    z.record(detailKey, detailValue),
+  ])
+  .transform(toDetails)
   .refine(
-    (d) => Object.keys(d).length <= LIMITS.detailsPerItem,
+    (d) => d.length <= LIMITS.detailsPerItem,
     `at most ${LIMITS.detailsPerItem} details`,
   )
-  .refine(
-    (d) => JSON.stringify(d).length <= LIMITS.itemDetails,
-    'details are too long',
-  );
+  .refine((d) => detailsSize(d) <= LIMITS.itemDetails, 'details are too long');
+
 const imageUrl = z
   .string()
   .max(LIMITS.imageUrl)
@@ -148,6 +173,8 @@ export const itemInputSchema = z.object({
   image: imageUrl.optional(),
 });
 export type ItemInput = z.input<typeof itemInputSchema>;
+/** An item as the server has parsed it. */
+export type ParsedItemInput = z.output<typeof itemInputSchema>;
 
 export const itemPatchSchema = z.object({
   label: label.optional(),
@@ -161,7 +188,7 @@ export const itemSchema = z.object({
   id: idSchema,
   label: z.string(),
   copies: z.number().int(),
-  details: z.record(z.string(), z.string()).optional(),
+  details: z.array(z.tuple([z.string(), z.string()])).optional(),
   image: z.string().optional(),
   /** An uploaded image: files at /img/lists/<listId>/<imageKey>/{full,thumb}. */
   imageKey: z.string().optional(),

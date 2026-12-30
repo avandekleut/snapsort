@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import {
   addItems,
   defaultDraftSettings,
+  type Details,
   type DraftSettings,
   type ResultsMode,
   estimateQuestions,
@@ -74,7 +75,7 @@ export interface Item {
   /** How many copies exist (rounds hand them out); 1 when missing. */
   copies?: number;
   /** Other facts about the item, such as a set number or category. */
-  details?: Record<string, string>;
+  details?: Details;
 }
 
 /** Whatever shows a picture: an uploaded one first, then a link. */
@@ -200,7 +201,7 @@ export interface NewItem {
   label: string;
   image?: string;
   copies?: number;
-  details?: Record<string, string>;
+  details?: Details;
   /** A resized picture to upload once the item exists. */
   upload?: PreparedImage;
   /** Shows that picture meanwhile (object URLs). */
@@ -212,13 +213,14 @@ const HISTORY_LIMIT = 50;
 // ---- Building a List from what the server sends ----
 
 function toItem(listId: string, s: ServerItem): Item {
+  const hidden = hiddenPictures.has(s.id);
   return {
     id: s.id,
     label: s.label,
     copies: s.copies,
     ...(s.details ? { details: s.details } : {}),
-    ...(s.image ? { image: s.image } : {}),
-    ...(s.imageKey
+    ...(s.image && !hidden ? { image: s.image } : {}),
+    ...(s.imageKey && !hidden
       ? {
           imageKey: s.imageKey,
           photo: {
@@ -371,6 +373,10 @@ export function getList(id: string): List | undefined {
  * order, a picture link). Counts as a change, so a refetch that started before
  * it is discarded, but it doesn't mark the ranking as unsaved.
  */
+export const forgetHiddenPicture = (itemId: string) => {
+  hiddenPictures.delete(itemId);
+};
+
 export function setListLocal(id: string, list: List) {
   queryClient.setQueryData(listKey(id), list);
   changes.set(id, changeCount(id) + 1);
@@ -613,6 +619,7 @@ export function resetSession() {
   forgetAll();
   deleted.clear();
   changes.clear();
+  hiddenPictures.clear();
   for (const q of queryClient.getQueryCache().findAll({ queryKey: ['list'] }))
     dropUndo(q.queryKey[1] as string);
   queryClient.removeQueries({ queryKey: ['list'] });
@@ -801,6 +808,8 @@ export async function setItemImage(
   itemId: string,
   image: PreparedImage,
 ) {
+  // A new picture: the removed one is not coming back.
+  hiddenPictures.delete(itemId);
   patchPicture(
     listId,
     toItem(listId, await uploadImage(listId, itemId, image)),
@@ -1298,9 +1307,10 @@ export function removeFromList(
 /** The removal is final: delete the item (and its picture) on the server. */
 export async function finishRemove(listId: string, item: Item) {
   try {
-    const res = await api.lists[':id'].items[':itemId'].$delete({
-      param: { id: listId, itemId: item.id },
-    });
+    const res = await api.lists[':id'].items[':itemId'].$delete(
+      { param: { id: listId, itemId: item.id } },
+      { init: { keepalive: true } },
+    );
     if (!res.ok && res.status !== 404) throw await failure(res);
   } catch (error) {
     showError(`Couldn't remove ${item.label}: ${messageOf(error)}`);
@@ -1402,7 +1412,10 @@ export async function finishDelete(snap: ListSnapshot) {
   const id = snap.list.id;
   forget(id);
   try {
-    const res = await api.lists[':id'].$delete({ param: { id } });
+    const res = await api.lists[':id'].$delete(
+      { param: { id } },
+      { init: { keepalive: true } },
+    );
     if (!res.ok && res.status !== 404) throw await failure(res);
     dropUndo(id);
     queryClient.removeQueries({ queryKey: listKey(id) });
@@ -1470,7 +1483,7 @@ export interface ItemChange {
   label?: string;
   copies?: number;
   /** null clears the details. */
-  details?: Record<string, string> | null;
+  details?: Details | null;
 }
 
 /** Edit an item's label, copies or details. Shown at once; put back if the server refuses. */
@@ -1501,23 +1514,65 @@ export function updateItem(listId: string, itemId: string, change: ItemChange) {
   })();
 }
 
-/** Take an item's picture away (an uploaded one and any linked one). */
-export async function removeItemImage(listId: string, itemId: string) {
+/**
+ * Pictures taken off here that the server still has, because the toast can
+ * bring them back. Whatever is read from the server leaves them out meanwhile.
+ */
+const hiddenPictures = new Map<
+  string,
+  Pick<Item, 'image' | 'imageKey' | 'photo'>
+>();
+
+/**
+ * Hide an item's picture (an uploaded one and any linked one). `undo` puts it
+ * back; `finish` deletes it on the server, once it can no longer be undone.
+ * Both do nothing once a new picture has been set.
+ */
+export function hidePicture(listId: string, itemId: string) {
   const item = getList(listId)?.items.find((i) => i.id === itemId);
-  if (!item) return;
-  if (item.imageKey) {
-    const res = await api.lists[':id'].items[':itemId'].image.$delete({
-      param: { id: listId, itemId },
-    });
-    if (!res.ok) throw await failure(res);
-  }
-  if (item.image) {
-    const res = await api.lists[':id'].items[':itemId'].$patch({
-      param: { id: listId, itemId },
-      json: { image: null },
-    });
-    if (!res.ok) throw await failure(res);
-  }
-  const { photo: _photo, image: _image, imageKey: _key, ...rest } = item;
+  if (!item) return undefined;
+  const { photo, image, imageKey, ...rest } = item;
+  if (!photo && !image) return undefined;
+  const picture = {
+    ...(photo ? { photo } : {}),
+    ...(image ? { image } : {}),
+    ...(imageKey ? { imageKey } : {}),
+  };
+  hiddenPictures.set(itemId, picture);
   patchItem(listId, rest);
+
+  const current = () => hiddenPictures.get(itemId) === picture;
+  const putBack = () => {
+    hiddenPictures.delete(itemId);
+    const now = getList(listId)?.items.find((i) => i.id === itemId);
+    if (now) patchItem(listId, { ...now, ...picture });
+  };
+  return {
+    undo() {
+      if (current()) putBack();
+    },
+    async finish() {
+      if (!current()) return;
+      const param = { id: listId, itemId };
+      // It may be closing the page that ends the toast.
+      const options = { init: { keepalive: true } };
+      try {
+        const res = imageKey
+          ? await api.lists[':id'].items[':itemId'].image.$delete(
+              { param },
+              options,
+            )
+          : await api.lists[':id'].items[':itemId'].$patch(
+              { param, json: { image: null } },
+              options,
+            );
+        if (!res.ok && res.status !== 404) throw await failure(res);
+        if (current()) hiddenPictures.delete(itemId);
+      } catch (error) {
+        if (!current()) return;
+        putBack();
+        showError(`Couldn't remove the picture. ${messageOf(error)}`);
+      }
+    },
+  };
 }

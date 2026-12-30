@@ -1,4 +1,5 @@
 import { CopiesPill } from '@/components/copies-pill';
+import { detailsSummary } from '@/lib/details';
 import { buildItems, setRole, type Role, type Table } from '@/lib/import';
 import type { NewItem } from '@/lib/lists';
 import { cn } from '@/lib/utils';
@@ -19,7 +20,7 @@ function Sample({ item }: { item: NewItem }) {
         <span className="block truncate">{item.label}</span>
         {item.details && (
           <span className="block truncate text-xs text-muted-foreground">
-            {Object.values(item.details).join(' · ')}
+            {detailsSummary(item.details)}
           </span>
         )}
       </span>

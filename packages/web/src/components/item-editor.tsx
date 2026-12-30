@@ -2,40 +2,19 @@ import { ImageOff, Link2, Upload, RotateCcw, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DetailsEditor, newRow } from '@/components/details-editor';
 import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
-import { Input, Textarea } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
+import { detailsTooLong, fieldsToDetails } from '@/lib/detail-fields';
 import { prepareImage } from '@/lib/images';
 import { isHttpsLink, setItemLink } from '@/lib/item-link';
 import { rerankForEveryone } from '@/lib/people';
+import { removePhoto } from '@/lib/item-photo';
 import { showNote } from '@/lib/toast';
-import {
-  removeItemImage,
-  setItemImage,
-  updateItem,
-  type Item,
-} from '@/lib/lists';
+import { setItemImage, updateItem, type Item } from '@/lib/lists';
 import { LIMITS } from 'shared';
-
-/** "Key: value" lines, in order. */
-function detailsToText(details: Item['details']): string {
-  return Object.entries(details ?? {})
-    .map(([k, v]) => `${k}: ${v}`)
-    .join('\n');
-}
-
-function textToDetails(text: string): Record<string, string> | null {
-  const out: Record<string, string> = {};
-  for (const line of text.split('\n')) {
-    const at = line.indexOf(':');
-    const key = (at < 0 ? line : line.slice(0, at)).trim();
-    const value = at < 0 ? '' : line.slice(at + 1).trim();
-    if (key && value && Object.keys(out).length < LIMITS.detailsPerItem)
-      out[key.slice(0, LIMITS.detailKey)] = value.slice(0, LIMITS.detailValue);
-  }
-  return Object.keys(out).length ? out : null;
-}
 
 /**
  * Edit one item: label, copies, details and picture. A bottom sheet on
@@ -45,11 +24,14 @@ function textToDetails(text: string): Record<string, string> | null {
 export function ItemEditor({
   listId,
   item,
+  keys,
   hasOthers = false,
   onClose,
   onRemove,
 }: {
   listId: string;
+  /** Detail names the list's other items use, to offer while typing one. */
+  keys: string[];
   /** The item to edit, read fresh from the list; null closes it. */
   item: Item | null;
   /** Other people rank this list: offer to ask them to place the item again. */
@@ -84,6 +66,7 @@ export function ItemEditor({
             <EditorBody
               listId={listId}
               item={item}
+              keys={keys}
               hasOthers={hasOthers}
               onClose={onClose}
               onRemove={onRemove}
@@ -98,12 +81,14 @@ export function ItemEditor({
 function EditorBody({
   listId,
   item,
+  keys,
   hasOthers,
   onClose,
   onRemove,
 }: {
   listId: string;
   item: Item;
+  keys: string[];
   hasOthers: boolean;
   onClose: () => void;
   onRemove: (item: Item) => void;
@@ -128,7 +113,9 @@ function EditorBody({
 
   const [label, setLabel] = useState(item.label);
   const [copies, setCopies] = useState(String(item.copies ?? 1));
-  const [details, setDetails] = useState(detailsToText(item.details));
+  const [rows, setRows] = useState(() =>
+    (item.details ?? []).map(([k, v]) => newRow(k, v)),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const picker = useRef<HTMLInputElement>(null);
@@ -152,12 +139,16 @@ function EditorBody({
     const n = Math.round(Number(copies));
     if (!Number.isFinite(n) || n < 1 || n > LIMITS.copiesPerItem)
       return setError(`Copies is a number from 1 to ${LIMITS.copiesPerItem}.`);
-    const nextDetails = textToDetails(details);
+    const nextDetails = fieldsToDetails(rows);
+    if (detailsTooLong(nextDetails))
+      return setError('Those details are too long. Shorten or remove some.');
     const change: Parameters<typeof updateItem>[2] = {};
     if (trimmed !== item.label)
       change.label = trimmed.slice(0, LIMITS.itemLabel);
     if (n !== (item.copies ?? 1)) change.copies = n;
-    if (detailsToText(nextDetails ?? undefined) !== detailsToText(item.details))
+    if (
+      JSON.stringify(nextDetails ?? []) !== JSON.stringify(item.details ?? [])
+    )
       change.details = nextDetails;
     if (link !== null && typed !== '' && !linkOk)
       return setError('A picture link starts with https://');
@@ -222,15 +213,7 @@ function EditorBody({
             onChange={(e) => setCopies(e.target.value)}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Details
-          <Textarea
-            className="min-h-24 text-base"
-            placeholder={'One per line, like\nSet number: 10497'}
-            value={details}
-            onChange={(e) => setDetails(e.target.value)}
-          />
-        </label>
+        <DetailsEditor rows={rows} known={keys} onChange={setRows} />
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium">Picture</span>
           <div className="flex items-center gap-3">
@@ -314,14 +297,12 @@ function EditorBody({
               variant="ghost"
               className="h-11 self-start px-3"
               disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  await removeItemImage(listId, item.id);
-                  setLink(null);
-                })
-              }
+              onClick={() => {
+                removePhoto(listId, item.id);
+                setLink(null);
+              }}
             >
-              <ImageOff /> Remove picture
+              <ImageOff /> Remove photo
             </Button>
           )}
         </div>

@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { messageOf } from './api';
 import { prepareImage } from './images';
-import { getList, setItemImage } from './lists';
-import { showError } from './toast';
+import { getList, hidePicture, setItemImage } from './lists';
+import { showError, showToast } from './toast';
 
 /**
  * Pictures on their way to an item, by item id: a preview once resized, null
@@ -48,4 +48,15 @@ export async function attachPhoto(listId: string, itemId: string, file: File) {
     set(itemId, undefined);
     if (preview) URL.revokeObjectURL(preview);
   }
+}
+
+/** Take an item's picture off, with Undo. */
+export function removePhoto(listId: string, itemId: string) {
+  const hidden = hidePicture(listId, itemId);
+  if (hidden)
+    showToast({
+      message: 'Removed photo',
+      undo: hidden.undo,
+      onDone: () => void hidden.finish(),
+    });
 }

@@ -345,7 +345,7 @@ describe('lists', () => {
     expect(lists.unplacedIds(raw)).toHaveLength(3);
   });
 
-  it('edits an item and takes its picture away', async () => {
+  it('edits an item', async () => {
     const { createList, updateItem, get } = await load();
     const list = createList('l', items(2), { offerNarrowDown: false });
     const id = list.items[0]!.id;
@@ -355,15 +355,80 @@ describe('lists', () => {
         async () => new Response(JSON.stringify({ item: {} }), { status: 200 }),
       ),
     );
-    updateItem(list.id, id, { label: 'new', copies: 3, details: { a: 'b' } });
+    updateItem(list.id, id, { label: 'new', copies: 3, details: [['a', 'b']] });
     const item = get(list.id).items[0]!;
     expect([item.label, item.copies, item.details]).toEqual([
       'new',
       3,
-      { a: 'b' },
+      [['a', 'b']],
     ]);
     updateItem(list.id, id, { details: null });
     expect(get(list.id).items[0]!.details).toBeUndefined();
+  });
+
+  describe('removing a picture', () => {
+    async function setup() {
+      const { createList, get, ...lists } = await load();
+      const list = createList('l', items(2), { offerNarrowDown: false });
+      const id = list.items[0]!.id;
+      lists.setListLocal(list.id, {
+        ...get(list.id),
+        items: get(list.id).items.map((i) =>
+          i.id === id ? { ...i, image: 'https://x.test/a.png' } : i,
+        ),
+      });
+      const fetch = vi.fn(
+        async (_url: unknown, _init?: RequestInit) =>
+          new Response(JSON.stringify({ item: {} }), { status: 200 }),
+      );
+      vi.stubGlobal('fetch', fetch);
+      return {
+        lists,
+        id,
+        listId: list.id,
+        fetch,
+        item: () => get(list.id).items[0]!,
+      };
+    }
+
+    it('sends nothing until it is final, and undo brings it back', async () => {
+      const { lists, listId, id, fetch, item } = await setup();
+      const hidden = lists.hidePicture(listId, id)!;
+      expect(item().image).toBeUndefined();
+      hidden.undo();
+      expect(item().image).toBe('https://x.test/a.png');
+      await hidden.finish();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('takes it off on the server, keeping the request alive', async () => {
+      const { lists, listId, id, fetch, item } = await setup();
+      await lists.hidePicture(listId, id)!.finish();
+      expect(item().image).toBeUndefined();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls[0]![1]).toMatchObject({
+        method: 'PATCH',
+        keepalive: true,
+      });
+    });
+
+    it('leaves a picture set since alone', async () => {
+      const { lists, listId, id, fetch } = await setup();
+      const hidden = lists.hidePicture(listId, id)!;
+      lists.forgetHiddenPicture(id);
+      await hidden.finish();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('puts it back if the server refuses', async () => {
+      const { lists, listId, id, item } = await setup();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('{}', { status: 500 })),
+      );
+      await lists.hidePicture(listId, id)!.finish();
+      expect(item().image).toBe('https://x.test/a.png');
+    });
   });
 
   it('forgets a removed item everywhere', async () => {

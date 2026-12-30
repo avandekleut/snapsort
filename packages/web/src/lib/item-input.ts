@@ -1,10 +1,10 @@
-import { LIMITS, type ItemInput } from 'shared';
+import { detailsSize, LIMITS, type Details, type ItemInput } from 'shared';
 
 interface Entered {
   label: string;
   image?: string | undefined;
   copies?: number | undefined;
-  details?: Record<string, string> | undefined;
+  details?: Details | undefined;
 }
 
 /**
@@ -31,23 +31,16 @@ export function toItemInput(item: Entered): ItemInput {
   return input;
 }
 
-function cutDetails(
-  details: Record<string, string> | undefined,
-): Record<string, string> | undefined {
+function cutDetails(details: Details | undefined): Details | undefined {
   if (!details) return undefined;
-  const out: Record<string, string> = {};
-  let size = 2; // the braces
-  for (const [k, v] of Object.entries(details)) {
-    const key = k.slice(0, LIMITS.detailKey);
-    const value = String(v).slice(0, LIMITS.detailValue);
-    const cost = JSON.stringify({ [key]: value }).length;
-    if (
-      Object.keys(out).length >= LIMITS.detailsPerItem ||
-      size + cost > LIMITS.itemDetails
-    )
-      break;
-    out[key] = value;
-    size += cost;
+  const out: Details = [];
+  for (const [k, v] of details.slice(0, LIMITS.detailsPerItem)) {
+    const pair: [string, string] = [
+      k.slice(0, LIMITS.detailKey),
+      v.slice(0, LIMITS.detailValue),
+    ];
+    if (detailsSize([...out, pair]) > LIMITS.itemDetails) break;
+    out.push(pair);
   }
-  return Object.keys(out).length ? out : undefined;
+  return out.length ? out : undefined;
 }

@@ -42,10 +42,19 @@ describe('parseRows', () => {
         label: 'Castle',
         image: 'https://x.test/c.png',
         copies: 3,
-        details: { 'Set number': '7094', Category: 'Knights' },
+        details: [
+          ['Set number', '7094'],
+          ['Category', 'Knights'],
+        ],
       },
       { label: 'Pirate ship' },
-      { label: 'Dragon', details: { 'Set number': '10', Category: 'Fantasy' } },
+      {
+        label: 'Dragon',
+        details: [
+          ['Set number', '10'],
+          ['Category', 'Fantasy'],
+        ],
+      },
       { label: 'Plain' },
     ]);
   });
@@ -61,7 +70,7 @@ describe('parseRows', () => {
       {
         label: 'A',
         image: 'https://x.test/a.png',
-        details: { Notes: 'n' },
+        details: [['Notes', 'n']],
       },
       { label: 'B' },
     ]);
@@ -104,12 +113,18 @@ describe('parseRows', () => {
       {
         label: 'Flower Bouquet',
         copies: 1,
-        details: { 'Set Number': '10280', Category: 'Icons' },
+        details: [
+          ['Set Number', '10280'],
+          ['Category', 'Icons'],
+        ],
       },
       {
         label: 'Creative Space',
         copies: 5,
-        details: { 'Set Number': '11031', Category: 'Classic' },
+        details: [
+          ['Set Number', '11031'],
+          ['Category', 'Classic'],
+        ],
       },
     ]);
   });
@@ -194,7 +209,7 @@ describe('setRole and buildItems', () => {
     expect(buildItems(header, body, roles)[0]).toEqual({
       label: 'A',
       copies: 2,
-      details: { Kind: 'x' },
+      details: [['Kind', 'x']],
     });
     expect(buildItems(header, body, setRole(roles, 2, 'skip'))[0]).toEqual({
       label: 'A',
@@ -202,7 +217,10 @@ describe('setRole and buildItems', () => {
     });
     expect(buildItems(header, body, setRole(roles, 1, 'detail'))[0]).toEqual({
       label: 'A',
-      details: { Qty: '2', Kind: 'x' },
+      details: [
+        ['Qty', '2'],
+        ['Kind', 'x'],
+      ],
     });
   });
 
@@ -221,7 +239,7 @@ describe('setRole and buildItems', () => {
 
   it('labels a blank heading as its column', () => {
     expect(buildItems(['Name', ''], [['A', 'x']], ['name', 'detail'])).toEqual([
-      { label: 'A', details: { 'Column 2': 'x' } },
+      { label: 'A', details: [['Column 2', 'x']] },
     ]);
   });
 });

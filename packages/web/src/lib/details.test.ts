@@ -7,7 +7,10 @@ describe('detailRows', () => {
       detailRows({
         label: 'x',
         copies: 2,
-        details: { 'Set number': '10280', Category: 'Icons' },
+        details: [
+          ['Set number', '10280'],
+          ['Category', 'Icons'],
+        ],
       }),
     ).toEqual([
       ['Set number', '10280'],
@@ -17,7 +20,14 @@ describe('detailRows', () => {
   });
   it('hides one copy and blank values', () => {
     expect(
-      detailRows({ label: 'x', copies: 1, details: { A: ' ', B: 'b' } }),
+      detailRows({
+        label: 'x',
+        copies: 1,
+        details: [
+          ['A', ' '],
+          ['B', 'b'],
+        ],
+      }),
     ).toEqual([['B', 'b']]);
   });
   it('is empty with no details', () => {

@@ -28,13 +28,12 @@ import {
 } from '@/components/sortable-row';
 import { hasImage } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
-import { messageOf } from '@/lib/api';
-import { attachPhoto, useAttaching } from '@/lib/item-photo';
+import { usedKeys } from '@/lib/detail-fields';
+import { attachPhoto, useAttaching, removePhoto } from '@/lib/item-photo';
 import {
   finishRemove,
   hasStarted,
   removeFromList,
-  removeItemImage,
   restoreSnapshot,
   updateItem,
   type Item,
@@ -43,7 +42,7 @@ import {
 import { reorderItems, shuffled, sortedAZ } from '@/lib/item-order';
 import { refreshPeople, usePeople } from '@/lib/people';
 import { useRowSize, type RowSize } from '@/lib/row-size';
-import { showError, showToast } from '@/lib/toast';
+import { showToast } from '@/lib/toast';
 
 /** The Items tab (owner only): the items, the item editor, and the add row. */
 export function ItemsTab({ list }: { list: List }) {
@@ -120,11 +119,7 @@ export function ItemsTab({ list }: { list: List }) {
             {
               label: 'Remove photo',
               icon: <ImageOff />,
-              onPick: () => {
-                removeItemImage(listId, item.id).catch((e: unknown) =>
-                  showError(`Couldn't remove the picture. ${messageOf(e)}`),
-                );
-              },
+              onPick: () => removePhoto(listId, item.id),
             },
           ]
         : []),
@@ -245,6 +240,7 @@ export function ItemsTab({ list }: { list: List }) {
       <ItemEditor
         listId={list.id}
         item={editing}
+        keys={editing ? usedKeys(list.items, editing.id) : []}
         hasOthers={(people.data?.members.length ?? 0) > 0}
         onClose={() => setEditingId(null)}
         onRemove={remove}

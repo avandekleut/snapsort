@@ -1,5 +1,5 @@
 import { api, ApiFailure, failure, messageOf } from './api';
-import { getList, setListLocal } from './lists';
+import { forgetHiddenPicture, getList, setListLocal } from './lists';
 import { showError } from './toast';
 
 /** A picture link must be https (it is shown straight from its address). */
@@ -20,6 +20,7 @@ export function setItemLink(listId: string, itemId: string, link: string) {
   const list = getList(listId);
   const before = list?.items.find((i) => i.id === itemId);
   if (!list || !before) return;
+  forgetHiddenPicture(itemId);
   const swap = (item: typeof before) =>
     setListLocal(listId, {
       ...getList(listId)!,
