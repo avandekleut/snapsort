@@ -1342,7 +1342,10 @@ beyond the text above:
   kept, one error toast, retry with backoff. A 409 (`version_conflict`) adopts
   the server's ranking and items, clears undo history and shows "Updated from
   another tab or device". A 422 shows an error and waits for the next change.
-  On `pagehide`/hidden, unsaved state under 60 KB is sent with `keepalive`.
+  On `pagehide`/hidden, unsaved state is sent at once through the same saver
+  (with `keepalive` when small enough), so a page that stays open knows the new
+  version. A 409 whose `current` is a state this page sent itself is not a
+  conflict: the version is taken and nothing else changes.
   When the page becomes visible again, lists with nothing unsaved are refetched.
   Items the server has but the ranking doesn't mention (`unplacedItemIds`) are
   placed like added items.

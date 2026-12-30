@@ -7,6 +7,9 @@ import { showError } from './toast';
  * change the app's own copy at once; this sends the latest whole state a
  * moment later (many quick answers become one save), one request at a time,
  * with the version it was based on. Nothing here ever makes anyone wait.
+ *
+ * A 409 means another tab or device saved first, unless what the server holds
+ * is something this page sent itself (see `saveOnLeave`).
  */
 
 /** Wait this long after the last change before saving... */
@@ -14,7 +17,10 @@ export const DEBOUNCE_MS = 400;
 /** ...but never longer than this while answers keep coming. */
 export const MAX_WAIT_MS = 3000;
 const RETRY_MS = [2000, 5000, 10000, 15000];
-/** Browsers cap a request that may outlive the page at 64 KB. */
+/**
+ * Browsers cap the requests that may outlive the page at 64 KB, all together.
+ * A normal save asks for that below half of it, which leaves room for one more.
+ */
 const KEEPALIVE_BYTES = 60_000;
 
 interface Entry {
@@ -24,6 +30,11 @@ interface Entry {
   firstDirtyAt: number;
   timer: ReturnType<typeof setTimeout> | undefined;
   failures: number;
+  /** Whether the save on its way will arrive even if the page closes. */
+  keepalive: boolean;
+  /** The state in the save on its way, and in one sent beside it. */
+  sending: string;
+  beside: string;
 }
 
 export interface SyncHost {
@@ -50,6 +61,9 @@ function entry(id: string): Entry {
       firstDirtyAt: 0,
       timer: undefined,
       failures: 0,
+      keepalive: false,
+      sending: '',
+      beside: '',
     };
     entries.set(id, e);
   }
@@ -105,6 +119,26 @@ export function forgetAll() {
   for (const id of [...entries.keys()]) forget(id);
 }
 
+/** A state as text that doesn't depend on the order of its keys. */
+function fingerprint(state: unknown): string {
+  return JSON.stringify(state, (_key, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort())
+      : value,
+  );
+}
+
+function put(
+  id: string,
+  json: { expectedVersion: number; state: RankingState },
+  keepalive: boolean,
+) {
+  return api.lists[':id'].ranking.$put(
+    { param: { id }, json },
+    keepalive ? { init: { keepalive: true } } : undefined,
+  );
+}
+
 async function run(id: string) {
   const e = entry(id);
   if (e.busy || !host) return;
@@ -114,19 +148,26 @@ async function run(id: string) {
       const state = host.state(id);
       e.dirty = false;
       if (!state) return;
-      const res = await api.lists[':id'].ranking.$put({
-        param: { id },
-        json: { expectedVersion: e.version, state },
-      });
+      const json = { expectedVersion: e.version, state };
+      e.keepalive = JSON.stringify(json).length <= KEEPALIVE_BYTES / 2;
+      e.sending = fingerprint(state);
+      const res = await put(id, json, e.keepalive);
       if (res.ok) {
         e.version = (await res.json()).version;
         e.failures = 0;
       } else if ((res.status as number) === 409) {
         const body = (await res.json()) as unknown as { current: Ranking };
         e.version = body.current.version;
-        // Anything answered while this save was on its way is replaced too.
-        e.dirty = false;
-        host.conflict(id, body.current);
+        const theirs = fingerprint(body.current.state);
+        if (theirs === e.sending || theirs === e.beside) {
+          // Our own other save got there first: nobody else changed it.
+          const now = host.state(id);
+          e.dirty = now !== undefined && fingerprint(now) !== theirs;
+        } else {
+          // Anything answered while this save was on its way is replaced too.
+          e.dirty = false;
+          host.conflict(id, body.current);
+        }
       } else if ((res.status as number) === 404) {
         return; // the list was deleted somewhere else
       } else {
@@ -155,23 +196,39 @@ async function run(id: string) {
     }
   } finally {
     e.busy = false;
+    e.beside = '';
   }
 }
 
 /**
- * The page is going away: send what is unsaved in a request the browser lets
- * outlive it. Too big for that, it relies on the normal save having gone out.
+ * The page is hidden, and may be closing: send what is unsaved now. It may
+ * also live on (another app for a moment), so this goes through the normal
+ * save, which keeps track of the version. Only when a save is already on its
+ * way is a second request sent beside it. A state too big to outlive the page
+ * relies on the normal save having gone out.
  */
 export function saveOnLeave() {
   if (!host) return;
   for (const [id, e] of entries) {
-    if (!e.dirty && !e.busy) continue;
+    if (!e.busy) {
+      if (e.dirty) {
+        clearTimeout(e.timer);
+        void run(id);
+      }
+      continue;
+    }
     const state = host.state(id);
     if (!state) continue;
-    const json = { expectedVersion: e.version, state };
+    const print = fingerprint(state);
+    const newer = print !== e.sending;
+    // On its way, complete, and safe if the page closes: nothing to add.
+    if (!newer && e.keepalive) continue;
+    // Hiding and closing both call this: once is enough.
+    if (print === e.beside) continue;
+    // Newer answers build on the save that is on its way.
+    const json = { expectedVersion: e.version + (newer ? 1 : 0), state };
     if (JSON.stringify(json).length > KEEPALIVE_BYTES) continue;
-    void api.lists[':id'].ranking
-      .$put({ param: { id }, json }, { init: { keepalive: true } })
-      .catch(() => {});
+    e.beside = print;
+    void put(id, json, true).catch(() => {});
   }
 }
