@@ -1,15 +1,22 @@
 import * as cdk from 'aws-cdk-lib';
+import type * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as route53 from 'aws-cdk-lib/aws-route53';
+import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as ses from 'aws-cdk-lib/aws-ses';
 import type { Construct } from 'constructs';
+import { hostedZone, type Domain } from './certificate-stack';
 
 /**
  * The whole site: one CloudFront in front of the S3 site (default), the image
  * bucket (/img/*) and the API Lambda (/api/*), so the browser sees one origin.
+ *
+ * With a `domain`, the site is also served there, and mail can be sent from it.
  *
  * Nothing here looks anything up in an account, so it synthesises offline.
  * Secrets and addresses are CloudFormation parameters (see below).
@@ -18,15 +25,25 @@ export class SnapsortStack extends cdk.Stack {
   constructor(
     scope: Construct,
     id: string,
-    props: cdk.StackProps & { codeDir: string },
+    props: cdk.StackProps & {
+      codeDir: string;
+      domain?: Domain & { certificate: acm.ICertificate };
+    },
   ) {
     super(scope, id, props);
+    const { domain } = props;
 
     // ---- Parameters ----
     const appUrl = new cdk.CfnParameter(this, 'AppUrl', {
       type: 'String',
       description:
         'Public https origin of the site, e.g. https://snapsort.example.com. After the first deploy, use the DistributionDomain output (https://<it>) or your own domain.',
+      allowedPattern: '^https://[^/]+$',
+    });
+    const extraOrigin = new cdk.CfnParameter(this, 'ExtraOrigin', {
+      type: 'String',
+      description:
+        'A second https origin that may also make changes and upload: the CloudFront address once AppUrl is your own domain. Otherwise the same as AppUrl.',
       allowedPattern: '^https://[^/]+$',
     });
     const sessionSecret = new cdk.CfnParameter(this, 'SessionSecret', {
@@ -80,7 +97,7 @@ export class SnapsortStack extends cdk.Stack {
         {
           // Browsers POST uploads straight to the bucket with a presigned POST.
           allowedMethods: [s3.HttpMethods.POST],
-          allowedOrigins: [appUrl.valueAsString],
+          allowedOrigins: [appUrl.valueAsString, extraOrigin.valueAsString],
           allowedHeaders: ['*'],
           maxAge: 3000,
         },
@@ -115,6 +132,7 @@ export class SnapsortStack extends cdk.Stack {
       environment: {
         NODE_OPTIONS: '--enable-source-maps',
         APP_URL: appUrl.valueAsString,
+        ALLOWED_ORIGINS: extraOrigin.valueAsString,
         SESSION_SECRET: sessionSecret.valueAsString,
         ORIGIN_SECRET: originSecret.valueAsString,
         TABLE_NAME: table.tableName,
@@ -138,28 +156,42 @@ export class SnapsortStack extends cdk.Stack {
     });
 
     // ---- CloudFront ----
+    // Every behaviour's viewer-request function (there can be only one each)
+    // starts by sending www to the apex.
+    const viewerRequest = (name: string, body: string) =>
+      new cloudfront.Function(this, name, {
+        runtime: cloudfront.FunctionRuntime.JS_2_0,
+        code: cloudfront.FunctionCode.fromInline(`function handler(event) {
+  var request = event.request;
+${domain ? wwwRedirect(domain.name) : ''}${body}  return request;
+}`),
+      });
+
     // Single-page app: paths without a file extension get index.html. A
     // function does it for the site behaviour only, so API 404s stay 404s.
-    const spaFallback = new cloudfront.Function(this, 'SpaFallback', {
-      runtime: cloudfront.FunctionRuntime.JS_2_0,
-      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
-  var request = event.request;
-  var last = request.uri.split('/').pop();
+    const spaFallback = viewerRequest(
+      'SpaFallback',
+      `  var last = request.uri.split('/').pop();
   if (last.indexOf('.') === -1) request.uri = '/index.html';
-  return request;
-}`),
-    });
+`,
+    );
 
     // The API limits guessing of invite codes per IP address: pass it on in a
     // header of our own, overwriting whatever the client sent under that name.
-    const viewerIp = new cloudfront.Function(this, 'ViewerIp', {
-      runtime: cloudfront.FunctionRuntime.JS_2_0,
-      code: cloudfront.FunctionCode.fromInline(`function handler(event) {
-  var request = event.request;
-  request.headers['x-viewer-ip'] = { value: event.viewer.ip };
-  return request;
-}`),
-    });
+    const viewerIp = viewerRequest(
+      'ViewerIp',
+      `  request.headers['x-viewer-ip'] = { value: event.viewer.ip };
+`,
+    );
+
+    const imageFunctions = domain
+      ? [
+          {
+            function: viewerRequest('WwwRedirect', ''),
+            eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
+          },
+        ]
+      : [];
 
     const imageHeaders = new cloudfront.ResponseHeadersPolicy(
       this,
@@ -173,6 +205,12 @@ export class SnapsortStack extends cdk.Stack {
 
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
       defaultRootObject: 'index.html',
+      ...(domain
+        ? {
+            domainNames: [domain.name, `www.${domain.name}`],
+            certificate: domain.certificate,
+          }
+        : {}),
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
@@ -212,9 +250,39 @@ export class SnapsortStack extends cdk.Stack {
           // Image keys never change, and the objects carry their own year-long Cache-Control.
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
           responseHeadersPolicy: imageHeaders,
+          functionAssociations: imageFunctions,
         },
       },
     });
+
+    // ---- Domain: addresses and mail ----
+    if (domain) {
+      const zone = hostedZone(this, domain);
+      const target = route53.RecordTarget.fromAlias(
+        new targets.CloudFrontTarget(distribution),
+      );
+      for (const [name, recordName] of [
+        ['Apex', domain.name],
+        ['Www', `www.${domain.name}`],
+      ] as const) {
+        new route53.ARecord(this, `${name}A`, { zone, recordName, target });
+        new route53.AaaaRecord(this, `${name}Aaaa`, {
+          zone,
+          recordName,
+          target,
+        });
+      }
+      // Also writes the Easy DKIM CNAMEs and the MAIL FROM MX and SPF records.
+      new ses.EmailIdentity(this, 'MailIdentity', {
+        identity: ses.Identity.publicHostedZone(zone),
+        mailFromDomain: `mail.${domain.name}`,
+      });
+      new route53.TxtRecord(this, 'Dmarc', {
+        zone,
+        recordName: `_dmarc.${domain.name}`,
+        values: ['v=DMARC1; p=none'],
+      });
+    }
 
     new cdk.CfnOutput(this, 'DistributionDomain', {
       value: distribution.distributionDomainName,
@@ -225,4 +293,24 @@ export class SnapsortStack extends cdk.Stack {
     });
     new cdk.CfnOutput(this, 'TableName', { value: table.tableName });
   }
+}
+
+/** CloudFront Function code: a permanent redirect from www.<domain> to <domain>. */
+function wwwRedirect(domain: string) {
+  return `  var host = request.headers.host;
+  if (host && host.value === 'www.${domain}') {
+    var query = [];
+    for (var key in request.querystring) {
+      var entry = request.querystring[key];
+      var values = entry.multiValue || [entry];
+      for (var i = 0; i < values.length; i++) query.push(key + '=' + values[i].value);
+    }
+    var location = 'https://${domain}' + request.uri + (query.length ? '?' + query.join('&') : '');
+    return {
+      statusCode: 301,
+      statusDescription: 'Moved Permanently',
+      headers: { location: { value: location } },
+    };
+  }
+`;
 }

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import * as cdk from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import { describe, expect, it } from 'vitest';
 import { tableDefinition } from '../../backend/src/db/table';
 import { SnapsortStack } from '../lib/snapsort-stack';
@@ -90,5 +91,72 @@ describe('SnapsortStack', () => {
         RestrictPublicBuckets: true,
       });
     }
+  });
+});
+
+describe('SnapsortStack with a domain', () => {
+  const stack = new cdk.Stack(new cdk.App(), 'Cert');
+  const withDomain = Template.fromStack(
+    new SnapsortStack(new cdk.App(), 'Test', {
+      codeDir: fileURLToPath(new URL('../lib', import.meta.url)),
+      domain: {
+        name: 'example.com',
+        hostedZoneId: 'Z123',
+        certificate: acm.Certificate.fromCertificateArn(
+          stack,
+          'C',
+          'arn:aws:acm:us-east-1:111111111111:certificate/x',
+        ),
+      },
+    }),
+  );
+  const functions = Object.values(
+    withDomain.findResources('AWS::CloudFront::Function'),
+  ).map((f) => f.Properties.FunctionCode as string);
+
+  /** Runs one of the CloudFront functions on a request. */
+  const run = (code: string, host: string, uri: string, querystring = {}) =>
+    new Function(`${code}\nreturn handler;`)()({
+      viewer: { ip: '192.0.2.1' },
+      request: { uri, querystring, headers: { host: { value: host } } },
+    });
+
+  it('serves the apex and www, with one function on each behaviour', () => {
+    const config = Object.values(
+      withDomain.findResources('AWS::CloudFront::Distribution'),
+    )[0]!.Properties.DistributionConfig;
+    expect(config.Aliases).toEqual(['example.com', 'www.example.com']);
+    for (const behaviour of [
+      config.DefaultCacheBehavior,
+      ...config.CacheBehaviors,
+    ])
+      expect(behaviour.FunctionAssociations).toHaveLength(1);
+    withDomain.resourceCountIs('AWS::Route53::RecordSet', 10);
+  });
+
+  it('redirects www to the apex, keeping path and query', () => {
+    expect(functions).toHaveLength(3);
+    for (const code of functions) {
+      const response = run(code, 'www.example.com', '/j/abc', {
+        a: { value: '1' },
+        b: { value: '2', multiValue: [{ value: '2' }, { value: '3' }] },
+      });
+      expect(response.statusCode).toBe(301);
+      expect(response.headers.location.value).toBe(
+        'https://example.com/j/abc?a=1&b=2&b=3',
+      );
+      expect(run(code, 'd111.cloudfront.net', '/x.js').uri).toBe('/x.js');
+    }
+  });
+
+  it('sends mail from the domain', () => {
+    withDomain.hasResourceProperties('AWS::SES::EmailIdentity', {
+      EmailIdentity: 'example.com',
+      MailFromAttributes: { MailFromDomain: 'mail.example.com' },
+    });
+    withDomain.hasResourceProperties('AWS::Route53::RecordSet', {
+      Name: '_dmarc.example.com.',
+      Type: 'TXT',
+    });
   });
 });

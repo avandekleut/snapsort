@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import * as cdk from 'aws-cdk-lib';
 import { bundleBackend } from '../lib/bundle';
+import { CertificateStack } from '../lib/certificate-stack';
 import { SnapsortStack } from '../lib/snapsort-stack';
 
 // Bundle the Lambda first (esbuild is async), then describe the stack.
@@ -10,6 +11,23 @@ await bundleBackend(
   codeDir,
 );
 
-// No env: the stack is environment-agnostic, so `cdk synth` needs no credentials.
+// The one account deploys go to, spelled out because the two stacks are in
+// different regions. Nothing is looked up, so `cdk synth` needs no credentials.
+const account = '<account-id>';
+const domain = {
+  name: 'snapsort.page',
+  hostedZoneId: '<hosted-zone-id>',
+};
+
 const app = new cdk.App();
-new SnapsortStack(app, 'Snapsort', { codeDir });
+const { certificate } = new CertificateStack(app, 'SnapsortCert', {
+  env: { account, region: 'us-east-1' },
+  crossRegionReferences: true,
+  domain,
+});
+new SnapsortStack(app, 'Snapsort', {
+  env: { account, region: 'ca-central-1' },
+  crossRegionReferences: true,
+  codeDir,
+  domain: { ...domain, certificate },
+});

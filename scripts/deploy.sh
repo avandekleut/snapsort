@@ -33,13 +33,22 @@ cd "$ROOT/packages/infrastructure"
 outputs() { aws cloudformation describe-stacks --stack-name "$STACK" \
   --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text 2>/dev/null || true; }
 
+# The certificate stack is in us-east-1, which needs CDK's bootstrap once too.
+aws cloudformation describe-stacks --region us-east-1 --stack-name CDKToolkit >/dev/null 2>&1 ||
+  npx cdk bootstrap "aws://$ACCOUNT/us-east-1"
+
 cdk_deploy() {
+  # The CloudFront address keeps working beside AppUrl (empty before the first deploy).
+  local domain extra="$1"
+  domain=$(outputs DistributionDomain)
+  if [ -n "$domain" ] && [ "$domain" != "None" ]; then extra="https://$domain"; fi
   npx cdk deploy "$STACK" --require-approval never --outputs-file "$ROOT/packages/infrastructure/dist/outputs.json" \
-    --parameters "AppUrl=$1" \
-    --parameters "SessionSecret=$SESSION_SECRET" \
-    --parameters "OriginSecret=$ORIGIN_SECRET" \
-    --parameters "MailFrom=$MAIL_FROM" \
-    --parameters "SesIdentityArn=$SES_IDENTITY_ARN"
+    --parameters "$STACK:AppUrl=$1" \
+    --parameters "$STACK:ExtraOrigin=$extra" \
+    --parameters "$STACK:SessionSecret=$SESSION_SECRET" \
+    --parameters "$STACK:OriginSecret=$ORIGIN_SECRET" \
+    --parameters "$STACK:MailFrom=$MAIL_FROM" \
+    --parameters "$STACK:SesIdentityArn=$SES_IDENTITY_ARN"
 }
 
 echo "== web build"
@@ -72,4 +81,4 @@ aws s3 cp "$DIST_DIR/index.html" "s3://$BUCKET/index.html" \
 
 echo "== invalidate $DIST"
 aws cloudfront create-invalidation --distribution-id "$DIST" --paths '/*' --query Invalidation.Id --output text
-echo "Live: https://$DOMAIN"
+echo "Live: $APP_URL (also https://$DOMAIN)"
