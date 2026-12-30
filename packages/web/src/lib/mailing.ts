@@ -7,6 +7,7 @@ interface MailSummary {
   noEmail: number;
   finished: number;
   recentlyReminded: number;
+  suppressed: number;
   failed: number;
 }
 
@@ -21,6 +22,7 @@ function describe(s: MailSummary, what: string): string {
     s.recentlyReminded && `${s.recentlyReminded} reminded today already`,
     s.optedOut && `${s.optedOut} turned emails off`,
     s.noEmail && `${s.noEmail} without an email address`,
+    s.suppressed && `${s.suppressed} can’t be emailed`,
     s.failed && `${s.failed} failed`,
   ].filter(Boolean);
   return skipped.length ? `${head} (${skipped.join(', ')})` : head;

@@ -41,6 +41,10 @@ import {
   peekHits,
 } from '../db/users';
 import { inviteEmail, oneLine } from '../email/templates';
+import {
+  SUPPRESSED_MESSAGE,
+  SuppressedAddressError,
+} from '../mail-suppression';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
 import { newInviteCode, sha256 } from '../ids';
@@ -403,7 +407,7 @@ export function peopleRoutes(deps: Deps) {
                     }),
                   });
                   results.push({ ...shown(t), status: 'sent' });
-                } catch {
+                } catch (error) {
                   await deleteEmailInvite(
                     db,
                     list.id,
@@ -412,7 +416,10 @@ export function peopleRoutes(deps: Deps) {
                   results.push({
                     ...shown(t),
                     status: 'failed',
-                    message: 'The email could not be sent',
+                    message:
+                      error instanceof SuppressedAddressError
+                        ? SUPPRESSED_MESSAGE
+                        : 'The email could not be sent',
                   });
                 }
               }),
@@ -453,7 +460,9 @@ export function peopleRoutes(deps: Deps) {
               url: `${config.APP_URL}${invitePath(token)}`,
             }),
           });
-        } catch {
+        } catch (error) {
+          if (error instanceof SuppressedAddressError)
+            throw new ApiError(422, 'email_failed', SUPPRESSED_MESSAGE);
           throw new ApiError(
             502,
             'email_failed',

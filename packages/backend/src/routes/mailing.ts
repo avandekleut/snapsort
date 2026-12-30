@@ -23,6 +23,7 @@ import {
 } from '../email/templates';
 import { ApiError } from '../errors';
 import { myResultsOf } from './results';
+import { SuppressedAddressError } from '../mail-suppression';
 import type { SessionEnv } from '../session';
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -37,6 +38,8 @@ export interface MailSummary {
   /** Reminder only: already finished, or reminded in the last day. */
   finished: number;
   recentlyReminded: number;
+  /** Earlier mail to them bounced or was marked as spam. */
+  suppressed: number;
   failed: number;
 }
 
@@ -46,6 +49,7 @@ const emptySummary = (): MailSummary => ({
   noEmail: 0,
   finished: 0,
   recentlyReminded: 0,
+  suppressed: 0,
   failed: 0,
 });
 
@@ -144,6 +148,8 @@ export function mailingRoutes(deps: Deps) {
           });
           summary.sent++;
         } catch (error) {
+          if (error instanceof SuppressedAddressError)
+            return void summary.suppressed++;
           console.error('Results email failed to send', error);
           summary.failed++;
         }
@@ -190,8 +196,10 @@ export function mailingRoutes(deps: Deps) {
           });
           summary.sent++;
         } catch (error) {
-          console.error('Reminder email failed to send', error);
           await releaseReminder(db, list.id, m.userId, at);
+          if (error instanceof SuppressedAddressError)
+            return void summary.suppressed++;
+          console.error('Reminder email failed to send', error);
           summary.failed++;
         }
       });

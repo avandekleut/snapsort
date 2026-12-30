@@ -5,6 +5,7 @@ import type { Config } from './config';
 import type { Deps } from './deps';
 import { ApiError } from './errors';
 import { ensureUser } from './db/users';
+import { suppressingMailer } from './mail-suppression';
 import { emailRoutes, linkRoutes } from './routes/auth';
 import { devRoutes } from './routes/dev';
 import { imageRoutes } from './routes/images';
@@ -35,7 +36,9 @@ export function originAllowed(
   }
 }
 
-export function createApp(deps: Deps) {
+export function createApp(given: Deps) {
+  // No route can email an address that bounced or complained.
+  const deps = { ...given, mailer: suppressingMailer(given.db, given.mailer) };
   const { config } = deps;
   const session = sessionMiddleware(config, deps.db);
 

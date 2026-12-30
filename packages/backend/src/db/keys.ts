@@ -8,6 +8,11 @@ export const keys = {
     PK: `LINKBIND#${binderHash}`,
     SK: 'LINKBIND',
   }),
+  /** An address (its hash) that bounced or complained: never emailed again. */
+  suppressed: (addressHash: string) => ({
+    PK: `SUPPRESS#${addressHash}`,
+    SK: 'SUPPRESS',
+  }),
   rate: (scope: string) => ({ PK: `RATE#${scope}`, SK: 'RATE' }),
   list: (id: string) => ({ PK: `LIST#${id}`, SK: 'META' }),
   listPartition: (id: string) => `LIST#${id}`,

@@ -23,6 +23,10 @@ import {
 import { mergeAnonymousUser, type MergeResult } from '../db/merge';
 import { signInEmail } from '../email/templates';
 import { claimEmailInvites } from '../linked-invites';
+import {
+  SUPPRESSED_MESSAGE,
+  SuppressedAddressError,
+} from '../mail-suppression';
 import { ApiError } from '../errors';
 import { validate as http } from '../http';
 import { hmac, newCode, newToken, safeEqual, sha256 } from '../ids';
@@ -336,6 +340,8 @@ export function emailRoutes(deps: Deps) {
           }),
         });
       } catch (error) {
+        if (error instanceof SuppressedAddressError)
+          throw new ApiError(422, 'email_failed', SUPPRESSED_MESSAGE);
         // The real cause (SES MessageRejected, a bad sender, a network error)
         // goes to the log; the person only learns that the email didn't go.
         console.error('Sign-in email failed to send', error);
