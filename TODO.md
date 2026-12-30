@@ -31,12 +31,12 @@ this is the backlog. Remove an item in the same commit that does it.
    end to end. To test in the sandbox, verify the recipient and widen
    `SesIdentityArn` to `identity/*`: SES also checks the permission against a
    verified recipient.
-13. Inbound mail for snapsort.page (forwarding for `hello@`): replies go nowhere
-   yet, and nor do SES's forwarded bounce and complaint notices.
-14. Handle bounces and complaints (SES event destination or SNS) and alarm on
-   the reputation metrics.
-15. DMARC is `p=none` with no report address; tighten it once mail has flowed.
-10. Fill in the contact address on the privacy page (marked `TODO` in
+10. Inbound mail for snapsort.page (forwarding for `hello@`): replies go nowhere
+    yet, and nor do SES's forwarded bounce and complaint notices.
+11. Handle bounces and complaints (SES event destination or SNS) and alarm on
+    the reputation metrics.
+12. DMARC is `p=none` with no report address; tighten it once mail has flowed.
+13. Fill in the contact address on the privacy page (marked `TODO` in
     `packages/web/src/pages/privacy.tsx`).
 
 ## Ranking screen
