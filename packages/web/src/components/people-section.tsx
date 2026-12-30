@@ -98,8 +98,8 @@ export function Sub({
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-medium">{title}</h3>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {children}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
