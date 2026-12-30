@@ -49,6 +49,11 @@ LAN address>:5183`. Vite proxies `/api`, `/img` and `/s3`, so one origin
   expired the owner runs `aws sso login --profile personal`). Never use the
   default credentials or the `work` profile. The script refuses any other
   account.
+- Two stacks: `Snapsort` (ca-central-1) and `SnapsortCert` (us-east-1, the
+  CloudFront certificate for snapsort.page), deployed together. The script
+  bootstraps CDK in us-east-1 if it isn't. The hosted zone came with the domain
+  registration: CDK only adds records to it (site aliases, DKIM, MAIL FROM,
+  DMARC), and nothing should touch its NS or SOA records or the registration.
 - `yarn deploy` (root) is the only way to deploy: production web build, `cdk
   deploy`, upload of the site to the site bucket (`assets/` (hashed) with a year of
   cache, `index.html` no-cache, other files an hour), CloudFront invalidation. Never run `cdk
@@ -57,5 +62,6 @@ LAN address>:5183`. Vite proxies `/api`, `/img` and `/s3`, so one origin
   (chmod 600, outside the repo; the script creates it on the first run). Never
   print or commit them. `AppUrl`, `MailFrom` and `SesIdentityArn` are in the
   same file; edit it and run `yarn deploy` again to change them.
-- First deploy has `AppUrl` set to the CloudFront domain (read from the stack
-  output on a second pass), so the uploads bucket CORS and links in emails match.
+- `AppUrl` is `https://snapsort.page`; the script passes the CloudFront address
+  as `ExtraOrigin` so it keeps working too. A config with the placeholder
+  `AppUrl` gets the CloudFront address on a second pass.

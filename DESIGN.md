@@ -1253,6 +1253,22 @@ beyond the text above:
   Lambda only accepts requests that carry CloudFront's secret header.
   Locally: the same app on Node (`packages/backend/src/node.ts`), DynamoDB
   Local, MinIO and Mailpit in Docker. See Data model and API below.
+- **Domain (2026-12-30): `snapsort.page`,** registered in Route 53 in the
+  account the site is deployed to. CloudFront serves the apex; a
+  viewer-request function on every behaviour sends `www` there (301, path and
+  query kept). The certificate is in its own us-east-1 stack (`SnapsortCert`),
+  as CloudFront requires, passed to `Snapsort` by a weak cross-region
+  reference. `AppUrl` is `https://snapsort.page`. The `*.cloudfront.net`
+  address still serves the site and may make changes and upload (the
+  `ExtraOrigin` parameter), but it is a separate browser origin: a session or
+  guest lists made there don't carry over, email links point at the domain, and
+  signing in from there works only by typing the code.
+- **Mail** goes from `snapsort <hello@snapsort.page>` through SES in
+  ca-central-1: Easy DKIM, custom MAIL FROM `mail.snapsort.page` (MX and SPF),
+  DMARC `p=none` with no report address yet. Nothing receives mail at the
+  domain, so replies (and SES's forwarded bounce and complaint notices) go
+  nowhere. Bounces and complaints rely on SES's account suppression list; the
+  app doesn't process them.
 - Not used: NestJS, Kysely and Postgres (cost of an always-on database), and
   ts-rest (archived in October 2026).
 - **Where things live in the web app.** `lib/api.ts` is the Hono RPC client
@@ -1634,7 +1650,8 @@ adds, replaces or removes one item's image.
 
 ## Still to discuss
 
-1. Going live: AWS account, domain, SES production access, deploy pipeline.
+1. Going live: SES production access, inbound mail, deploy pipeline (account
+   and domain are done).
 2. Voting modes (built, see Round mode: voting).
 3. Installing as an app (PWA) and offline use (later).
 
