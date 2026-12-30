@@ -8,7 +8,12 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
-import { IMAGE_CONTENT_TYPE, LIMITS, type ImageSize } from 'shared';
+import {
+  IMAGE_CONTENT_TYPES,
+  LIMITS,
+  type ImageContentType,
+  type ImageSize,
+} from 'shared';
 import { ApiError } from './errors';
 import { newId } from './ids';
 import type { Config } from './config';
@@ -16,13 +21,27 @@ import type { Config } from './config';
 const SIZES: ImageSize[] = ['full', 'thumb'];
 const UPLOAD_SECONDS = 300;
 
+/** The bytes each allowed type must start with, whatever a file claims to be. */
+const LOOKS_LIKE: Record<ImageContentType, (bytes: Buffer) => boolean> = {
+  'image/webp': (b) =>
+    b.toString('latin1', 0, 4) === 'RIFF' &&
+    b.toString('latin1', 8, 12) === 'WEBP',
+  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+};
+
+const isImageType = (type: string | undefined): type is ImageContentType =>
+  (IMAGE_CONTENT_TYPES as readonly string[]).includes(type ?? '');
+
 const tmpKey = (listId: string, uploadId: string, size: ImageSize) =>
   `tmp/${listId}/${uploadId}/${size}`;
 const imageKey = (listId: string, key: string, size: ImageSize) =>
   `img/lists/${listId}/${key}/${size}`;
 
 export interface Storage {
-  presignUpload(listId: string): Promise<{
+  presignUpload(
+    listId: string,
+    contentType: ImageContentType,
+  ): Promise<{
     uploadId: string;
     full: { url: string; fields: Record<string, string> };
     thumb: { url: string; fields: Record<string, string> };
@@ -94,7 +113,7 @@ export function createStorage(config: Config): Storage {
   }
 
   return {
-    async presignUpload(listId) {
+    async presignUpload(listId, contentType) {
       const uploadId = newId();
       const [full, thumb] = await Promise.all(
         SIZES.map((size) =>
@@ -102,10 +121,10 @@ export function createStorage(config: Config): Storage {
             Bucket,
             Key: tmpKey(listId, uploadId, size),
             Expires: UPLOAD_SECONDS,
-            Fields: { 'Content-Type': IMAGE_CONTENT_TYPE },
+            Fields: { 'Content-Type': contentType },
             Conditions: [
               ['content-length-range', 1, LIMITS.imageBytes],
-              ['eq', '$Content-Type', IMAGE_CONTENT_TYPE],
+              ['eq', '$Content-Type', contentType],
             ],
           }),
         ),
@@ -132,6 +151,7 @@ export function createStorage(config: Config): Storage {
 
     async promote(listId, uploadId) {
       const key = newId();
+      const types = {} as Record<ImageSize, ImageContentType>;
       for (const size of SIZES) {
         const source = tmpKey(listId, uploadId, size);
         const meta = await head(source);
@@ -142,10 +162,11 @@ export function createStorage(config: Config): Storage {
             `The ${size} file was not uploaded`,
           );
         }
+        const type = meta.ContentType;
         if (
           (meta.ContentLength ?? 0) < 1 ||
           (meta.ContentLength ?? 0) > LIMITS.imageBytes ||
-          meta.ContentType !== IMAGE_CONTENT_TYPE
+          !isImageType(type)
         ) {
           throw new ApiError(
             422,
@@ -153,20 +174,19 @@ export function createStorage(config: Config): Storage {
             `The ${size} file is not an allowed image`,
           );
         }
-        // The file must really be WebP (RIFF....WEBP), whatever it claims.
+        // The file must really be what it claims.
         const first = await s3.send(
           new GetObjectCommand({ Bucket, Key: source, Range: 'bytes=0-11' }),
         );
         const bytes = await first.Body!.transformToByteArray();
-        const text = (a: number, b: number) =>
-          Buffer.from(bytes.slice(a, b)).toString('latin1');
-        if (text(0, 4) !== 'RIFF' || text(8, 12) !== 'WEBP') {
+        if (!LOOKS_LIKE[type](Buffer.from(bytes))) {
           throw new ApiError(
             422,
             'upload_invalid',
-            `The ${size} file is not a WebP image`,
+            `The ${size} file is not a valid ${type} image`,
           );
         }
+        types[size] = type;
       }
       for (const size of SIZES) {
         await s3.send(
@@ -175,7 +195,7 @@ export function createStorage(config: Config): Storage {
             CopySource: `${Bucket}/${tmpKey(listId, uploadId, size)}`,
             Key: imageKey(listId, key, size),
             MetadataDirective: 'REPLACE',
-            ContentType: IMAGE_CONTENT_TYPE,
+            ContentType: types[size],
             CacheControl: 'public, max-age=31536000, immutable',
           }),
         );

@@ -1547,10 +1547,15 @@ the uploaded image first, then the link, then the label's first letter.
 
 **Final design**
 
-- Resize in the browser to two WebP files: about 1200px for the compare
-  screen, about 200px for list rows.
-- Upload straight to S3 with a presigned POST: images only, under 2 MB, under
-  the list's folder.
+- Resize in the browser to two files: about 1200px for the compare screen,
+  about 200px for list rows. WebP where the browser can encode it; Safari
+  (iPhone and Mac) can't, and sends JPEG, with transparent areas made white.
+- Upload straight to S3 with a presigned POST: one WebP or JPEG file of the
+  type named when asking, under 2 MB, at a fixed key under the list's folder.
+  The server checks the first bytes match the type before attaching it. Keys
+  have no extension; the stored Content-Type is what `/img` serves.
+- The browser tries to open any picture file, HEIC included, and says why when
+  it can't.
 - Serve through the site's CloudFront at `/img/*`, cached for a year, with
   immutable keys.
 - DynamoDB stores only the image key plus an optional ~30-byte thumbhash

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { attachImageSchema } from 'shared';
+import { attachImageSchema, presignImageSchema } from 'shared';
 import { requireList } from '../access';
 import type { Deps } from '../deps';
 import { countHit } from '../db/users';
@@ -13,9 +13,10 @@ const UPLOADS_PER_HOUR = 300;
 export function imageRoutes({ db, storage }: Deps) {
   return (
     new Hono<SessionEnv>()
-      // Step 1: get two presigned POSTs (full and thumb), which allow one WebP
-      // file each, under 2 MB, at a fixed key under tmp/.
-      .post('/:id/images', async (c) => {
+      // Step 1: get two presigned POSTs (full and thumb), which allow one file
+      // each of the named type (WebP or JPEG), under 2 MB, at a fixed key under
+      // tmp/.
+      .post('/:id/images', validate('json', presignImageSchema), async (c) => {
         const userId = userOf(c);
         const list = await requireList(db, c.req.param('id'), userId, 'edit');
         if ((await countHit(db, `upload:${userId}`)) > UPLOADS_PER_HOUR) {
@@ -25,7 +26,8 @@ export function imageRoutes({ db, storage }: Deps) {
             'Too many uploads, try again later',
           );
         }
-        return c.json(await storage.presignUpload(list.id));
+        const { contentType } = c.req.valid('json');
+        return c.json(await storage.presignUpload(list.id, contentType));
       })
       // Step 2: attach the uploaded pair to an item. This checks the files,
       // moves them out of tmp/ (where they would be deleted in a day) and

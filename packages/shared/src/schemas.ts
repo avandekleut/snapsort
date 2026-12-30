@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LIMITS } from './limits';
+import { LIMITS, IMAGE_CONTENT_TYPES } from './limits';
 
 /** Ids are opaque strings made by the server (12 url-safe characters). */
 export const idSchema = z
@@ -730,6 +730,11 @@ export const uploadTicketSchema = z.object({
   expiresInSeconds: z.number().int(),
 });
 export type UploadTicket = z.infer<typeof uploadTicketSchema>;
+
+/** Which type the two files about to be uploaded are. */
+export const presignImageSchema = z.object({
+  contentType: z.enum(IMAGE_CONTENT_TYPES).default('image/webp'),
+});
 
 export const attachImageSchema = z.object({
   uploadId: idSchema,

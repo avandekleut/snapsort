@@ -10,6 +10,13 @@ function webp(bytes = 64): Uint8Array {
   return data;
 }
 
+/** Likewise for JPEG: its first three bytes. */
+function jpeg(bytes = 64): Uint8Array {
+  const data = new Uint8Array(bytes);
+  data.set([0xff, 0xd8, 0xff, 0xe0], 0);
+  return data;
+}
+
 type Post = { url: string; fields: Record<string, string> };
 
 async function upload(
@@ -98,6 +105,57 @@ describe('image upload', () => {
     expect(read.body.items.find((i: any) => i.id === itemId).imageKey).toBe(
       key,
     );
+  });
+
+  it('takes JPEG from a browser that cannot encode WebP, and serves it as JPEG', async () => {
+    const { alice, listId, itemId } = await setup();
+    const { body: ticket } = await alice.json(`/api/lists/${listId}/images`, {
+      json: { contentType: 'image/jpeg' },
+    });
+    expect(ticket.full.fields['Content-Type']).toBe('image/jpeg');
+    expect((await upload(ticket.full, jpeg(200))).status).toBeLessThan(300);
+    expect((await upload(ticket.thumb, jpeg(100))).status).toBeLessThan(300);
+    const attached = await alice.json(
+      `/api/lists/${listId}/items/${itemId}/image`,
+      { method: 'PUT', json: { uploadId: ticket.uploadId } },
+    );
+    expect(attached.status).toBe(200);
+    for (const size of ['full', 'thumb'] as const) {
+      const served = await app.request(
+        imagePath(listId, attached.body.item.imageKey, size),
+      );
+      expect(served.status).toBe(200);
+      expect(served.headers.get('content-type')).toBe('image/jpeg');
+      expect(served.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+  });
+
+  it('allows no type but WebP and JPEG, and only the one asked for', async () => {
+    const { alice, listId, itemId } = await setup();
+    const presign = (contentType: string) =>
+      alice.json(`/api/lists/${listId}/images`, { json: { contentType } });
+    for (const type of [
+      'image/png',
+      'image/heic',
+      'image/svg+xml',
+      'text/html',
+    ])
+      expect((await presign(type)).status).toBe(400);
+
+    const { body: ticket } = await presign('image/jpeg');
+    const swapped = await upload(ticket.full, webp(), {
+      contentType: 'image/webp',
+    });
+    expect(swapped.status).toBeGreaterThanOrEqual(400);
+    // Claims JPEG, holds something else.
+    await upload(ticket.full, webp());
+    await upload(ticket.thumb, jpeg());
+    const fake = await alice.json(
+      `/api/lists/${listId}/items/${itemId}/image`,
+      { method: 'PUT', json: { uploadId: ticket.uploadId } },
+    );
+    expect(fake.status).toBe(422);
+    expect(fake.body.error.code).toBe('upload_invalid');
   });
 
   it('replaces an image, deleting the old files, and removes it with the item', async () => {
@@ -231,7 +289,7 @@ describe('image upload', () => {
     expect(empty.status).toBeGreaterThanOrEqual(400);
   });
 
-  it('refuses to attach missing, oversized-by-lie or non-WebP uploads', async () => {
+  it('refuses to attach missing, oversized-by-lie or mislabelled uploads', async () => {
     const { alice, listId, itemId, ticket } = await setup();
     const attach = (uploadId: string) =>
       alice.json(`/api/lists/${listId}/items/${itemId}/image`, {
@@ -293,7 +351,7 @@ describe('upload URLs for a phone on the network', () => {
   it('are paths on the site when S3_PUBLIC_PATH is set, and still work with the same fields', async () => {
     const { makeDeps } = await import('./helpers');
     const local = makeDeps({ S3_PUBLIC_PATH: '/s3' });
-    const ticket = await local.storage.presignUpload('listx');
+    const ticket = await local.storage.presignUpload('listx', 'image/webp');
     expect(ticket.full.url).toBe('/s3/snapsort-test');
     expect(ticket.thumb.url).toBe('/s3/snapsort-test');
     expect(ticket.full.fields.key).toBe(`tmp/listx/${ticket.uploadId}/full`);

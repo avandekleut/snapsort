@@ -43,4 +43,9 @@ export const LIMITS = {
   linkCodeAttempts: 5,
 } as const;
 
-export const IMAGE_CONTENT_TYPE = 'image/webp';
+/**
+ * What an uploaded picture may be. WebP where the browser can encode it; JPEG
+ * where it can't (Safari, on iPhone and Mac).
+ */
+export const IMAGE_CONTENT_TYPES = ['image/webp', 'image/jpeg'] as const;
+export type ImageContentType = (typeof IMAGE_CONTENT_TYPES)[number];
