@@ -1265,10 +1265,27 @@ beyond the text above:
   signing in from there works only by typing the code.
 - **Mail** goes from `snapsort <hello@snapsort.page>` through SES in
   ca-central-1: Easy DKIM, custom MAIL FROM `mail.snapsort.page` (MX and SPF),
-  DMARC `p=none` with no report address yet. Nothing receives mail at the
-  domain, so replies (and SES's forwarded bounce and complaint notices) go
-  nowhere. Bounces and complaints rely on SES's account suppression list; the
-  app doesn't process them.
+  DMARC `p=none` with no report address yet.
+- **Inbound mail** (2026-12-30): the apex MX points at SES receiving in
+  ca-central-1. Mail to `hello@`, `postmaster@` and `abuse@` is stored in a
+  private bucket (deleted after 30 days) and a Lambda forwards it to the owner
+  (`ForwardTo`, from `FORWARD_TO` in `deploy.env`; not in the repo). The
+  forward comes from `hello@snapsort.page` with the sender's address in the
+  display name, Reply-To set to the sender (or their Reply-To), subject and body
+  unchanged. Mail SES marks as spam or a virus isn't forwarded. Over 10 MB, the
+  owner gets a short notice naming the stored copy instead. Replying from the
+  owner's mailbox sends from the owner's own address, not `hello@`.
+- **Bounces and complaints:** the domain identity's default configuration set
+  publishes them to SNS, and a Lambda records hard (permanent) bounces and
+  complaints as a hash of the address (`SUPPRESS#`, kept after account
+  deletion). The app's mailer checks it before every send: sign-in answers 422
+  `email_failed` saying the address can't be emailed, an invite is reported as
+  failed, and reminders and results count them as `suppressed`. SES's account
+  suppression list (bounces and complaints) backs it up. Email feedback
+  forwarding is off and nobody is mailed per event. To allow an address again,
+  delete its `SUPPRESS#` row and remove it from SES's suppression list.
+- **Reputation alarms:** CloudWatch emails the owner when the account's bounce
+  rate passes 5% or its complaint rate 0.1%.
 - Not used: NestJS, Kysely and Postgres (cost of an always-on database), and
   ts-rest (archived in October 2026).
 - **Where things live in the web app.** `lib/api.ts` is the Hono RPC client
@@ -1351,21 +1368,22 @@ that knows the layout.
 
 ### Items
 
-| Item         | PK            | SK                            | GSI1PK                | GSI1SK       | Holds                                                                         |
-| ------------ | ------------- | ----------------------------- | --------------------- | ------------ | ----------------------------------------------------------------------------- |
-| User         | `USER#<u>`    | `PROFILE`                     |                       |              | email (once confirmed), createdAt                                             |
-| Email        | `EMAIL#<e>`   | `EMAIL`                       |                       |              | userId (uniqueness and lookup by address)                                     |
-| Magic link   | `LINK#<hash>` | `LINK`                        |                       |              | userId of the requester, email, `ttl` (SHA-256 of the token)                  |
-| Rate counter | `RATE#<s>`    | `RATE`                        |                       |              | count, `ttl`; `<s>` is `<what>:<who>:<window>`, e.g. `join-miss:<ip>:600:<n>` |
-| List         | `LIST#<l>`    | `META`                        | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, memberCount, ownerId, timestamps                   |
-| Item         | `LIST#<l>`    | `ITEM#<i>`                    |                       |              | label, copies, details, image link, imageKey, thumbhash, position             |
-| Ranking      | `LIST#<l>`    | `RANK#<u>`                    | `USER#<u>`            | `RANK#<l>`   | the person's whole ranking state, `version`, updatedAt                        |
-| Member       | `LIST#<l>`    | `MEMBER#<u>`                  | `USER#<u>`            | `MEMBER#<l>` | name, how they joined (link or email invite), joinedAt                        |
-| Gone         | `LIST#<l>`    | `GONE#<u>`                    | `USER#<u>`            | `GONE#<l>`   | `how` (`removed` or `left`), at: why a person isn't in the list any more      |
-| Draft run    | `LIST#<l>`    | `RESULT`                      |                       |              | latest run: runId, seed, settings used, who counted, counts, ranking versions |
-| Run data     | `LIST#<l>`    | `RESULTDATA#<run>#<a\|s>#<n>` |                       |              | chunks of JSON: the result (`a`) and the rankings it used (`s`)               |
-| Invite link  | `LIST#<l>`    | `INVITE#<i>`                  | `JOIN#<sha256 token>` | `JOIN`       | label, token, expiry, max uses, joinCount, enabled                            |
-| Email invite | `LIST#<l>`    | `EMAILINV#<hash>`             |                       |              | address, token hash, sentAt, joined user                                      |
+| Item         | PK             | SK                            | GSI1PK                | GSI1SK       | Holds                                                                         |
+| ------------ | -------------- | ----------------------------- | --------------------- | ------------ | ----------------------------------------------------------------------------- |
+| User         | `USER#<u>`     | `PROFILE`                     |                       |              | email (once confirmed), createdAt                                             |
+| Email        | `EMAIL#<e>`    | `EMAIL`                       |                       |              | userId (uniqueness and lookup by address)                                     |
+| Magic link   | `LINK#<hash>`  | `LINK`                        |                       |              | userId of the requester, email, `ttl` (SHA-256 of the token)                  |
+| Rate counter | `RATE#<s>`     | `RATE`                        |                       |              | count, `ttl`; `<s>` is `<what>:<who>:<window>`, e.g. `join-miss:<ip>:600:<n>` |
+| List         | `LIST#<l>`     | `META`                        | `USER#<owner>`        | `LIST#<l>`   | name, settings, itemCount, memberCount, ownerId, timestamps                   |
+| Item         | `LIST#<l>`     | `ITEM#<i>`                    |                       |              | label, copies, details, image link, imageKey, thumbhash, position             |
+| Ranking      | `LIST#<l>`     | `RANK#<u>`                    | `USER#<u>`            | `RANK#<l>`   | the person's whole ranking state, `version`, updatedAt                        |
+| Member       | `LIST#<l>`     | `MEMBER#<u>`                  | `USER#<u>`            | `MEMBER#<l>` | name, how they joined (link or email invite), joinedAt                        |
+| Gone         | `LIST#<l>`     | `GONE#<u>`                    | `USER#<u>`            | `GONE#<l>`   | `how` (`removed` or `left`), at: why a person isn't in the list any more      |
+| Draft run    | `LIST#<l>`     | `RESULT`                      |                       |              | latest run: runId, seed, settings used, who counted, counts, ranking versions |
+| Run data     | `LIST#<l>`     | `RESULTDATA#<run>#<a\|s>#<n>` |                       |              | chunks of JSON: the result (`a`) and the rankings it used (`s`)               |
+| Invite link  | `LIST#<l>`     | `INVITE#<i>`                  | `JOIN#<sha256 token>` | `JOIN`       | label, token, expiry, max uses, joinCount, enabled                            |
+| Email invite | `LIST#<l>`     | `EMAILINV#<hash>`             |                       |              | address, token hash, sentAt, joined user                                      |
+| Suppressed   | `SUPPRESS#<h>` | `SUPPRESS`                    |                       |              | reason (bounce or complaint), at; `<h>` is SHA-256 of the address             |
 
 How each pattern is served:
 
@@ -1644,14 +1662,15 @@ adds, replaces or removes one item's image.
    the home page) says in plain words what is stored (lists, items, images,
    rankings, an email address if given), the two cookies (session; 15-minute
    sign-in binding), no trackers, that linked images load from other sites
-   (which see the viewer's IP address), that data lives with AWS, and how to
-   delete it ("Delete my account"). Its contact address is a marked `TODO` for
-   the owner to fill in; it doesn't name the owner.
+   (which see the viewer's IP address), that data lives with AWS, that a
+   hashed copy of a bounced or complained address is kept, that mail to us is
+   forwarded and stored 30 days, and how to delete it ("Delete my account").
+   The contact address is `hello@snapsort.page`; it doesn't name the owner.
 
 ## Still to discuss
 
-1. Going live: SES production access, inbound mail, deploy pipeline (account
-   and domain are done).
+1. Going live: SES production access, deploy pipeline (account, domain and
+   mail are done).
 2. Voting modes (built, see Round mode: voting).
 3. Installing as an app (PWA) and offline use (later).
 

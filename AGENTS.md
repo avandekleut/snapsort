@@ -55,13 +55,21 @@ LAN address>:5183`. Vite proxies `/api`, `/img` and `/s3`, so one origin
   registration: CDK only adds records to it (site aliases, DKIM, MAIL FROM,
   DMARC), and nothing should touch its NS or SOA records or the registration.
 - `yarn deploy` (root) is the only way to deploy: production web build, `cdk
-  deploy`, upload of the site to the site bucket (`assets/` (hashed) with a year of
+deploy`, upload of the site to the site bucket (`assets/` (hashed) with a year of
   cache, `index.html` no-cache, other files an hour), CloudFront invalidation. Never run `cdk
-  destroy` and never delete the retained table or buckets.
+destroy` and never delete the retained table or buckets.
 - Secrets (`SessionSecret`, `OriginSecret`) live in `~/.config/snapsort/deploy.env`
   (chmod 600, outside the repo; the script creates it on the first run). Never
-  print or commit them. `AppUrl`, `MailFrom` and `SesIdentityArn` are in the
-  same file; edit it and run `yarn deploy` again to change them.
+  print or commit them. `AppUrl`, `MailFrom`, `SesIdentityArn` and
+  `FORWARD_TO` (the owner's address: forwarded mail and alarms; required) are in
+  the same file; edit it and run `yarn deploy` again to change them.
 - `AppUrl` is `https://snapsort.page`; the script passes the CloudFront address
   as `ExtraOrigin` so it keeps working too. A config with the placeholder
   `AppUrl` gets the CloudFront address on a second pass.
+- After `cdk deploy` the script turns on SES's account suppression list and
+  activates the `snapsort-inbound` receipt rule set (only one can be active in
+  the region; it stops if another one is).
+- A new `FORWARD_TO` needs two clicks: SES's verification email (needed while
+  SES is in its sandbox) and SNS's subscription confirmation (alarms).
+- To test bounces and complaints, send from `hello@snapsort.page` to
+  `bounce@simulator.amazonses.com` or `complaint@simulator.amazonses.com`.

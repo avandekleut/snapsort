@@ -26,18 +26,11 @@ this is the backlog. Remove an item in the same commit that does it.
 ## Going live
 
 8. Per-IP limit on creating anonymous users (CloudFront WAF rule).
-9. Get SES production access (ca-central-1). Until then SES is in its sandbox
-   and only sends to verified addresses, so sign-in and invites are untested
-   end to end. To test in the sandbox, verify the recipient and widen
-   `SesIdentityArn` to `identity/*`: SES also checks the permission against a
-   verified recipient.
-10. Inbound mail for snapsort.page (forwarding for `hello@`): replies go nowhere
-    yet, and nor do SES's forwarded bounce and complaint notices.
-11. Handle bounces and complaints (SES event destination or SNS) and alarm on
-    the reputation metrics.
-12. DMARC is `p=none` with no report address; tighten it once mail has flowed.
-13. Fill in the contact address on the privacy page (marked `TODO` in
-    `packages/web/src/pages/privacy.tsx`).
+9. Get SES production access (ca-central-1): submit the drafted request. Until
+   then SES is in its sandbox and only sends to verified addresses, so sign-in
+   and invites to other people are untested end to end.
+10. Test forwarding end to end once the owner's address is verified.
+11. DMARC is `p=none` with no report address; tighten it once mail has flowed.
 
 ## Ranking screen
 
