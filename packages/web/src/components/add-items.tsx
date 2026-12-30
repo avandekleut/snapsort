@@ -1,4 +1,4 @@
-import { LoaderCircle, Plus, Upload, X } from 'lucide-react';
+import { ImagePlus, LoaderCircle, Upload, X } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -7,16 +7,12 @@ import {
   type FormEvent,
 } from 'react';
 import { ImportSheet } from '@/components/import-sheet';
+import { NamePhotos } from '@/components/name-photos';
 import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { queueAdd } from '@/lib/add-queue';
 import { messageOf } from '@/lib/api';
-import {
-  isImageFile,
-  nameFromFile,
-  prepareImage,
-  previewUrls,
-} from '@/lib/images';
+import { isImageFile, prepareImage, previewUrls } from '@/lib/images';
 import { parseLines } from '@/lib/import';
 import {
   finishRemove,
@@ -27,6 +23,7 @@ import {
 import { pasteKind } from '@/lib/paste';
 import { refreshPeople } from '@/lib/people';
 import { closeToast, showError, showToast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
 
 /** Items on their way to the server, shown faded until the list has them. */
 interface Sending {
@@ -49,24 +46,72 @@ function removeAdded(listId: string, added: Item[]) {
   })();
 }
 
-function addedToast(listId: string, added: Item[]) {
+function addedToast(listId: string, added: Item[], note = '') {
   showToast({
-    message: `Added ${plural(added.length)}`,
+    message: `Added ${plural(added.length)}${note}`,
     undo: () => removeAdded(listId, added),
   });
 }
 
 /**
+ * Files dragged from the computer onto the page go to `onFiles`, unless
+ * something open over the page is in the way. True while they are over it.
+ */
+function useFileDrop(onFiles: (files: File[]) => void): boolean {
+  const [dragging, setDragging] = useState(false);
+  const handle = useRef(onFiles);
+  useEffect(() => {
+    handle.current = onFiles;
+  });
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) =>
+      e.dataTransfer?.types.includes('Files') ?? false;
+    const covered = () =>
+      document.querySelector('[role="dialog"], dialog[open]') !== null;
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      // Otherwise the browser opens the file in place of the app.
+      e.preventDefault();
+      setDragging(!covered());
+    };
+    const leave = (e: DragEvent) => {
+      if (!e.relatedTarget) setDragging(false);
+    };
+    const drop = (e: DragEvent) => {
+      setDragging(false);
+      // Already taken by a drop target of its own (the Import sheet).
+      if (!hasFiles(e) || e.defaultPrevented) return;
+      e.preventDefault();
+      if (!covered()) handle.current([...e.dataTransfer!.files]);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, []);
+  return dragging;
+}
+
+/**
  * The end of the item list: a row to type items into (Enter adds and stays
- * for the next one; pasting several lines adds them all), and Import for
- * files.
+ * for the next one; pasting several lines adds them all) with a button for
+ * photos, and Import for spreadsheets.
  */
 export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
   const [text, setText] = useState('');
-  /** A pasted picture waiting for its name. */
+  /** A photo waiting in the row for its name. */
   const [picture, setPicture] = useState<NewItem | 'preparing' | null>(null);
   const [sending, setSending] = useState<Sending[]>([]);
   const [importing, setImporting] = useState(false);
+  /** Several photos being named one at a time. */
+  const [naming, setNaming] = useState<File[] | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  /** Only the latest photo chosen for the row may land in it. */
+  const chosen = useRef(0);
   const field = useRef<HTMLInputElement>(null);
   const empty = items.length === 0 && sending.length === 0;
 
@@ -95,9 +140,10 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
     }
   }
 
-  async function sendMany(newItems: NewItem[]) {
+  /** `note` adds to the toast: what was left out. */
+  async function sendMany(newItems: NewItem[], note?: string) {
     try {
-      addedToast(listId, await send(newItems));
+      addedToast(listId, await send(newItems), note);
     } catch (e) {
       showError(messageOf(e));
     }
@@ -122,41 +168,45 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
   }
 
   function discardPicture() {
+    chosen.current++;
     if (picture && picture !== 'preparing')
       for (const url of Object.values(picture.photo ?? {}))
         URL.revokeObjectURL(url);
     setPicture(null);
   }
 
-  async function pasteImages(files: File[]) {
-    const prepare = async (file: File): Promise<NewItem> => {
-      const upload = await prepareImage(file);
-      // A copied picture is usually just called "image.png".
-      const name = nameFromFile(file);
-      return {
-        label: /^image$/i.test(name) ? 'Picture' : name,
-        upload,
-        photo: previewUrls(upload),
-      };
-    };
+  /** One photo waits in the row for its name. */
+  async function holdPhoto(file: File) {
+    discardPicture();
+    const turn = chosen.current;
+    setPicture('preparing');
+    field.current?.focus();
     try {
-      if (files.length > 1) {
-        await sendMany(await Promise.all(files.map(prepare)));
-        return;
-      }
-      discardPicture();
-      setPicture('preparing');
-      const item = await prepare(files[0]!);
-      setPicture(item);
-      if (item.label !== 'Picture') {
-        setText((now) => now || item.label);
-        requestAnimationFrame(() => field.current?.select());
-      }
+      const upload = await prepareImage(file);
+      if (turn !== chosen.current) return;
+      setPicture({ label: 'Photo', upload, photo: previewUrls(upload) });
     } catch {
+      if (turn !== chosen.current) return;
       setPicture(null);
       showError("Couldn't read that picture.");
     }
   }
+
+  /** Photos from the button, a paste or a drop. */
+  function takePhotos(files: File[]) {
+    if (files.length === 1) return void holdPhoto(files[0]!);
+    if (files.length === 0) return;
+    // The toast would cover the next step.
+    closeToast();
+    setNaming(files);
+  }
+
+  const dragging = useFileDrop((files) => {
+    const photos = files.filter(isImageFile);
+    if (photos.length > 0) takePhotos(photos);
+    else
+      showError('Only photos can be dropped here. Spreadsheets go in Import.');
+  });
 
   function paste(e: ClipboardEvent<HTMLInputElement>) {
     const pasted = e.clipboardData.getData('text/plain');
@@ -167,7 +217,7 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
     );
     if (kind === 'native') return;
     e.preventDefault();
-    if (kind === 'images') return void pasteImages(files);
+    if (kind === 'images') return takePhotos(files);
     // What was already typed joins the first and last pasted lines.
     const { selectionStart, selectionEnd } = e.currentTarget;
     const all =
@@ -201,15 +251,23 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
       <div className="flex items-stretch gap-1.5">
         <form
           onSubmit={submit}
-          className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg border border-dashed p-2 focus-within:border-solid focus-within:border-ring focus-within:bg-card focus-within:ring-1 focus-within:ring-ring"
+          className={cn(
+            'flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg border border-dashed p-2 focus-within:border-solid focus-within:border-ring focus-within:bg-card focus-within:ring-1 focus-within:ring-ring',
+            dragging && 'border-primary bg-accent',
+          )}
         >
           {picture === null ? (
-            <label
-              htmlFor="add-item"
-              className="flex size-10 shrink-0 items-center justify-center text-muted-foreground"
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Add photos"
+              title="Add photos"
+              className="shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-5"
+              onClick={() => picker.current?.click()}
             >
-              <Plus className="size-5" />
-            </label>
+              <ImagePlus />
+            </Button>
           ) : picture === 'preparing' ? (
             <span className="flex size-10 shrink-0 items-center justify-center text-muted-foreground">
               <LoaderCircle className="size-5 animate-spin" />
@@ -219,7 +277,7 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
               <Thumb item={picture} className="size-10" />
               <button
                 type="button"
-                aria-label="Remove pasted picture"
+                aria-label="Remove photo"
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={discardPicture}
                 className="absolute -top-2 -right-2 flex size-6 cursor-pointer items-center justify-center rounded-full border bg-background shadow"
@@ -237,11 +295,13 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
             enterKeyHint="enter"
             className="h-10 min-w-0 flex-1 scroll-mb-36 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             placeholder={
-              picture
-                ? 'Name this picture'
-                : empty
-                  ? 'Add or paste items'
-                  : 'Add item'
+              dragging
+                ? 'Drop photos here'
+                : picture
+                  ? 'Name this photo'
+                  : empty
+                    ? 'Add or paste items'
+                    : 'Add item'
             }
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -278,10 +338,42 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
           <Upload /> Import
         </Button>
       </div>
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        accept="image/*"
+        aria-label="Choose photos"
+        className="hidden"
+        onChange={(e) => {
+          takePhotos([...(e.target.files ?? [])]);
+          e.target.value = '';
+        }}
+      />
       {importing && (
         <ImportSheet
           onAdd={async (newItems) => addedToast(listId, await send(newItems))}
+          onPhotos={(files) => {
+            setImporting(false);
+            takePhotos(files);
+          }}
           onClose={() => setImporting(false)}
+        />
+      )}
+      {naming && (
+        <NamePhotos
+          files={naming}
+          onCancel={() => setNaming(null)}
+          onDone={(newItems, unread) => {
+            setNaming(null);
+            const pictures = `${unread} picture${unread === 1 ? '' : 's'}`;
+            if (newItems.length === 0) showError(`Couldn't read ${pictures}.`);
+            else
+              void sendMany(
+                newItems,
+                unread > 0 ? ` · ${unread} unreadable` : '',
+              );
+          }}
         />
       )}
     </div>

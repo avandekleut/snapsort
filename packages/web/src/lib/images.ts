@@ -103,8 +103,4 @@ export async function uploadImage(
   return (await res.json()).item;
 }
 
-/** "IMG_2041 copy.jpeg" becomes "IMG_2041 copy". */
-export const nameFromFile = (file: { name: string }) =>
-  file.name.replace(/\.[^.]+$/, '') || file.name;
-
 export const isImageFile = (file: File) => file.type.startsWith('image/');

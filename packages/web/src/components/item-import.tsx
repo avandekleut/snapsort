@@ -1,24 +1,18 @@
-import { ImagePlus, X } from 'lucide-react';
+import { FileSpreadsheet } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ColumnPicker } from '@/components/column-picker';
-import {
-  isImageFile,
-  nameFromFile,
-  prepareImage,
-  previewUrls,
-} from '@/lib/images';
+import { isImageFile } from '@/lib/images';
 import { buildItems, readFile, type Role, type Table } from '@/lib/import';
 import type { NewItem } from '@/lib/lists';
 import { cn } from '@/lib/utils';
 
-/**
- * Pick or drop files: a spreadsheet or text file adds its rows, and each image
- * adds an item named after the file.
- */
+/** Pick or drop a spreadsheet or text file: each row becomes an item. */
 export function ItemImport({
   onChange,
+  onPhotos,
 }: {
   onChange: (items: NewItem[]) => void;
+  onPhotos: (files: File[]) => void;
 }) {
   const [sheet, setSheet] = useState<{
     name: string;
@@ -26,88 +20,42 @@ export function ItemImport({
     table: Table | null;
     items: NewItem[];
   } | null>(null);
-  const [images, setImages] = useState<NewItem[]>([]);
-  const [saving, setSaving] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-
-  const emit = (next: { sheet?: NewItem[]; images?: NewItem[] }) =>
-    onChange([
-      ...(next.sheet ?? sheet?.items ?? []),
-      ...(next.images ?? images),
-    ]);
 
   function setRoles(roles: Role[]) {
     if (!sheet?.table) return;
     const table = { ...sheet.table, roles };
     const items = buildItems(table.header, table.body, roles);
     setSheet({ ...sheet, table, items });
-    emit({ sheet: items });
+    onChange(items);
   }
 
-  async function load(files: File[]) {
+  async function load(file: File) {
     setError(null);
-    const imageFiles = files.filter(isImageFile);
-    const sheetFile = files.find((file) => !isImageFile(file));
     try {
-      let nextSheet = sheet?.items;
-      if (sheetFile) {
-        const read = await readFile(sheetFile);
-        const table = read.kind === 'table' ? read.table : null;
-        nextSheet = table
-          ? buildItems(table.header, table.body, table.roles)
-          : read.kind === 'plain'
-            ? read.items
-            : [];
-        if (nextSheet.length === 0) {
-          throw new Error(`No items found in ${sheetFile.name}.`);
-        }
-        setSheet({ name: sheetFile.name, table, items: nextSheet });
+      const read = await readFile(file);
+      const table = read.kind === 'table' ? read.table : null;
+      const items = table
+        ? buildItems(table.header, table.body, table.roles)
+        : read.kind === 'plain'
+          ? read.items
+          : [];
+      if (items.length === 0) {
+        throw new Error(`No items found in ${file.name}.`);
       }
-      let nextImages = images;
-      if (imageFiles.length > 0) {
-        setSaving(imageFiles.length);
-        const added: NewItem[] = [];
-        for (const file of imageFiles) {
-          const upload = await prepareImage(file);
-          added.push({
-            label: nameFromFile(file),
-            upload,
-            photo: previewUrls(upload),
-          });
-          setSaving((n) => n - 1);
-        }
-        nextImages = [...images, ...added];
-        setImages(nextImages);
-      }
-      emit({ sheet: nextSheet, images: nextImages });
+      setSheet({ name: file.name, table, items });
+      onChange(items);
     } catch (e) {
-      setSaving(0);
       setError(e instanceof Error ? e.message : 'Could not read that file.');
     }
   }
-
-  /** Take one picture back out before the items are added. */
-  function removeImage(index: number) {
-    const gone = images[index];
-    if (!gone) return;
-    for (const url of Object.values(gone.photo ?? {})) URL.revokeObjectURL(url);
-    const next = images.filter((_, i) => i !== index);
-    setImages(next);
-    emit({ images: next });
-  }
-
-  const summary = [
-    sheet && `${sheet.name}: ${sheet.items.length} items`,
-    images.length > 0 && `${images.length} images`,
-  ].filter(Boolean);
 
   return (
     <div className="flex flex-col gap-3">
       <button
         type="button"
-        disabled={saving > 0}
         onClick={() => input.current?.click()}
         onDragOver={(e) => {
           e.preventDefault();
@@ -117,56 +65,31 @@ export function ItemImport({
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          void load([...e.dataTransfer.files]);
+          const files = [...e.dataTransfer.files];
+          const photos = files.filter(isImageFile);
+          if (photos.length > 0) onPhotos(photos);
+          else if (files[0]) void load(files[0]);
         }}
         className={cn(
-          'flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground transition-colors hover:bg-muted disabled:cursor-wait',
+          'flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground transition-colors hover:bg-muted',
           dragging && 'border-primary bg-accent',
         )}
       >
-        <ImagePlus className="size-4 shrink-0" />
-        <span>
-          {saving > 0
-            ? `Preparing ${saving} image${saving === 1 ? '' : 's'}…`
-            : summary.length > 0
-              ? `${summary.join(' · ')} · add more`
-              : 'Upload images, or an Excel, CSV or text file'}
+        <FileSpreadsheet className="size-4 shrink-0" />
+        <span className="min-w-0 break-words">
+          {sheet
+            ? `${sheet.name}: ${sheet.items.length} item${sheet.items.length === 1 ? '' : 's'} · choose another`
+            : 'Choose an Excel, CSV or text file'}
         </span>
       </button>
-      {images.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {images.map((image, i) => (
-            <li
-              key={image.photo?.thumb ?? i}
-              className="relative size-16 overflow-hidden rounded-md border bg-muted"
-            >
-              {image.photo && (
-                <img
-                  src={image.photo.thumb}
-                  alt={image.label}
-                  className="size-full object-cover"
-                />
-              )}
-              <button
-                type="button"
-                aria-label={`Remove ${image.label}`}
-                onClick={() => removeImage(i)}
-                className="absolute right-0.5 top-0.5 flex size-6 items-center justify-center rounded-full bg-background/90 text-foreground shadow hover:bg-background"
-              >
-                <X className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       <input
         ref={input}
         type="file"
-        multiple
-        accept="image/*,.xlsx,.xls,.csv,.tsv,.ods,.txt"
+        accept=".xlsx,.xls,.csv,.tsv,.ods,.txt"
         className="hidden"
         onChange={(e) => {
-          void load([...(e.target.files ?? [])]);
+          const file = e.target.files?.[0];
+          if (file) void load(file);
           e.target.value = '';
         }}
       />

@@ -5,12 +5,15 @@ import { Button } from '@/components/ui/button';
 import { messageOf } from '@/lib/api';
 import type { NewItem } from '@/lib/lists';
 
-/** Add many items from files. Stays open until they are saved. */
+/** Add many items from a spreadsheet. Stays open until they are saved. */
 export function ImportSheet({
   onAdd,
+  onPhotos,
   onClose,
 }: {
   onAdd: (items: NewItem[]) => Promise<void>;
+  /** Photos were dropped here: they are named elsewhere. */
+  onPhotos: (files: File[]) => void;
   onClose: () => void;
 }) {
   const [items, setItems] = useState<NewItem[]>([]);
@@ -30,8 +33,8 @@ export function ImportSheet({
   }
 
   return (
-    <Sheet title="Import items" onClose={onClose}>
-      <ItemImport onChange={setItems} />
+    <Sheet title="Import a spreadsheet" onClose={onClose}>
+      <ItemImport onChange={setItems} onPhotos={onPhotos} />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

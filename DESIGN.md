@@ -184,16 +184,28 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   once and leaves the field ready for the next; tapping away leaves an empty
   field as a quiet "Add item" row, and Escape clears it. Pasting several lines
   adds one item each, with an "Added N items" undo toast; a line ending in an
-  image link gets that picture; a pasted picture waits in the row for its name
-  (several are added at once, named after their files). Typed items are sent
-  one request at a time so they keep their order. **Import** beside the row
-  opens a sheet (`components/import-sheet.tsx`) for spreadsheets, text files
-  and several images, with the column roles and its own Add button. From 2
-  items, **Start ranking** sits under the list until ranking has started (in
-  the page, not a fixed bar). The item editor
+  image link gets that picture. Typed items are sent one request at a time so
+  they keep their order. **Photos** (agreed 2026-12-30): a button at the left
+  of the row ("Add photos") picks one or several (no `capture`, so a phone
+  offers its library, camera and files); pasting pictures, or dropping them on
+  the page, does the same. One photo waits in the row for its name ("Photo" if
+  added without one). Several open the naming step below. Photos are never
+  named after their files. **Import** beside the row opens a sheet
+  (`components/import-sheet.tsx`) for a spreadsheet or text file only, with the
+  column roles and its own Add button; photos dropped on it go to the naming
+  step. From 2 items, **Start ranking** sits under the list until ranking has
+  started (in the page, not a fixed bar). The item editor
   (`components/item-editor.tsx`, a bottom sheet on phones) edits name, copies,
   details ("Key: value" lines) and the picture, with Save bottom right and
   **Remove item** (immediate, undo toast) bottom left.
+- **Naming several photos** (`components/name-photos.tsx`): full screen on
+  phones, a centred window on wider ones, one photo at a time, shown large,
+  with "3 of 8" at the top. Return (or Next) keeps the name and shows the next;
+  **Back** returns to the previous one; **Skip** leaves it "Photo 3" (its place
+  among them); **Done** adds everything, the unnamed ones as "Photo N". Items
+  are made only at the end, in the order chosen. Close, Escape and the
+  browser's Back add nothing, after a confirm if any name has been typed. A
+  picture the browser can't read is marked, left out and counted in the toast.
 - **People** (`components/people-section.tsx`): the invite link, email invites and
   the people list (see "Sharing and invites").
 - **Results:** what everyone's rankings decide. See "The Results tab" under
@@ -1616,9 +1628,9 @@ column, its heading on the left and a role select on the right (native
 - Plain text, pasted lines and spreadsheets without a header row have no
   picker: the first column is the name and a column of links the picture.
 
-**In the app:** the Items tab's add-items box takes several images at once
-(each becomes an item named after the file, shown as a thumbnail with an X to take it out again before adding) or a spreadsheet; its item editor
-adds, replaces or removes one item's image.
+**In the app:** spreadsheets and text files go through **Import** on the Items
+tab; photos go through the add row (see "The list page and its tabs"). The item
+editor adds, replaces or removes one item's image.
 
 ## Emails (agreed 2026-12-28)
 
