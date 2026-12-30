@@ -28,7 +28,9 @@ async function list(b: Browser, name: string) {
 }
 
 async function linkOf(b: Browser, listId: string) {
-  const res = await b.json(`/api/lists/${listId}/invite-links`, { json: {} });
+  const res = await b.json(`/api/lists/${listId}/invite-link`, {
+    method: 'POST',
+  });
   return res.body.link.token as string;
 }
 

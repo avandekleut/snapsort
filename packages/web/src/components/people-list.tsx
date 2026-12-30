@@ -35,15 +35,6 @@ function progressText(p: Person['progress']): string {
   return parts.join(' · ');
 }
 
-/** How far they are, after "Joined via <name>" when they used a named link. */
-function memberText(p: Person): string {
-  const v = p.joinedVia;
-  const progress = progressText(p.progress);
-  return v.type === 'link' && v.label
-    ? `Joined via ${v.label} · ${progress}`
-    : progress;
-}
-
 /** A person's first letter in a quiet circle; a dashed one with a mail icon for an invite. */
 function Avatar({ name, pending }: { name: string; pending?: boolean }) {
   return (
@@ -114,6 +105,7 @@ export function PeopleList({ list, people }: { list: List; people: People }) {
   const [error, setError] = useState<string | null>(null);
   const pending = people.emailInvites.filter((i) => !i.joinedAt);
   const total = people.members.length + 1;
+  const alone = total === 1 && pending.length === 0;
 
   async function confirmRemove() {
     if (!removing) return;
@@ -179,15 +171,17 @@ export function PeopleList({ list, people }: { list: List; people: People }) {
 
   return (
     <section aria-label="Everyone" className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium">
-        {total === 1 ? 'Just you' : `${persons(total)}, including you`}
-        {pending.length > 0 && (
-          <span className="font-normal text-muted-foreground">
-            {' '}
-            · {pending.length} invited
-          </span>
-        )}
-      </h3>
+      {!alone && (
+        <h3 className="text-sm font-medium">
+          {persons(total)}
+          {pending.length > 0 && (
+            <span className="font-normal text-muted-foreground">
+              {' '}
+              · {pending.length} invited
+            </span>
+          )}
+        </h3>
+      )}
       <ul className="flex flex-col divide-y rounded-xl border bg-card">
         <Row
           avatar={<Avatar name={people.owner.name ?? 'You'} />}
@@ -207,7 +201,7 @@ export function PeopleList({ list, people }: { list: List; people: People }) {
               key={m.userId}
               avatar={<Avatar name={m.name} />}
               title={m.name}
-              sub={memberText(m)}
+              sub={progressText(m.progress)}
               menu={{
                 label: `More for ${m.name}`,
                 onOpen: () => setMenu({ kind: 'person', person: m }),
@@ -231,10 +225,10 @@ export function PeopleList({ list, people }: { list: List; people: People }) {
           );
         })}
       </ul>
-      {people.members.length === 0 && pending.length === 0 && (
+      {alone && (
         <p className="text-sm text-muted-foreground">
           Nobody else yet.
-          {people.ownerHasEmail && ' Invite people above.'}
+          {people.ownerHasEmail && ' Send them the link above.'}
         </p>
       )}
       {menu && (
@@ -259,7 +253,7 @@ export function PeopleList({ list, people }: { list: List; people: People }) {
       >
         <p>Their ranking of this list is deleted. This can’t be undone.</p>
         <p className="text-muted-foreground">
-          They can join again while an invite link they have still works.
+          The invite link won’t let them back in. An invite by email will.
         </p>
       </ConfirmDialog>
     </section>

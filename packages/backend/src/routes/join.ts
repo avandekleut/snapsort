@@ -26,9 +26,7 @@ const removedMessage = 'The list owner removed you from this list.';
 const fullMessage = 'This list is full. Ask the list owner to make room.';
 
 const reasons = {
-  disabled: 'This invite link has been turned off',
-  expired: 'This invite link has expired',
-  full: 'This invite link has reached its limit',
+  invalid: 'This invite link isn’t valid',
   used: 'This email invite has already been used',
 } as const;
 
@@ -148,11 +146,7 @@ export function joinRoutes({ db, config }: Deps) {
       const sessionId = c.get('sessionUserId');
       const found = await lookUp(c, c.req.param('token'));
       if (!found)
-        throw new ApiError(
-          409,
-          'invite_unavailable',
-          'This invite link isn’t valid',
-        );
+        throw new ApiError(409, 'invite_unavailable', reasons.invalid);
       const { invite, list } = found;
       if (
         sessionId &&
@@ -214,7 +208,7 @@ export function joinRoutes({ db, config }: Deps) {
       throw new ApiError(
         409,
         'invite_unavailable',
-        result === 'ok' ? 'This invite link isn’t valid' : reasons[result],
+        reasons[result === 'ok' ? 'invalid' : result],
       );
     });
 }

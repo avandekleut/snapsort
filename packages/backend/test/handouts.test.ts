@@ -40,7 +40,7 @@ async function setup(settings: object = {}) {
   const listId = res.body.list.id as string;
   const ids = res.body.items.map((i: { id: string }) => i.id) as string[];
   const link = (
-    await owner.json(`/api/lists/${listId}/invite-links`, { json: {} })
+    await owner.json(`/api/lists/${listId}/invite-link`, { method: 'POST' })
   ).body.link as { token: string };
   const people: string[] = [];
   const orders = [
@@ -257,7 +257,7 @@ describe('runs from before hand-outs were steps', () => {
       (i: { id: string }) => i.id,
     ) as string[];
     const link = (
-      await owner.json(`/api/lists/${listId}/invite-links`, { json: {} })
+      await owner.json(`/api/lists/${listId}/invite-link`, { method: 'POST' })
     ).body.link as { token: string };
     for (let k = 0; k < 2; k++) {
       const m = new Browser();

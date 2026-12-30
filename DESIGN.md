@@ -194,7 +194,7 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   (`components/item-editor.tsx`, a bottom sheet on phones) edits name, copies,
   details ("Key: value" lines) and the picture, with Save bottom right and
   **Remove item** (immediate, undo toast) bottom left.
-- **People** (`components/people-section.tsx`): invite links, email invites and
+- **People** (`components/people-section.tsx`): the invite link, email invites and
   the people list (see "Sharing and invites").
 - **Results:** what everyone's rankings decide. See "The Results tab" under
   Round mode: allocation.
@@ -618,8 +618,8 @@ strips (`FittedImage` in `thumb.tsx`).
     (rounds) follow the same rule.
   - Memberships (lists others invited the anonymous user to) move to the
     account, or are dropped when the account owns the list or is a member
-    already. A dropped membership takes one off the list's `memberCount` and
-    off its link's `joinCount` (`dropMember`), so the counts stay true. "Removed"
+    already. A dropped membership takes one off the list's `memberCount`
+    (`dropMember`), so the count stays true. "Removed"
     and "left" records move too, so a removal follows the person.
   - **Draft runs:** a stored run holds user ids (the run row's people, left-out
     people, locks and ranking versions, plus the stored result and snapshot).
@@ -656,15 +656,15 @@ strips (`FittedImage` in `thumb.tsx`).
 
 ## Sharing and invites
 
-Agreed 2026-12-27. **Built** (members, invite links, email invites, people list,
+Agreed 2026-12-27. **Built** (members, the invite link, email invites, people list,
 re-rank for everyone, "Shared with you", leaving a list).
 
 - **Private by default.** Only people with an invite link or an email invite
   can see a list. Public, searchable lists are dropped for now (they need
   reporting and takedown, spam handling and a search index).
-- **Sharing needs a confirmed email** (decided 2026-12-27). Creating an invite
-  link, like sending email invites, is refused with `email_required` (403 for
-  links, 409 for email invites) while the owner has no email, so a lost device
+- **Sharing needs a confirmed email** (decided 2026-12-27). Asking for the
+  invite link, like sending email invites, is refused with `email_required` (403
+  for the link, 409 for email invites) while the owner has no email, so a lost device
   doesn't lose a shared list. The People tab then shows a small sign-in card
   ("Add your email to share this list. So you and everyone you invite don't
   lose it.") in place of the invite tools; after the code is accepted the tab
@@ -672,11 +672,22 @@ re-rank for everyone, "Shared with you", leaving a list).
   and the dev "Add test people" tool are unchanged.
 - **Any list can be shared**, not only drafts: sharing means other people rank
   it too. Running a draft is something done on top of a shared list.
-- **Invite links, Discord-style.** A list can have several. Each has an
-  optional label ("family group chat"), optional expiry and maximum uses, a
-  count of who joined through it, and can be deleted (it stops working; people who
-  joined stay, or are removed with it by a checkbox in the confirm, which
-  cleans up after a leak).
+- **One invite link per list** (agreed 2026-12-30, replacing several named
+  links with limits: too many button presses). No names, expiry or use limit.
+  - **Made by itself, lazily.** The owner's screens (People, and Results for
+    **Copy reminder**) `POST /lists/:id/invite-link` when the people response has
+    none. The POST is idempotent: the row has a fixed key, so calls at the same
+    moment get one link. No GET ever writes it, and only an owner with a
+    confirmed email gets one, so guests write nothing. Not made with the list:
+    most lists are never shared, and older lists would need a backfill.
+  - **Make a new link** (`POST …/invite-link/new`) overwrites the row. The old
+    code is then unknown, exactly like one that never existed (it counts against
+    the guessing limit). People who joined stay. There is no way to have no link.
+  - **Lists from the several-links days:** until a new row exists, the newest
+    older link that was never turned off and has no expiry or use limit is the
+    list's link; every other one is unknown. Nothing is migrated or deleted.
+    (A limited link is not kept: dropping its limit would let in more people
+    than meant.)
 - **Invite codes** (agreed 2026-12-29, links and email invites alike): 10
   characters shown as `xxxxx-xxxxx`, from `abcdefghijkmnpqrstuvwxyz23456789`
   (lowercase, no l, 1, o or 0), drawn from a CSPRNG without modulo bias (50
@@ -692,8 +703,8 @@ re-rank for everyone, "Shared with you", leaving a list).
 - **Guessing limit** (agreed 2026-12-29): 30 unknown codes in 10 minutes from
   one IP address, previews and joins counted together, then every join lookup
   from it (good codes too) answers 429 `rate_limited` and the join page says
-  "Too many tries. Wait a few minutes and try again." Turned-off, expired or
-  full links are known codes and don't count. Fixed 10-minute windows, the same
+  "Too many tries. Wait a few minutes and try again." A used email invite is a
+  known code and doesn't count. Fixed 10-minute windows, the same
   DynamoDB counters as the other limits (`RATE#join-miss:<ip>:…`, `ttl`). The
   address is `x-viewer-ip`, which a CloudFront function on `/api/*` sets from
   the viewer's address, replacing anything the client sent; locally there is no
@@ -706,8 +717,8 @@ re-rank for everyone, "Shared with you", leaving a list).
   confirmed email and is capped (about 50 a day) so the site can't be used to
   mail strangers. An emailed invite link does not sign anyone in; it only
   identifies the invite.
-- **Where people came from** is recorded per person: which link (by label) or
-  "email invite to …", shown in the owner's people list.
+- **Where people came from** is recorded per person (the link, or an email
+  invite and its address) but no longer shown.
 - **Joining, a per-list setting:**
   - **Anyone with the link** (default for ordinary lists): opening the link
     goes straight into ranking on the anonymous session, with a random name
@@ -749,8 +760,7 @@ re-rank for everyone, "Shared with you", leaving a list).
   can't be reused), and so would the owner re-adding them if that ever exists.
   The record is per account: someone on an anonymous session can clear their
   cookies and arrive as a new person, so for a real lockout use "Confirmed email
-  required" or delete the link and make a new one. Removing people through the link
-  delete confirm removes them the same way.
+  required". A new link doesn't let a removed person back in.
 - **Members per list** are capped at `LIMITS.membersPerList` (500). The List
   item holds a `memberCount`; joining adds one in the same `TransactWrite` as
   the member row, conditional on `memberCount < cap` (so two people can't take
@@ -766,7 +776,7 @@ re-rank for everyone, "Shared with you", leaving a list).
   no People tab, so that is where it lives), each with a confirm ("Your ranking
   of this list is deleted. This can't be undone."). `DELETE
 /lists/:id/membership` removes the membership and ranking, takes one off the
-  member count and the link's join count, and leaves a `left` record. Unlike a
+  member count, and leaves a `left` record. Unlike a
   removal it doesn't block joining again through a link (they start over). The
   owner can't leave (409 `conflict`: delete the list instead). In an old draft
   run a person who left stays, marked "(left)" in the owner's view, until the
@@ -778,65 +788,35 @@ re-rank for everyone, "Shared with you", leaving a list).
 
 ### People tab layout (agreed 2026-12-28)
 
-- **Top: one invite card with two parts** (simplified 2026-12-28): **Add by
-  email** (one button opening a sheet with the address box, past-address
-  suggestions and "From your other lists", so there is one email path) and
-  **Invite links**: the current link shown as its address, tap to copy
-  ("Copied"), with a trash icon; a quiet line under it (see "Link names"); Share (phones) as a small icon beside it. Older links sit behind "N more
-  links"; expanded, each is the same row. One way to make a link: **New link**
-  (a small sheet with an optional name, then the link is made and copied). With
-  no link, the part shows just New link.
-- **Then one list of everyone:** "N people, including you" (or "Just you").
-  Email invites not yet joined are rows in it ("Invited by email · not joined
-  yet"), beside "40%" and "Done". Each row's menu has Rename and
-  Remove; a pending invite's has Resend and Cancel invite. No always-visible
-  pencil.
+- **Top: one invite card** (simplified 2026-12-28 and again 2026-12-30): the
+  link shown as its address with a **Copy** button (one tap; shows "Copied" for
+  2 s) and Share (phones) beside it, a small quiet **Make a new link** under it
+  (confirm: "The old link will stop working. People who already joined stay."),
+  then **Invite by email** (one button opening a sheet with the address box,
+  past-address suggestions and "From your other lists", so there is one email
+  path).
+- **Then one list of everyone.** Alone: just the owner's row and a quiet line
+  "Nobody else yet. Send them the link above.", with no heading. Otherwise the
+  heading is the count ("4 people", the owner included). Email invites not yet
+  joined are rows in it ("Invited by email · not joined yet"), beside "40%" and
+  "Done". Each row's menu has Rename and Remove; a pending invite's has Resend
+  and Cancel invite. No always-visible pencil.
 - **The owner's row** reads "You" with progress or "not ranking"; the owner's
   name is edited on the Account page (and from Draft setup, where it shows in
   results), not here.
 - Dev-only "Add test people" stays at the very bottom. "Who can join" stays in
   Settings.
-- **Link names** (agreed 2026-12-29):
-  - A name stays optional when making a link. No random codenames.
-  - The quiet line under each link reads "<name> · N joined" for a named link
-    and "Made Dec 28 · N joined" for an unnamed one (the year only when it isn't
-    this one); with nobody yet, "nobody joined yet". A link turned off or
-    expired (old data) adds "turned off" or "expired".
-  - Tapping that line (it has a small pencil) opens a "Link name" sheet to add,
-    change or clear the name, with Save at bottom right (`PATCH` with `label`,
-    the same length rule as when making one).
-  - A member row says "Joined via <name>" only for a named link; otherwise just
-    the progress ("Done", "33%", "Not started"), email invites included.
-    Renaming or clearing a link's name updates the rows: the name is copied onto
-    each member, and the `PATCH` rewrites those copies. Deleting a link leaves
-    its last name on them.
 - **Built (2026-12-28).**
-  - **Files:** `invite-card.tsx` (card, Add by email sheet), `link-manager.tsx`
-    (Manage links), `people-list.tsx` (the one list and row menus), `sheet.tsx`
-    (bottom sheet and the row action sheet).
-  - **Invite card:** "Add by email" (heading row, right on wide screens, full
-    width on phones) above the **Invite links** part (`invite-links.tsx`).
-    "Your name in the email" is in the Add by email sheet (it edits the account
-    name). "From your other lists" is a button in that sheet; opening it closes
-    the email sheet. The current link is the first one that is on and not
-    expired. Links turned off or expired (old data) show "turned off" or
-    "expired" and no Share.
-  - **Trash** opens a confirm: "Delete this link?" (it stops working at once;
-    people who joined stay), with a checkbox "Also remove the N people who
-    joined through it" (their rankings are deleted) when anyone joined. Backend:
-    `DELETE /lists/:id/invite-links/:linkId`; the join preview then says
-    `invalid`. People rows keep "Joined via <name>" (the name is copied onto
-    the member).
-  - **Dropped from the UI (2026-12-28):** "New address" (the reset route is
-    removed), "Turn off" (PATCH `enabled` stays in the API, unused by the UI),
-    and expiry and maximum uses in the New link form (the API still accepts
-    them). Naming a link is kept: the optional Name in New link, and the line
-    under each link (see "Link names").
+  - **Files:** `invite-card.tsx` (card, Invite by email sheet),
+    `invite-link.tsx` (the link), `people-list.tsx` (the one list and row
+    menus), `sheet.tsx` (bottom sheet and the row action sheet). "Your name in
+    the email" is in the email sheet (it edits the account name). "From your
+    other lists" is a button in that sheet; opening it closes the email sheet.
   - **List:** one bordered list with dividers and a small initial circle (a dashed
-    mail circle for an invite). The header counts the owner and members and adds
+    mail circle for an invite). The heading counts the owner and members and adds
     "· N invited" for pending invites instead of counting them as people. The
-    owner row reads "You" with progress or "Not ranking". Member rows read as
-    in "Link names".
+    owner row reads "You" with progress or "Not ranking"; member rows show their
+    progress ("Done", "33%", "Not started").
   - **Row menu:** a "more" (three dots) button opens a bottom action sheet on
     every screen size: Rename / Remove, or Resend invite / Cancel invite. Remove
     keeps its confirm; Cancel invite does not (re-inviting is one tap). Rename
@@ -921,9 +901,8 @@ which exists only when `deps.devTools` is on: the local Node entry turns it on
 for a plain-http `APP_URL`; the Lambda entry never does, so in production the
 path is a plain 404 (the route isn't mounted).
 
-- Each person joins through one of the list's usable invite links (a labelled
-  "Test link" is created if there is none), with a random name from the
-  existing name generator.
+- Each person joins through the list's invite link (made if there is none),
+  with a random name from the existing name generator.
 - Mixed states: 3 finished, 3 partway (when the list uses narrow down, one of
   them is mid-swiping with a triage queue), 1 not started (no ranking row), 1
   finished with some items thrown out (Not interested).
@@ -936,18 +915,17 @@ path is a plain 404 (the route isn't mounted).
 ### Data and API for sharing
 
 Items (see Data model): `MEMBER#<u>` (GSI1 `USER#<u>` / `MEMBER#<l>`: name,
-how they joined, link id or email-invite id, joinedAt), `INVITE#<id>` (label,
-plaintext token, expiry, max uses, `joinCount`, enabled; GSI1 `JOIN#<sha256
-token>` / `JOIN` finds it from a link), `EMAILINV#<hash>` (address, token hash,
-status). Joining is one `TransactWrite`: member put (if absent), `joinCount`
-increment with the max-uses condition, `memberCount` increment on the list with
-the cap condition, and (for a link) a check that there is no `removed` record
-for the person. Routes (all under `/api`):
+how they joined, email-invite id, joinedAt), `INVITE#current` (the link:
+plaintext token; GSI1 `JOIN#<sha256 token>` / `JOIN` finds it),
+`EMAILINV#<hash>` (address, token hash, status). Joining is one `TransactWrite`:
+member put (if absent), a check that the link still holds that code (or the
+email invite's update), `memberCount` increment on the list with the cap
+condition, and (for a link) a check that there is no `removed` record for the
+person. Routes (all under `/api`):
 `GET /join/:token` (preview, no side effects) and `POST /join/:token`;
 `GET /lists/:id/people`, `GET /lists/:id/membership`, `PATCH /lists/:id/members/me`
 (own name), `PATCH` and `DELETE /lists/:id/members/:userId`;
-`POST` and `PATCH /lists/:id/invite-links[/:linkId]` plus `/reset` and
-`/remove-members`; `POST /lists/:id/email-invites`;
+`POST /lists/:id/invite-link` and `/invite-link/new`; `POST /lists/:id/email-invites`;
 `POST /lists/:id/items/:itemId/rerank`; `PATCH /me` (account name).
 `GET /lists/summary` returns `{lists, shared}`.
 
@@ -1151,8 +1129,7 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   items they got marked.
 - **Built (first pass, 2026-12-27):** the tab and gear, mode picker (Pick one
   and Pick top N disabled, "Coming soon"; enabled on 2026-12-28), explainer, readiness card with Copy
-  reminder (uses the first enabled, unexpired, not-full invite link; else says to
-  make one on People), draft settings (`settings.draft`: `items` one / upTo /
+  reminder (with the list's invite link), draft settings (`settings.draft`: `items` one / upTo /
   all, `max`, `unwanted`, `sameItemTwice`, `includeUnfinished`), **Run draft**
   (and Run again, which asks first only while results are shared), the owner
   results (summary, By person / By item, rank per assignment, not-counted list,
@@ -1404,7 +1381,8 @@ that knows the layout.
 10. Get every person's ranking state for one list (later: a round's input).
 11. Delete a list with everything under it.
 12. Lists shared with a person: `Query GSI1 USER#u, begins_with MEMBER#`.
-13. Resolve an invite link: `Query GSI1 JOIN#<hash>`.
+13. Resolve an invite link: `Query GSI1 JOIN#<hash>`, then the list's
+    `INVITE#` rows to check it is still the link.
 
 ### Items
 
@@ -1421,7 +1399,7 @@ that knows the layout.
 | Gone         | `LIST#<l>`     | `GONE#<u>`                    | `USER#<u>`            | `GONE#<l>`   | `how` (`removed` or `left`), at: why a person isn't in the list any more      |
 | Draft run    | `LIST#<l>`     | `RESULT`                      |                       |              | latest run: runId, seed, settings used, who counted, counts, ranking versions |
 | Run data     | `LIST#<l>`     | `RESULTDATA#<run>#<a\|s>#<n>` |                       |              | chunks of JSON: the result (`a`) and the rankings it used (`s`)               |
-| Invite link  | `LIST#<l>`     | `INVITE#<i>`                  | `JOIN#<sha256 token>` | `JOIN`       | label, token, expiry, max uses, joinCount, enabled                            |
+| Invite link  | `LIST#<l>`     | `INVITE#current`              | `JOIN#<sha256 token>` | `JOIN`       | token, createdAt (older rows: random ids, see Sharing)                        |
 | Email invite | `LIST#<l>`     | `EMAILINV#<hash>`             |                       |              | address, token hash, sentAt, joined user                                      |
 | Suppressed   | `SUPPRESS#<h>` | `SUPPRESS`                    |                       |              | reason (bounce or complaint), at; `<h>` is SHA-256 of the address             |
 
@@ -1525,6 +1503,10 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | `POST /lists/:id/items`                                       | add up to 500 items (list holds at most 2000: 409 `limit_reached`)                                                                                                                         |
 | `PATCH/DELETE /lists/:id/items/:itemId`                       | edit (label, copies, details, image link; a new link replaces an upload and deletes its files); delete                                                                                     |
 | `PUT /lists/:id/items-order` `{order}`                        | owner only: item ids first to last; they take the positions they already held, in that order (unnamed or unknown ids are left alone); returns the items                                    |
+| `GET /lists/:id/people`                                       | owner only: owner, members with progress, the link (`link`, null until asked for) and email invites                                                                                        |
+| `POST /lists/:id/invite-link`                                 | owner only: the list's one invite link, made if there is none (403 `email_required`)                                                                                                       |
+| `POST /lists/:id/invite-link/new`                             | owner only: a new link; the old one stops working                                                                                                                                          |
+| `GET/POST /join/:token`                                       | preview an invite (no writes) / join through it (see Sharing and invites)                                                                                                                  |
 | `GET /lists/:id/ranking`                                      | my state, `version`, and `unplacedItemIds` (items added since)                                                                                                                             |
 | `PUT /lists/:id/ranking` `{expectedVersion, state}`           | save the whole state. 409 `version_conflict` with `current` if the version moved; 422 if the state doesn't fit the list                                                                    |
 | `POST /lists/:id/ranking/order-yourself` `{expectedVersion}`  | save a finished ranking in the list's own order (not started yet only). 403 if `dragToOrder` is off; 409 `conflict` if already started                                                     |

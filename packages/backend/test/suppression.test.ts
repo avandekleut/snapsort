@@ -81,7 +81,7 @@ describe('a suppressed address', () => {
     const listId = created.body.list.id as string;
     const ids = created.body.items.map((i: { id: string }) => i.id) as string[];
     const link = (
-      await owner.json(`/api/lists/${listId}/invite-links`, { json: {} })
+      await owner.json(`/api/lists/${listId}/invite-link`, { method: 'POST' })
     ).body.link as { token: string };
 
     const invited = uniqueEmail();

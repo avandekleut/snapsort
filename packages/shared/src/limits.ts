@@ -19,9 +19,6 @@ export const LIMITS = {
   /** Members of one list. */
   membersPerList: 500,
   memberName: 40,
-  linkLabel: 60,
-  /** Invite links per list. */
-  linksPerList: 20,
   /** Email invites an owner may send per day. */
   emailInvitesPerDay: 50,
   emailInvitesPerRequest: 100,

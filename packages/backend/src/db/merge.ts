@@ -35,8 +35,8 @@ export interface MergeResult {
  * 2. Memberships of the anonymous user move to the account (put `MEMBER#to`
  *    if absent, delete `MEMBER#from`), unless the account owns the list or is
  *    a member already: then the anonymous one is just deleted.
- *    Dropping one takes it off the list's member count and its link's join
- *    count, as removing it would. "Removed" and "left" records move to the
+ *    Dropping one takes it off the list's member count, as removing it
+ *    would. "Removed" and "left" records move to the
  *    account too, so being removed from a list follows the person.
  * 3. Rankings by the anonymous user, except on lists they still own (a list
  *    that didn't fit keeps its ranking). A ranking moves with a transaction
@@ -128,7 +128,7 @@ export async function mergeAnonymousUser(
       );
     } catch (error) {
       if (!isConditionFailure(error)) throw error;
-      // Not moved: the count of members (and of the link's uses) drops by one.
+      // Not moved: the count of members drops by one.
       // Its ranking stays for the rule below.
       await dropMember(db, m.listId, fromId, null, { keepRanking: true });
     }

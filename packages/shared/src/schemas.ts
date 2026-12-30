@@ -331,56 +331,16 @@ export const memberNameSchema = z
 
 /** Where a member came from, as it was when they joined. */
 export const joinedViaSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('link'),
-    linkId: idSchema,
-    /** The link's name (kept in step when renamed), or null if it has none. */
-    label: z.string().nullable(),
-  }),
+  z.object({ type: z.literal('link') }),
   /** `address` is null when the owner picked the person from another list. */
   z.object({ type: z.literal('email'), address: z.string().nullable() }),
 ]);
 export type JoinedVia = z.infer<typeof joinedViaSchema>;
 
+/** A list's one invite link. */
 export const inviteLinkSchema = z.object({
-  id: idSchema,
   /** The secret in the link (`/j/<code>`): a 10-character code, or an older long token. */
   token: z.string(),
-  label: z.string().nullable(),
-  expiresAt: timestamp.nullable(),
-  maxUses: z.number().int().nullable(),
-  enabled: z.boolean(),
-  /** People currently in the list through this link. */
-  joinCount: z.number().int().min(0),
-  createdAt: timestamp,
-});
-export type InviteLink = z.infer<typeof inviteLinkSchema>;
-
-const linkLabel = z
-  .string()
-  .trim()
-  .max(LIMITS.linkLabel)
-  .refine((n) => !/[\u0000-\u001f\u007f]/.test(n), 'no control characters');
-
-export const createInviteLinkSchema = z.object({
-  label: linkLabel.optional(),
-  expiresAt: z.iso.datetime().optional(),
-  maxUses: z.number().int().min(1).max(LIMITS.membersPerList).optional(),
-});
-export type CreateInviteLink = z.infer<typeof createInviteLinkSchema>;
-
-export const patchInviteLinkSchema = z.object({
-  /** Empty or null clears it. */
-  label: linkLabel.nullable().optional(),
-  enabled: z.boolean().optional(),
-  expiresAt: z.iso.datetime().nullable().optional(),
-  maxUses: z
-    .number()
-    .int()
-    .min(1)
-    .max(LIMITS.membersPerList)
-    .nullable()
-    .optional(),
 });
 
 export const emailInviteSchema = z.object({
@@ -467,7 +427,8 @@ export const peopleSchema = z.object({
     progress: personProgressSchema.nullable(),
   }),
   members: z.array(personSchema),
-  links: z.array(inviteLinkSchema),
+  /** Null until the owner's screen first asks for one. */
+  link: inviteLinkSchema.nullable(),
   emailInvites: z.array(emailInviteSchema),
   /** Email invites need the owner's confirmed address. */
   ownerHasEmail: z.boolean(),
@@ -491,9 +452,6 @@ export const joinPreviewSchema = z.object({
   status: z.enum([
     'ok',
     'invalid',
-    'disabled',
-    'expired',
-    'full',
     'used',
     /** The owner removed this person from the list: a link won't let them back in. */
     'removed',

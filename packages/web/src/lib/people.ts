@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect } from 'react';
 import type {
-  CreateInviteLink,
   EmailInviteResult,
   InviteCandidate,
   JoinPreview,
@@ -23,7 +23,7 @@ export const refreshPeople = (listId: string) =>
 const refresh = (listId: string) =>
   queryClient.invalidateQueries({ queryKey: peopleKey(listId) });
 
-/** The owner's view: members with progress, links and email invites. */
+/** The owner's view: members with progress, the link and email invites. */
 export function usePeople(listId: string, enabled = true) {
   return useQuery({
     queryKey: peopleKey(listId),
@@ -69,50 +69,50 @@ export async function setAccountName(name: string | null) {
   await noticeNewGuest();
 }
 
-export function useCreateLink(listId: string) {
-  return useMutation({
-    mutationFn: async (json: CreateInviteLink) => {
-      const res = await api.lists[':id']['invite-links'].$post({
-        param: { id: listId },
-        json,
-      });
-      if (!res.ok) throw await failure(res);
-      return (await res.json()).link;
-    },
-    onSuccess: () => refresh(listId),
-  });
-}
+/** Puts a new or first link into the people already loaded. */
+const setLink = (listId: string, link: People['link']) =>
+  queryClient.setQueryData<People>(
+    peopleKey(listId),
+    (old) => old && { ...old, link },
+  );
 
-/** Sets a link's name; an empty one clears it. */
-export async function renameLink(
-  listId: string,
-  linkId: string,
-  label: string,
-) {
-  const res = await api.lists[':id']['invite-links'][':linkId'].$patch({
-    param: { id: listId, linkId },
-    json: { label },
+/** Asks for the list's link, which the server makes the first time. */
+async function ensureLink(listId: string) {
+  const res = await api.lists[':id']['invite-link'].$post({
+    param: { id: listId },
   });
   if (!res.ok) throw await failure(res);
-  await refresh(listId);
+  const { link } = await res.json();
+  setLink(listId, link);
+  return link;
 }
 
-/** Deletes a link: it stops working; people who joined through it stay. */
-export async function deleteLink(listId: string, linkId: string) {
-  const res = await api.lists[':id']['invite-links'][':linkId'].$delete({
-    param: { id: listId, linkId },
+/**
+ * The list's invite link for the owner, made on the first view that needs it
+ * (the people request only reads). Null while it is being made, or when the
+ * owner has no confirmed email.
+ */
+export function useInviteLink(listId: string, people: People | undefined) {
+  const token = people?.link?.token ?? null;
+  const missing = !!people?.ownerHasEmail && !token;
+  const { mutate, isError, error } = useMutation({
+    mutationKey: ['invite-link', listId],
+    mutationFn: () => ensureLink(listId),
+  });
+  const retry = useCallback(() => mutate(), [mutate]);
+  useEffect(() => {
+    if (missing) retry();
+  }, [missing, retry]);
+  return { token, error: missing && isError ? error : null, retry };
+}
+
+/** A new link; the old one stops working. */
+export async function replaceLink(listId: string) {
+  const res = await api.lists[':id']['invite-link'].new.$post({
+    param: { id: listId },
   });
   if (!res.ok) throw await failure(res);
-  await refresh(listId);
-}
-
-export async function removeLinkMembers(listId: string, linkId: string) {
-  const res = await api.lists[':id']['invite-links'][':linkId'][
-    'remove-members'
-  ].$post({ param: { id: listId, linkId } });
-  if (!res.ok) throw await failure(res);
-  await refresh(listId);
-  return (await res.json()).removed;
+  setLink(listId, (await res.json()).link);
 }
 
 /** People from the owner's other lists who could be invited here (ids are opaque). */

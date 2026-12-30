@@ -36,7 +36,7 @@ async function setup(count: number, settings: object = {}) {
   const listId = res.body.list.id as string;
   const ids = res.body.items.map((i: { id: string }) => i.id) as string[];
   const link = (
-    await owner.json(`/api/lists/${listId}/invite-links`, { json: {} })
+    await owner.json(`/api/lists/${listId}/invite-link`, { method: 'POST' })
   ).body.link as { token: string };
   return { owner, listId, ids, link };
 }

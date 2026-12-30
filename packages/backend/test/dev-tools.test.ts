@@ -32,8 +32,8 @@ describe('dev: add test people', () => {
       (await owner.json(`/api/lists/${listId}/people`)).body,
     );
     expect(people.members).toHaveLength(8);
-    expect(people.links.map((l) => l.label)).toEqual(['Test link']);
-    expect(people.links[0]!.joinCount).toBe(8);
+    expect(people.link).not.toBeNull();
+    expect(people.members.every((m) => m.joinedVia.type === 'link')).toBe(true);
     expect(new Set(people.members.map((m) => m.name)).size).toBe(8);
     const done = people.members.filter((m) => m.progress.done).length;
     // 3 finished, plus the one who threw some items out.
@@ -57,14 +57,12 @@ describe('dev: add test people', () => {
     expect(rows.some((r) => r.state.notInterested.length > 0)).toBe(true);
   });
 
-  it('reuses an existing link, adds a triage state for narrow-down lists, and adds again', async () => {
+  it('uses the list’s link, adds a triage state for narrow-down lists, and adds again', async () => {
     const owner = new Browser();
     const listId = await newList(owner, 20, { offerNarrowDown: true });
     await signInAs(owner, uniqueEmail());
     const link = (
-      await owner.json(`/api/lists/${listId}/invite-links`, {
-        json: { label: 'Mine' },
-      })
+      await owner.json(`/api/lists/${listId}/invite-link`, { method: 'POST' })
     ).body.link;
     await post(owner, listId);
     await post(owner, listId);
@@ -72,9 +70,7 @@ describe('dev: add test people', () => {
       (await owner.json(`/api/lists/${listId}/people`)).body,
     );
     expect(people.members).toHaveLength(16);
-    expect(people.links).toHaveLength(1);
-    expect(people.links[0]!.id).toBe(link.id);
-    expect(people.links[0]!.joinCount).toBe(16);
+    expect(people.link).toEqual(link);
     const rows = await getRankingsForList(deps.db, listId);
     expect(rows.some((r) => r.state.triage?.queue.length)).toBe(true);
   });
@@ -85,7 +81,7 @@ describe('dev: add test people', () => {
     expect((await post(new Browser(), listId)).status).toBe(404);
     await signInAs(owner, uniqueEmail());
     const link = (
-      await owner.json(`/api/lists/${listId}/invite-links`, { json: {} })
+      await owner.json(`/api/lists/${listId}/invite-link`, { method: 'POST' })
     ).body.link;
     const member = new Browser();
     await member.json(`/api/join/${link.token}`, { method: 'POST' });

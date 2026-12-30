@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PutCommand } from '@aws-sdk/lib-dynamodb';
 import {
   answer,
   LIMITS,
@@ -8,7 +9,9 @@ import {
   start,
   type RankingState,
 } from 'shared';
+import { inviteIndexKeys, keys } from '../src/db/keys';
 import { getList } from '../src/db/lists';
+import { newInviteCode, sha256 } from '../src/ids';
 import { getRanking } from '../src/db/ranking';
 import {
   Browser,
@@ -61,12 +64,54 @@ async function confirmEmail(owner: Browser) {
   await signInAs(owner, uniqueEmail());
 }
 
-async function newLink(owner: Browser, listId: string, json: object = {}) {
+/** The list's one link (made on the first call). */
+async function linkFor(owner: Browser, listId: string) {
   await confirmEmail(owner);
-  const res = await owner.json(`/api/lists/${listId}/invite-links`, { json });
-  expect(res.status).toBe(201);
-  return res.body.link as { id: string; token: string; label: string | null };
+  const res = await owner.json(`/api/lists/${listId}/invite-link`, {
+    method: 'POST',
+  });
+  expect(res.status).toBe(200);
+  return res.body.link as { token: string };
 }
+
+const replaceLink = async (owner: Browser, listId: string) => {
+  const res = await owner.json(`/api/lists/${listId}/invite-link/new`, {
+    method: 'POST',
+  });
+  expect(res.status).toBe(201);
+  return res.body.link as { token: string };
+};
+
+/** A link row as written when lists had several named links. */
+async function oldLink(
+  listId: string,
+  id: string,
+  createdAt: string,
+  extra: object = {},
+) {
+  const token = newInviteCode();
+  await deps.db.doc.send(
+    new PutCommand({
+      TableName: deps.db.table,
+      Item: {
+        ...keys.inviteLink(listId, id),
+        ...inviteIndexKeys(sha256(token)),
+        listId,
+        id,
+        token,
+        label: id,
+        enabled: true,
+        joinCount: 0,
+        createdAt,
+        ...extra,
+      },
+    }),
+  );
+  return { token };
+}
+
+const statusOf = async (token: string) =>
+  (await new Browser().json(`/api/join/${token}`)).body.status;
 
 async function people(owner: Browser, listId: string) {
   const res = await owner.json(`/api/lists/${listId}/people`);
@@ -89,7 +134,7 @@ describe('invite links and joining', () => {
   it('lets someone join through a link and rank, but never edit', async () => {
     const owner = new Browser();
     const { id, ids } = await newList(owner);
-    const link = await newLink(owner, id, { label: 'family' });
+    const link = await linkFor(owner, id);
 
     const guest = new Browser();
     const preview = await guest.json(`/api/join/${link.token}`);
@@ -130,7 +175,15 @@ describe('invite links and joining', () => {
     ).toBe(403);
     expect((await guest.json(`/api/lists/${id}/people`)).status).toBe(403);
     expect(
-      (await guest.json(`/api/lists/${id}/invite-links`, { json: {} })).status,
+      (await guest.json(`/api/lists/${id}/invite-link`, { method: 'POST' }))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await guest.json(`/api/lists/${id}/invite-link/new`, {
+          method: 'POST',
+        })
+      ).status,
     ).toBe(403);
     expect(
       (
@@ -145,7 +198,6 @@ describe('invite links and joining', () => {
       listId: id,
       joined: false,
     });
-    expect((await people(owner, id)).links[0]!.joinCount).toBe(1);
   });
 
   it('answers 404 to people who are not members, on every list route', async () => {
@@ -171,7 +223,7 @@ describe('invite links and joining', () => {
     const owner = new Browser();
     await owner.json('/api/me', { method: 'PATCH', json: { name: 'Olga' } });
     const { id } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const named = new Browser();
     await named.json('/api/me', { method: 'PATCH', json: { name: 'Sam' } });
     const same = new Browser();
@@ -207,88 +259,17 @@ describe('invite links and joining', () => {
   it('records where each person came from, with a random name', async () => {
     const owner = new Browser();
     const { id } = await newList(owner);
-    const a = await newLink(owner, id, { label: 'family chat' });
-    const b = await newLink(owner, id);
-    const guest1 = new Browser();
-    const guest2 = new Browser();
-    await join(guest1, a.token);
-    await join(guest2, b.token);
+    const link = await linkFor(owner, id);
+    await join(new Browser(), link.token);
 
-    const p = await people(owner, id);
-    expect(p.members).toHaveLength(2);
-    const via = p.members.map((m) => m.joinedVia);
-    expect(via).toContainEqual({
-      type: 'link',
-      linkId: a.id,
-      label: 'family chat',
+    const [member] = (await people(owner, id)).members;
+    expect(member!.joinedVia).toEqual({ type: 'link' });
+    expect(member!.name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+/);
+    expect(member!.progress).toMatchObject({
+      started: false,
+      percent: 0,
+      done: false,
     });
-    expect(via).toContainEqual({ type: 'link', linkId: b.id, label: null });
-    for (const m of p.members) {
-      expect(m.name).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+/);
-      expect(m.progress).toMatchObject({
-        started: false,
-        percent: 0,
-        done: false,
-      });
-    }
-    expect(p.links.find((l) => l.id === a.id)!.joinCount).toBe(1);
-  });
-
-  it('names, renames and unnames a link, for the people who joined too', async () => {
-    const owner = new Browser();
-    const { id } = await newList(owner);
-    const link = await newLink(owner, id);
-    const other = await newLink(owner, id, { label: 'work' });
-    const guest = new Browser();
-    await join(guest, link.token);
-    await join(new Browser(), other.token);
-
-    const name = (label: string | null) =>
-      owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
-        method: 'PATCH',
-        json: { label },
-      });
-    const seen = async () => {
-      const p = await people(owner, id);
-      const via = p.members.map((m) => m.joinedVia);
-      expect(via).toContainEqual({
-        type: 'link',
-        linkId: other.id,
-        label: 'work',
-      });
-      return {
-        link: p.links.find((l) => l.id === link.id)!.label,
-        row: via.find((v) => v.type === 'link' && v.linkId === link.id),
-      };
-    };
-    const both = (label: string | null) => ({
-      link: label,
-      row: { type: 'link', linkId: link.id, label },
-    });
-
-    expect((await name('  family chat ')).status).toBe(200);
-    expect(await seen()).toEqual(both('family chat'));
-    await name('cousins');
-    expect(await seen()).toEqual(both('cousins'));
-    await name('');
-    expect(await seen()).toEqual(both(null));
-    await name('cousins');
-    await name(null);
-    expect(await seen()).toEqual(both(null));
-
-    // The same limits as when the link is made.
-    expect((await name('x'.repeat(LIMITS.linkLabel))).status).toBe(200);
-    expect((await name('x'.repeat(LIMITS.linkLabel + 1))).status).toBe(400);
-    expect((await name('two\nlines')).status).toBe(400);
-
-    // Deleting the link leaves its last name on the people who used it.
-    await name('cousins');
-    await owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
-      method: 'DELETE',
-    });
-    expect(
-      (await people(owner, id)).members.map((m) => m.joinedVia),
-    ).toContainEqual({ type: 'link', linkId: link.id, label: 'cousins' });
   });
 
   it('rejects invalid tokens clearly', async () => {
@@ -302,141 +283,10 @@ describe('invite links and joining', () => {
     expect(res.body.error.code).toBe('invite_unavailable');
   });
 
-  it('turns links off, and back on', async () => {
-    const owner = new Browser();
-    const { id } = await newList(owner);
-    const link = await newLink(owner, id);
-    await owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
-      method: 'PATCH',
-      json: { enabled: false },
-    });
-    const guest = new Browser();
-    const preview = await guest.json(`/api/join/${link.token}`);
-    // A turned-off link doesn't reveal the list.
-    expect(preview.body).toMatchObject({ status: 'disabled', list: null });
-    const res = await join(guest, link.token);
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('invite_unavailable');
-    expect((await guest.json(`/api/lists/${id}`)).status).toBe(404);
-
-    await owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
-      method: 'PATCH',
-      json: { enabled: true },
-    });
-    expect((await join(guest, link.token)).status).toBe(200);
-  });
-
-  it('expires links', async () => {
-    const owner = new Browser();
-    const { id } = await newList(owner);
-    const soon = await newLink(owner, id, {
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    });
-    const past = await newLink(owner, id, {
-      expiresAt: new Date(Date.now() - 1000).toISOString(),
-    });
-    const guest = new Browser();
-    expect((await guest.json(`/api/join/${past.token}`)).body.status).toBe(
-      'expired',
-    );
-    expect((await join(guest, past.token)).status).toBe(409);
-    expect((await guest.json(`/api/join/${soon.token}`)).body.status).toBe(
-      'ok',
-    );
-    expect((await join(guest, soon.token)).status).toBe(200);
-    // Clearing the expiry works.
-    await owner.json(`/api/lists/${id}/invite-links/${past.id}`, {
-      method: 'PATCH',
-      json: { expiresAt: null },
-    });
-    const other = new Browser();
-    expect((await join(other, past.token)).status).toBe(200);
-  });
-
-  it('stops at the maximum number of uses', async () => {
-    const owner = new Browser();
-    const { id } = await newList(owner);
-    const link = await newLink(owner, id, { maxUses: 2 });
-    const guests = [new Browser(), new Browser(), new Browser()];
-    expect((await join(guests[0]!, link.token)).status).toBe(200);
-    expect((await join(guests[1]!, link.token)).status).toBe(200);
-    expect((await guests[2]!.json(`/api/join/${link.token}`)).body.status).toBe(
-      'full',
-    );
-    const res = await join(guests[2]!, link.token);
-    expect(res.status).toBe(409);
-    expect(res.body.error.message).toMatch(/limit/);
-    expect((await people(owner, id)).links[0]!.joinCount).toBe(2);
-  });
-
-  it('never lets parallel joins beat the maximum', async () => {
-    const owner = new Browser();
-    const { id } = await newList(owner);
-    const link = await newLink(owner, id, { maxUses: 3 });
-    const guests = Array.from({ length: 8 }, () => new Browser());
-    const results = await Promise.all(guests.map((g) => join(g, link.token)));
-    expect(results.filter((r) => r.status === 200)).toHaveLength(3);
-    expect((await people(owner, id)).members).toHaveLength(3);
-  });
-
-  it('deletes a link: it stops working, people who joined stay', async () => {
-    const owner = new Browser();
-    const { id } = await newList(owner);
-    const link = await newLink(owner, id, { label: 'family' });
-    const early = new Browser();
-    await join(early, link.token);
-    const del = await owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
-      method: 'DELETE',
-    });
-    expect(del.status).toBe(200);
-    const late = new Browser();
-    expect((await late.json(`/api/join/${link.token}`)).body).toMatchObject({
-      status: 'invalid',
-      list: null,
-    });
-    expect((await join(late, link.token)).status).toBe(409);
-    expect((await early.json(`/api/lists/${id}`)).status).toBe(200);
-    const p = await people(owner, id);
-    expect(p.links).toHaveLength(0);
-    expect(p.members).toHaveLength(1);
-    expect(p.members[0]!.joinedVia).toMatchObject({ label: 'family' });
-    expect(
-      (
-        await owner.json(`/api/lists/${id}/invite-links/${link.id}`, {
-          method: 'DELETE',
-        })
-      ).status,
-    ).toBe(404);
-  });
-
-  it('keeps links per list: another list’s owner cannot manage them', async () => {
-    const owner = new Browser();
-    const { id } = await newList(owner);
-    const link = await newLink(owner, id);
-    const other = new Browser();
-    const { id: otherId } = await newList(other, 'Other');
-    expect(
-      (
-        await other.json(`/api/lists/${otherId}/invite-links/${link.id}`, {
-          method: 'DELETE',
-        })
-      ).status,
-    ).toBe(404);
-    expect(
-      (
-        await other.json(`/api/lists/${otherId}/invite-links/${link.id}`, {
-          method: 'PATCH',
-          json: { enabled: false },
-        })
-      ).status,
-    ).toBe(404);
-    expect((await other.json(`/api/lists/${id}/people`)).status).toBe(404);
-  });
-
   it('opening your own link just opens the list', async () => {
     const owner = new Browser();
     const { id } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     expect(
       (await owner.json(`/api/join/${link.token}`)).body.alreadyMember,
     ).toBe(true);
@@ -448,11 +298,93 @@ describe('invite links and joining', () => {
   });
 });
 
+describe('one link per list', () => {
+  it('is made on the first ask, never by reading, and then stays', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    await confirmEmail(owner);
+    expect((await people(owner, id)).link).toBeNull();
+    expect((await people(owner, id)).link).toBeNull();
+    const [a, b] = await Promise.all([linkFor(owner, id), linkFor(owner, id)]);
+    expect(b).toEqual(a);
+    expect(await linkFor(owner, id)).toEqual(a);
+    expect((await people(owner, id)).link).toEqual(a);
+  });
+
+  it('is replaced: the old one is dead, the new one works, people stay', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    const old = await linkFor(owner, id);
+    const early = new Browser();
+    await join(early, old.token);
+
+    const next = await replaceLink(owner, id);
+    expect(next.token).not.toBe(old.token);
+    expect((await people(owner, id)).link).toEqual(next);
+    const late = new Browser();
+    expect((await late.json(`/api/join/${old.token}`)).body).toMatchObject({
+      status: 'invalid',
+      list: null,
+    });
+    const refused = await join(late, old.token);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe('invite_unavailable');
+    expect((await join(late, next.token)).status).toBe(200);
+    expect((await early.json(`/api/lists/${id}`)).status).toBe(200);
+    expect((await people(owner, id)).members).toHaveLength(2);
+  });
+
+  it('keeps only the newest working link of a list that had several', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    await confirmEmail(owner);
+    const older = await oldLink(id, 'older', '2026-12-01T00:00:00.000Z');
+    const newest = await oldLink(id, 'newest', '2026-12-02T00:00:00.000Z');
+    const off = await oldLink(id, 'off', '2026-12-03T00:00:00.000Z', {
+      enabled: false,
+    });
+    const limited = await oldLink(id, 'limited', '2026-12-04T00:00:00.000Z', {
+      maxUses: 2,
+    });
+    const expiring = await oldLink(id, 'expiring', '2026-12-05T00:00:00.000Z', {
+      expiresAt: '2099-01-01T00:00:00.000Z',
+    });
+
+    expect((await people(owner, id)).link).toEqual(newest);
+    expect(await linkFor(owner, id)).toEqual(newest);
+    expect(await statusOf(newest.token)).toBe('ok');
+    for (const dead of [older, off, limited, expiring])
+      expect(await statusOf(dead.token)).toBe('invalid');
+    expect((await join(new Browser(), newest.token)).status).toBe(200);
+    expect((await people(owner, id)).members[0]!.joinedVia).toEqual({
+      type: 'link',
+    });
+
+    const next = await replaceLink(owner, id);
+    expect(await statusOf(newest.token)).toBe('invalid');
+    expect(await statusOf(older.token)).toBe('invalid');
+    expect(await statusOf(next.token)).toBe('ok');
+  });
+
+  it('belongs to its list: another owner cannot see or replace it', async () => {
+    const owner = new Browser();
+    const { id } = await newList(owner);
+    await linkFor(owner, id);
+    const other = new Browser();
+    await confirmEmail(other);
+    for (const path of ['invite-link', 'invite-link/new'])
+      expect(
+        (await other.json(`/api/lists/${id}/${path}`, { method: 'POST' }))
+          .status,
+      ).toBe(404);
+  });
+});
+
 describe('the people list', () => {
   it('shows progress, renames and removes members', async () => {
     const owner = new Browser();
     const { id, ids } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const g1 = new Browser();
     const g2 = new Browser();
     await join(g1, link.token);
@@ -542,7 +474,6 @@ describe('the people list', () => {
     expect((await g1.json(`/api/lists/${id}`)).status).toBe(404);
     expect(await getRanking(deps.db, id, g1Id)).toBeNull();
     expect((await people(owner, id)).members).toHaveLength(1);
-    expect((await people(owner, id)).links[0]!.joinCount).toBe(1);
     expect(
       (
         await owner.json(`/api/lists/${id}/members/${g1Id}`, {
@@ -555,7 +486,7 @@ describe('the people list', () => {
   it('counts "N new items to place" after items are added', async () => {
     const owner = new Browser();
     const { id, ids } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const guest = new Browser();
     await join(guest, link.token);
     await saveRanking(guest, id, finished(ids));
@@ -591,7 +522,7 @@ describe('the people list', () => {
       progress: null,
     });
     // Members can't change it.
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const guest = new Browser();
     await join(guest, link.token);
     expect(
@@ -603,62 +534,30 @@ describe('the people list', () => {
       ).status,
     ).toBe(403);
   });
-
-  it('removes everyone who joined from one link', async () => {
-    const owner = new Browser();
-    const { id, ids } = await newList(owner);
-    const leaked = await newLink(owner, id, { label: 'leaked' });
-    const good = await newLink(owner, id, { label: 'good' });
-    const bad = [new Browser(), new Browser()];
-    const fine = new Browser();
-    for (const b of bad) {
-      await join(b, leaked.token);
-      await saveRanking(b, id, stateFor(ids));
-    }
-    await join(fine, good.token);
-    const badId = (await bad[0]!.me()).id;
-    const res = await owner.json(
-      `/api/lists/${id}/invite-links/${leaked.id}/remove-members`,
-      { method: 'POST' },
-    );
-    expect(res.body).toEqual({ removed: 2 });
-    for (const b of bad)
-      expect((await b.json(`/api/lists/${id}`)).status).toBe(404);
-    expect(await getRanking(deps.db, id, badId)).toBeNull();
-    expect((await fine.json(`/api/lists/${id}`)).status).toBe(200);
-    const p = await people(owner, id);
-    expect(p.members).toHaveLength(1);
-    expect(p.links.find((l) => l.id === leaked.id)!.joinCount).toBe(0);
-    expect(
-      (
-        await owner.json(`/api/lists/${id}/invite-links/nope/remove-members`, {
-          method: 'POST',
-        })
-      ).status,
-    ).toBe(404);
-  });
 });
 
 describe('sharing needs a confirmed email', () => {
   it('refuses a guest owner a link, allows it after sign-in', async () => {
     const owner = new Browser();
     const { id } = await newList(owner);
-    const refused = await owner.json(`/api/lists/${id}/invite-links`, {
-      json: {},
+    const refused = await owner.json(`/api/lists/${id}/invite-link`, {
+      method: 'POST',
     });
     expect(refused.status).toBe(403);
     expect(refused.body.error.code).toBe('email_required');
-    expect((await people(owner, id)).links).toHaveLength(0);
+    expect((await people(owner, id)).link).toBeNull();
 
     await signInAs(owner, uniqueEmail());
-    const ok = await owner.json(`/api/lists/${id}/invite-links`, { json: {} });
-    expect(ok.status).toBe(201);
+    const ok = await owner.json(`/api/lists/${id}/invite-link`, {
+      method: 'POST',
+    });
+    expect(ok.status).toBe(200);
   });
 
   it('keeps existing links working for joiners', async () => {
     const owner = new Browser();
     const { id } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     expect((await join(new Browser(), link.token)).status).toBe(200);
   });
 });
@@ -671,7 +570,7 @@ describe('email-required lists', () => {
       method: 'PATCH',
       json: { settings: { joinMode: 'email' } },
     });
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const guest = new Browser();
     const preview = await guest.json(`/api/join/${link.token}`);
     expect(preview.body).toMatchObject({
@@ -897,7 +796,7 @@ describe('shared lists on the home page', () => {
     const owner = new Browser();
     const { id, ids } = await newList(owner, 'Theirs', 5);
     await owner.json('/api/me', { method: 'PATCH', json: { name: 'Olive' } });
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const guest = new Browser();
     await join(guest, link.token);
     await saveRanking(guest, id, stateFor(ids, 1));
@@ -931,7 +830,7 @@ describe('ask everyone to re-rank an item', () => {
   it('puts the item back to waiting for everyone and bumps their versions', async () => {
     const owner = new Browser();
     const { id, ids } = await newList(owner, 'Rerank', 4);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const guest = new Browser();
     await join(guest, link.token);
     await saveRanking(guest, id, finished(ids));
@@ -976,7 +875,7 @@ describe('accounts with memberships', () => {
   it('deletes memberships (and rankings) when a member deletes their account', async () => {
     const owner = new Browser();
     const { id, ids } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const guest = new Browser();
     await join(guest, link.token);
     await saveRanking(guest, id, stateFor(ids));
@@ -987,7 +886,6 @@ describe('accounts with memberships', () => {
     expect(await getRanking(deps.db, id, guestId)).toBeNull();
     const p = await people(owner, id);
     expect(p.members).toEqual([]);
-    expect(p.links[0]!.joinCount).toBe(0);
     // Repeating is fine.
     expect((await guest.json('/api/me', { method: 'DELETE' })).status).toBe(
       200,
@@ -997,7 +895,7 @@ describe('accounts with memberships', () => {
   it('deletes members’ rows when the owner deletes their account', async () => {
     const owner = new Browser();
     const { id } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const guest = new Browser();
     await join(guest, link.token);
     expect((await owner.json('/api/me', { method: 'DELETE' })).status).toBe(
@@ -1014,7 +912,7 @@ describe('accounts with memberships', () => {
   it('moves an anonymous member’s membership to the account on sign-in', async () => {
     const owner = new Browser();
     const { id, ids } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
 
     // An account that already exists (another device), and an anonymous browser that joined.
     const email = uniqueEmail();
@@ -1041,7 +939,7 @@ describe('accounts with memberships', () => {
   it('keeps the account’s own membership when both had joined', async () => {
     const owner = new Browser();
     const { id } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const email = uniqueEmail();
     const account = new Browser();
     await signInAs(account, email);
@@ -1064,7 +962,7 @@ describe('accounts with memberships', () => {
     const { id } = await newList(owner);
     await signInAs(owner, email);
     withEmail.add(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const anon = new Browser();
     await join(anon, link.token);
     await signInAs(anon, email);
@@ -1113,7 +1011,7 @@ describe('order yourself for members', () => {
   it('lets a member use it while on; only the owner can change it', async () => {
     const owner = new Browser();
     const { id, ids } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const guest = new Browser();
     await join(guest, link.token);
 
@@ -1134,7 +1032,7 @@ describe('order yourself for members', () => {
   it('refuses a member once the owner turns it off', async () => {
     const owner = new Browser();
     const { id } = await newList(owner);
-    const link = await newLink(owner, id);
+    const link = await linkFor(owner, id);
     const guest = new Browser();
     await join(guest, link.token);
     await owner.json(`/api/lists/${id}`, {

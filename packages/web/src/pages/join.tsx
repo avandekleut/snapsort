@@ -10,19 +10,7 @@ import { joinRoute } from '@/router';
 const problems = {
   invalid: [
     'This invite link doesn’t work',
-    'It may have been reset or deleted. Ask for a new one.',
-  ],
-  disabled: [
-    'This invite link has been turned off',
-    'Ask the person who sent it for a new one.',
-  ],
-  expired: [
-    'This invite link has expired',
-    'Ask the person who sent it for a new one.',
-  ],
-  full: [
-    'This invite link has reached its limit',
-    'Ask the person who sent it for a new one.',
+    'It may have been replaced or mistyped. Ask for a new one.',
   ],
   removed: [
     'The list owner removed you from this list',
@@ -51,7 +39,7 @@ export function JoinPage() {
       await navigate({ to: '/lists/$listId', params: { listId } });
     } catch (e) {
       setError(messageOf(e));
-      // The invite may have changed under us (turned off, full, email needed).
+      // The invite may have changed under us (link replaced, list full, email needed).
       if (e instanceof ApiFailure)
         void queryClient.invalidateQueries({ queryKey: previewKey(token) });
     } finally {

@@ -4,11 +4,9 @@ import type { Deps } from '../deps';
 import { createUser } from '../db/users';
 import { getItemIds } from '../db/lists';
 import {
-  createInviteLink,
+  ensureLink,
   findInvite,
-  inviteStatus,
   joinWithInvite,
-  listInviteLinks,
   listMembers,
 } from '../db/members';
 import { saveRanking } from '../db/ranking';
@@ -21,7 +19,6 @@ import {
 import { getUser } from '../db/users';
 import { randomName } from '../names';
 import { userOf, type SessionEnv } from '../session';
-import { LIMITS } from 'shared';
 
 /**
  * Dev-only helpers. Mounted only when `deps.devTools` is on (the local entry
@@ -30,33 +27,18 @@ import { LIMITS } from 'shared';
 export function devRoutes(deps: Deps) {
   const { db } = deps;
   return new Hono<SessionEnv>().post('/:id/dev/test-people', async (c) => {
-    const list = await requireList(
-      db,
-      c.req.param('id'),
-      userOf(c),
-      'edit',
-    );
-    const [itemIdSet, members, links, owner] = await Promise.all([
+    const list = await requireList(db, c.req.param('id'), userOf(c), 'edit');
+    const [itemIdSet, members, link, owner] = await Promise.all([
       getItemIds(db, list.id),
       listMembers(db, list.id),
-      listInviteLinks(db, list.id),
+      ensureLink(db, list.id),
       getUser(db, list.ownerId),
     ]);
     const itemIds = [...itemIdSet].sort();
 
-    // Through one of the list's own links if one works; otherwise a labelled one.
-    const usable = (l: (typeof links)[number]) =>
-      inviteStatus({ kind: 'link', listId: list.id, link: l }, '') === 'ok';
-    const link =
-      links.find(usable) ??
-      (await createInviteLink(
-        db,
-        list.id,
-        { label: 'Test link' },
-        LIMITS.linksPerList,
-      ));
+    // They join through the list's own link.
     const invite = await findInvite(db, link.token);
-    if (!invite) throw new Error('Test link not found');
+    if (!invite) throw new Error('Invite link not found');
 
     // Each batch has its own seed (list and how many people it already has), so
     // it is reproducible for a given list history; a new call adds a new batch.

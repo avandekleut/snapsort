@@ -13,11 +13,10 @@ import {
   personProgress,
   rankingStateSchema,
   rerankItem,
-  type InviteLink,
   type JoinedVia,
 } from 'shared';
 import { ApiError } from '../errors';
-import { newId, newInviteCode, sha256 } from '../ids';
+import { newInviteCode, sha256 } from '../ids';
 import { cancellationCodes, isConditionFailure, type Db } from './client';
 import {
   goneIndexKeys,
@@ -40,12 +39,16 @@ export interface MemberRow {
   lastReminderAt: string | null;
 }
 
+// Rows written when lists had several named links also carry a link id and name.
+const toJoinedVia = (via: JoinedVia): JoinedVia =>
+  via.type === 'link' ? { type: 'link' } : via;
+
 const toMember = (row: Record<string, unknown>): MemberRow => ({
   listId: row.listId as string,
   userId: row.userId as string,
   name: row.name as string,
   joinedAt: row.joinedAt as string,
-  joinedVia: row.joinedVia as JoinedVia,
+  joinedVia: toJoinedVia(row.joinedVia as JoinedVia),
   mailOptOut: row.mailOptOut === true,
   lastReminderAt: (row.lastReminderAt as string | undefined) ?? null,
 });
@@ -302,19 +305,15 @@ export async function listIsFull(
   return ((Item?.memberCount as number | undefined) ?? 0) >= cap;
 }
 
-/** One off a counter, never below zero, and only if the row is still there. */
-async function decrement(
-  db: Db,
-  key: { PK: string; SK: string },
-  field: 'joinCount' | 'memberCount',
-): Promise<void> {
+/** One off the list's member counter, never below zero, and only if the list is still there. */
+async function uncountMember(db: Db, listId: string): Promise<void> {
   try {
     await db.doc.send(
       new UpdateCommand({
         TableName: db.table,
-        Key: key,
-        UpdateExpression: `ADD ${field} :minus`,
-        ConditionExpression: `attribute_exists(PK) AND ${field} > :zero`,
+        Key: keys.list(listId),
+        UpdateExpression: 'ADD memberCount :minus',
+        ConditionExpression: 'attribute_exists(PK) AND memberCount > :zero',
         ExpressionAttributeValues: { ':minus': -1, ':zero': 0 },
       }),
     );
@@ -324,9 +323,8 @@ async function decrement(
 }
 
 /**
- * Takes someone out of a list: their member row and their ranking on it, one
- * off the list's member counter and one off the join count of the link they
- * came through. False if they weren't a member. Safe to repeat: only the call
+ * Takes someone out of a list: their member row and their ranking on it, and
+ * one off the list's member counter. False if they weren't a member. Safe to repeat: only the call
  * that deletes the member row counts.
  *
  * `how` leaves a record that the person is gone: 'removed' (by the owner)
@@ -371,11 +369,9 @@ export async function dropMember(
         },
       }),
     );
-  await decrement(db, keys.list(listId), 'memberCount');
+  await uncountMember(db, listId);
   const via = (Attributes as { joinedVia?: JoinedVia }).joinedVia;
   const inviteHash = (Attributes as { inviteHash?: string }).inviteHash;
-  if (via?.type === 'link')
-    await decrement(db, keys.inviteLink(listId, via.linkId), 'joinCount');
   // An email invite is for one person: once the owner removes them, its link
   // must not let them straight back in. Inviting the address again does.
   if (via?.type === 'email' && how === 'removed') {
@@ -392,21 +388,6 @@ export const removeMember = (db: Db, listId: string, userId: string) =>
 /** A member leaves: nothing stops them rejoining. */
 export const leaveList = (db: Db, listId: string, userId: string) =>
   dropMember(db, listId, userId, 'left');
-
-/** "Remove everyone who joined from this link". Returns how many went. */
-export async function removeMembersOfLink(
-  db: Db,
-  listId: string,
-  linkId: string,
-): Promise<number> {
-  let removed = 0;
-  for (const m of await listMembers(db, listId)) {
-    if (m.joinedVia.type === 'link' && m.joinedVia.linkId === linkId) {
-      if (await removeMember(db, listId, m.userId)) removed++;
-    }
-  }
-  return removed;
-}
 
 /** Account deletion: leave every list this person was invited to. */
 export async function removeMembershipsOf(
@@ -425,52 +406,36 @@ export async function removeMembershipsOf(
     );
 }
 
-// ---- Invite links ----
+// ---- The invite link ----
 
-/**
- * Keeps the link name on the rows of people who joined through it in step with
- * the link ("Joined via <name>"). The copy on the row outlives a deleted link.
- */
-export async function relabelMembersOfLink(
-  db: Db,
-  listId: string,
-  linkId: string,
-  label: string | null,
-): Promise<void> {
-  for (const m of await listMembers(db, listId)) {
-    if (m.joinedVia.type !== 'link' || m.joinedVia.linkId !== linkId) continue;
-    try {
-      await db.doc.send(
-        new UpdateCommand({
-          TableName: db.table,
-          Key: keys.member(listId, m.userId),
-          UpdateExpression: 'SET joinedVia.label = :l',
-          // Someone removed meanwhile must not come back as a half row.
-          ConditionExpression: 'attribute_exists(PK)',
-          ExpressionAttributeValues: { ':l': label },
-        }),
-      );
-    } catch (error) {
-      if (!isConditionFailure(error)) throw error;
-    }
-  }
+/** A list's one link: its row and the code in it. */
+export interface LinkRow {
+  id: string;
+  /** The secret in the link (`/j/<code>`): a 10-character code, or an older long token. */
+  token: string;
 }
 
-const toLink = (row: Record<string, unknown>): InviteLink => ({
-  id: row.id as string,
-  token: row.token as string,
-  label: (row.label as string | undefined) ?? null,
-  expiresAt: (row.expiresAt as string | undefined) ?? null,
-  maxUses: (row.maxUses as number | undefined) ?? null,
-  enabled: row.enabled as boolean,
-  joinCount: (row.joinCount as number | undefined) ?? 0,
-  createdAt: row.createdAt as string,
-});
+/** The link's row id. Lists shared before there was one link each have rows with random ids. */
+const CURRENT = 'current';
 
-export async function listInviteLinks(
+/**
+ * Whether a row from the several-links days can still be the list's link: not
+ * one that was turned off, nor one with an expiry or a use limit (there are no
+ * limits now, and dropping one would let in more people than the owner meant).
+ */
+const plain = (row: Record<string, unknown>) =>
+  row.enabled !== false &&
+  row.expiresAt === undefined &&
+  row.maxUses === undefined;
+
+/**
+ * The list's link, or null if it has none. Never writes. Without a `current`
+ * row, the newest plain older link is it; every other row is dead.
+ */
+export async function currentLink(
   db: Db,
   listId: string,
-): Promise<InviteLink[]> {
+): Promise<LinkRow | null> {
   const rows = await queryAllRows(db, {
     TableName: db.table,
     KeyConditionExpression: 'PK = :p AND begins_with(SK, :s)',
@@ -478,145 +443,61 @@ export async function listInviteLinks(
       ':p': keys.listPartition(listId),
       ':s': prefix.inviteLink,
     },
+    ConsistentRead: true,
   });
-  return rows
-    .map(toLink)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const row =
+    rows.find((r) => r.id === CURRENT) ??
+    rows
+      .filter(plain)
+      .sort((a, b) =>
+        (b.createdAt as string).localeCompare(a.createdAt as string),
+      )[0];
+  return row ? { id: row.id as string, token: row.token as string } : null;
 }
 
-export async function createInviteLink(
+async function putLink(
   db: Db,
   listId: string,
-  input: {
-    label?: string | undefined;
-    expiresAt?: string | undefined;
-    maxUses?: number | undefined;
-  },
-  maxLinks: number,
-): Promise<InviteLink> {
-  if ((await listInviteLinks(db, listId)).length >= maxLinks)
-    throw new ApiError(
-      409,
-      'limit_reached',
-      `A list can have at most ${maxLinks} invite links`,
-    );
-  const id = newId();
+  onlyIfNone: boolean,
+): Promise<LinkRow> {
   const token = newInviteCode();
-  const row = {
-    ...keys.inviteLink(listId, id),
-    ...inviteIndexKeys(sha256(token)),
-    listId,
-    id,
-    token,
-    enabled: true,
-    joinCount: 0,
-    createdAt: new Date().toISOString(),
-    ...(input.label ? { label: input.label } : {}),
-    ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
-    ...(input.maxUses ? { maxUses: input.maxUses } : {}),
-  };
   await db.doc.send(
     new PutCommand({
       TableName: db.table,
-      Item: row,
-      ConditionExpression: 'attribute_not_exists(PK)',
+      Item: {
+        ...keys.inviteLink(listId, CURRENT),
+        ...inviteIndexKeys(sha256(token)),
+        listId,
+        id: CURRENT,
+        token,
+        createdAt: new Date().toISOString(),
+      },
+      ...(onlyIfNone
+        ? { ConditionExpression: 'attribute_not_exists(PK)' }
+        : {}),
     }),
   );
-  return toLink(row);
+  return { id: CURRENT, token };
 }
 
-export async function patchInviteLink(
-  db: Db,
-  listId: string,
-  linkId: string,
-  patch: {
-    label?: string | null | undefined;
-    enabled?: boolean | undefined;
-    expiresAt?: string | null | undefined;
-    maxUses?: number | null | undefined;
-  },
-): Promise<InviteLink> {
-  const sets: string[] = [];
-  const removes: string[] = [];
-  const values: Record<string, unknown> = {};
-  const set = (field: string, value: unknown) => {
-    sets.push(`${field} = :${field}`);
-    values[`:${field}`] = value;
-  };
-  if (patch.enabled !== undefined) set('enabled', patch.enabled);
-  for (const field of ['label', 'expiresAt', 'maxUses'] as const) {
-    const value = patch[field];
-    if (value === undefined) continue;
-    if (value === null || value === '') removes.push(field);
-    else set(field, value);
-  }
-  const expression = [
-    sets.length ? `SET ${sets.join(', ')}` : '',
-    removes.length ? `REMOVE ${removes.join(', ')}` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+/** The list's link, made if there is none. Calls at the same moment get the same one. */
+export async function ensureLink(db: Db, listId: string): Promise<LinkRow> {
+  const found = await currentLink(db, listId);
+  if (found) return found;
   try {
-    if (!expression) {
-      const link = await getInviteLink(db, listId, linkId);
-      if (!link) throw new ApiError(404, 'not_found', 'Invite link not found');
-      return link;
-    }
-    const { Attributes } = await db.doc.send(
-      new UpdateCommand({
-        TableName: db.table,
-        Key: keys.inviteLink(listId, linkId),
-        UpdateExpression: expression,
-        ConditionExpression: 'attribute_exists(PK)',
-        ...(Object.keys(values).length
-          ? { ExpressionAttributeValues: values }
-          : {}),
-        ReturnValues: 'ALL_NEW',
-      }),
-    );
-    return toLink(Attributes!);
+    return await putLink(db, listId, true);
   } catch (error) {
-    if (isConditionFailure(error))
-      throw new ApiError(404, 'not_found', 'Invite link not found');
-    throw error;
+    if (!isConditionFailure(error)) throw error;
+    return (await currentLink(db, listId))!;
   }
 }
 
-export async function getInviteLink(
-  db: Db,
-  listId: string,
-  linkId: string,
-): Promise<InviteLink | null> {
-  const { Item } = await db.doc.send(
-    new GetCommand({
-      TableName: db.table,
-      Key: keys.inviteLink(listId, linkId),
-      ConsistentRead: true,
-    }),
-  );
-  return Item ? toLink(Item) : null;
-}
-
-/** Deletes a link: it stops working at once; people who joined through it stay. */
-export async function deleteInviteLink(
-  db: Db,
-  listId: string,
-  linkId: string,
-): Promise<void> {
-  try {
-    await db.doc.send(
-      new DeleteCommand({
-        TableName: db.table,
-        Key: keys.inviteLink(listId, linkId),
-        ConditionExpression: 'attribute_exists(PK)',
-      }),
-    );
-  } catch (error) {
-    if (isConditionFailure(error))
-      throw new ApiError(404, 'not_found', 'Invite link not found');
-    throw error;
-  }
-}
+/**
+ * A new link in place of the old one, which stops at once: its code is
+ * overwritten, or (an older row) is no longer the list's link.
+ */
+export const replaceLink = (db: Db, listId: string) =>
+  putLink(db, listId, false);
 
 // ---- Email invites ----
 
@@ -719,7 +600,7 @@ export async function listEmailInvites(
 // ---- Joining ----
 
 export type Invite =
-  | { kind: 'link'; listId: string; link: InviteLink }
+  | { kind: 'link'; listId: string; link: LinkRow }
   | {
       kind: 'email';
       listId: string;
@@ -752,8 +633,14 @@ export async function findInvite(
   );
   const row = Items?.[0];
   if (!row) return null;
-  if ((row.SK as string).startsWith(prefix.inviteLink))
-    return { kind: 'link', listId: row.listId as string, link: toLink(row) };
+  if ((row.SK as string).startsWith(prefix.inviteLink)) {
+    // A replaced link is as unknown as a code that never existed.
+    const listId = row.listId as string;
+    const link = await currentLink(db, listId);
+    return link && link.token === row.token
+      ? { kind: 'link', listId, link }
+      : null;
+  }
   return {
     kind: 'email',
     listId: row.listId as string,
@@ -765,26 +652,18 @@ export async function findInvite(
   };
 }
 
-export type InviteStatus = 'ok' | 'disabled' | 'expired' | 'full' | 'used';
+export type InviteStatus = 'ok' | 'used' | 'invalid';
 
 /** Whether an invite can be used now by this person (a read, not a promise: joining checks again). */
-export function inviteStatus(
-  invite: Invite,
-  userId: string,
-  now = new Date(),
-): InviteStatus {
-  if (invite.kind === 'email')
-    return invite.joinedBy && invite.joinedBy !== userId ? 'used' : 'ok';
-  const l = invite.link;
-  if (!l.enabled) return 'disabled';
-  if (l.expiresAt && new Date(l.expiresAt) <= now) return 'expired';
-  if (l.maxUses !== null && l.joinCount >= l.maxUses) return 'full';
-  return 'ok';
+export function inviteStatus(invite: Invite, userId: string): InviteStatus {
+  // A link that was found is the list's current one.
+  if (invite.kind === 'link') return 'ok';
+  return invite.joinedBy && invite.joinedBy !== userId ? 'used' : 'ok';
 }
 
 /**
  * Adds a member through an invite, in one transaction: the member row (if
- * absent), the invite's own conditions and count, the list's member counter
+ * absent), the invite's own conditions, the list's member counter
  * (refused at `cap`, so two people can't take the last place together), and,
  * for a link, that the person wasn't removed from the list. An email invite
  * skips that last check: only the owner can send one, so it is the owner
@@ -803,11 +682,7 @@ export async function joinWithInvite(
   const now = new Date().toISOString();
   const via: JoinedVia =
     invite.kind === 'link'
-      ? {
-          type: 'link',
-          linkId: invite.link.id,
-          label: invite.link.label,
-        }
+      ? { type: 'link' }
       : {
           type: 'email',
           address: invite.byName === null ? invite.address : null,
@@ -827,19 +702,13 @@ export async function joinWithInvite(
   const inviteUpdate =
     invite.kind === 'link'
       ? {
-          Update: {
+          // Still the same code: it may have just been replaced.
+          ConditionCheck: {
             TableName: db.table,
             Key: keys.inviteLink(invite.listId, invite.link.id),
-            UpdateExpression: 'ADD joinCount :one',
-            ConditionExpression:
-              '#t = :token AND enabled = :yes AND (attribute_not_exists(maxUses) OR attribute_not_exists(joinCount) OR joinCount < maxUses) AND (attribute_not_exists(expiresAt) OR expiresAt > :now)',
+            ConditionExpression: '#t = :token',
             ExpressionAttributeNames: { '#t': 'token' },
-            ExpressionAttributeValues: {
-              ':one': 1,
-              ':token': invite.link.token,
-              ':yes': true,
-              ':now': now,
-            },
+            ExpressionAttributeValues: { ':token': invite.link.token },
           },
         }
       : {
@@ -909,13 +778,8 @@ export async function joinWithInvite(
     const [memberCode, inviteCode, listCode, goneCode] =
       cancellationCodes(error);
     if (memberCode === 'ConditionalCheckFailed') return 'already';
-    if (inviteCode === 'ConditionalCheckFailed') {
-      if (invite.kind === 'email') return 'used';
-      const now = await getInviteLink(db, invite.listId, invite.link.id);
-      if (!now || now.token !== invite.link.token) return 'disabled';
-      const status = inviteStatus({ ...invite, link: now }, userId);
-      return status === 'ok' ? 'disabled' : status;
-    }
+    if (inviteCode === 'ConditionalCheckFailed')
+      return invite.kind === 'email' ? 'used' : 'invalid';
     if (goneCode === 'ConditionalCheckFailed') return 'removed';
     if (listCode === 'ConditionalCheckFailed') {
       const { Item } = await db.doc.send(
@@ -925,10 +789,10 @@ export async function joinWithInvite(
           ProjectionExpression: 'PK',
         }),
       );
-      return Item ? 'listFull' : 'disabled';
+      return Item ? 'listFull' : 'invalid';
     }
     // The list is gone.
-    return 'disabled';
+    return 'invalid';
   }
 }
 

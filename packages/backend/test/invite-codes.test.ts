@@ -20,10 +20,10 @@ async function listWithLink() {
     json: { name: 'Coded', items: sampleItems(3) },
   });
   const listId = made.body.list.id as string;
-  const res = await owner.json(`/api/lists/${listId}/invite-links`, {
-    json: {},
+  const res = await owner.json(`/api/lists/${listId}/invite-link`, {
+    method: 'POST',
   });
-  const link = res.body.link as { id: string; token: string };
+  const link = res.body.link as { token: string };
   return { owner, listId, link };
 }
 
@@ -79,13 +79,13 @@ describe('invite codes', () => {
   });
 
   it('keeps old long tokens working, case and all', async () => {
-    const { listId, link } = await listWithLink();
+    const { listId } = await listWithLink();
     // A link as it was stored before codes.
     const old = `Zk3vQ1x8n2Lw9sTq7Yb-c4_pA6eUj0MfDgNo${listId.slice(0, 7)}`;
     await deps.db.doc.send(
       new UpdateCommand({
         TableName: deps.db.table,
-        Key: keys.inviteLink(listId, link.id),
+        Key: keys.inviteLink(listId, 'current'),
         UpdateExpression: 'SET #t = :t, GSI1PK = :p',
         ExpressionAttributeNames: { '#t': 'token' },
         ExpressionAttributeValues: {

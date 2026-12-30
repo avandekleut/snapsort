@@ -1,9 +1,7 @@
 import { Hono } from 'hono';
 import {
-  createInviteLinkSchema,
   emailSchema,
   LIMITS,
-  patchInviteLinkSchema,
   personProgress,
   renameMemberSchema,
   sendEmailInvitesSchema,
@@ -15,23 +13,19 @@ import { requireAccess, requireList } from '../access';
 import type { Deps } from '../deps';
 import { getItem, getItemIds } from '../db/lists';
 import {
-  createInviteLink,
+  currentLink,
   deleteEmailInvite,
-  getInviteLink,
+  ensureLink,
   getMember,
   leaveList,
   listEmailInvites,
-  listInviteLinks,
   listMembers,
-  patchInviteLink,
-  relabelMembersOfLink,
   progressByUser,
   putEmailInvite,
   removeMember,
-  removeMembersOfLink,
   renameMember,
+  replaceLink,
   rerankItemForEveryone,
-  deleteInviteLink,
 } from '../db/members';
 import {
   countHits,
@@ -54,13 +48,21 @@ import { userOf, type SessionEnv } from '../session';
 
 const DAY = 24 * 3600;
 
-/** Times compare as strings in the table, so keep them in one format (UTC, with milliseconds). */
-const normalizeTime = (t: string | null | undefined) =>
-  t ? new Date(t).toISOString() : undefined;
-
 /** Managing who is in a list (owner only), plus a member's own name. */
 export function peopleRoutes(deps: Deps) {
   const { db, config, mailer } = deps;
+  /** The list, for its owner, once they have the confirmed email sharing needs. */
+  async function shareable(listId: string, userId: string) {
+    const list = await requireList(db, listId, userId, 'edit');
+    // So a lost device doesn't lose a shared list.
+    if (!(await ensureUser(db, userId)).email)
+      throw new ApiError(
+        403,
+        'email_required',
+        'Add your email to share this list',
+      );
+    return list;
+  }
   /** An invite not yet joined, found by the id the People response gives it. */
   async function pendingInvite(listId: string, inviteId: string) {
     const row = (await listEmailInvites(db, listId)).find(
@@ -132,10 +134,10 @@ export function peopleRoutes(deps: Deps) {
           userOf(c),
           'edit',
         );
-        const [owner, members, links, invites, itemIds] = await Promise.all([
+        const [owner, members, link, invites, itemIds] = await Promise.all([
           getUser(db, list.ownerId),
           listMembers(db, list.id),
-          listInviteLinks(db, list.id),
+          currentLink(db, list.id),
           listEmailInvites(db, list.id),
           getItemIds(db, list.id),
         ]);
@@ -163,7 +165,8 @@ export function peopleRoutes(deps: Deps) {
             joinedVia: m.joinedVia,
             progress: progress.get(m.userId) ?? none,
           })),
-          links,
+          // Read only: the owner's screen asks for one if there is none.
+          link: link && { token: link.token },
           emailInvites: invites.map((i) => ({
             id: sha256(`row:${i.hash}`).slice(0, 16),
             // A person chosen by name from another list: the address stays here.
@@ -207,89 +210,17 @@ export function peopleRoutes(deps: Deps) {
           throw notFound('Person not found');
         return c.json({ ok: true });
       })
-      .post(
-        '/:id/invite-links',
-        validate('json', createInviteLinkSchema),
-        async (c) => {
-          const list = await requireList(
-            db,
-            c.req.param('id'),
-            userOf(c),
-            'edit',
-          );
-          // Sharing needs a confirmed email, so a lost device doesn't lose a shared list.
-          if (!(await ensureUser(db, userOf(c))).email)
-            throw new ApiError(
-              403,
-              'email_required',
-              'Add your email to share this list',
-            );
-          const body = c.req.valid('json');
-          const link = await createInviteLink(
-            db,
-            list.id,
-            {
-              label: body.label || undefined,
-              expiresAt: normalizeTime(body.expiresAt),
-              maxUses: body.maxUses,
-            },
-            LIMITS.linksPerList,
-          );
-          return c.json({ link }, 201);
-        },
-      )
-      .patch(
-        '/:id/invite-links/:linkId',
-        validate('json', patchInviteLinkSchema),
-        async (c) => {
-          const list = await requireList(
-            db,
-            c.req.param('id'),
-            userOf(c),
-            'edit',
-          );
-          const link = await patchInviteLink(
-            db,
-            list.id,
-            c.req.param('linkId'),
-            {
-              ...c.req.valid('json'),
-              ...(c.req.valid('json').expiresAt
-                ? { expiresAt: normalizeTime(c.req.valid('json').expiresAt) }
-                : {}),
-            },
-          );
-          if (c.req.valid('json').label !== undefined)
-            await relabelMembersOfLink(db, list.id, link.id, link.label);
-          return c.json({ link });
-        },
-      )
-      .delete('/:id/invite-links/:linkId', async (c) => {
-        const list = await requireList(
-          db,
-          c.req.param('id'),
-          userOf(c),
-          'edit',
-        );
-        await deleteInviteLink(db, list.id, c.req.param('linkId'));
-        return c.json({ ok: true });
+      // The list's one invite link, made the first time it is asked for.
+      .post('/:id/invite-link', async (c) => {
+        const list = await shareable(c.req.param('id'), userOf(c));
+        const { token } = await ensureLink(db, list.id);
+        return c.json({ link: { token } });
       })
-      .post('/:id/invite-links/:linkId/remove-members', async (c) => {
-        const list = await requireList(
-          db,
-          c.req.param('id'),
-          userOf(c),
-          'edit',
-        );
-        if (!(await getInviteLink(db, list.id, c.req.param('linkId'))))
-          throw notFound('Invite link not found');
-        return c.json({
-          removed: await removeMembersOfLink(
-            db,
-            list.id,
-            c.req.param('linkId'),
-          ),
-        });
+      // A new link; the old one stops working. People who joined stay.
+      .post('/:id/invite-link/new', async (c) => {
+        const list = await shareable(c.req.param('id'), userOf(c));
+        const { token } = await replaceLink(db, list.id);
+        return c.json({ link: { token } }, 201);
       })
       .post(
         '/:id/email-invites',

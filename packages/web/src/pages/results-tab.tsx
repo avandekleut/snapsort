@@ -18,7 +18,6 @@ import {
   type DraftSettings,
   type DraftStep,
   type ResultsMode,
-  type InviteLink,
   type OwnerResults,
   type People,
   type PersonProgress,
@@ -37,7 +36,7 @@ import { Progress } from '@/components/ui/progress';
 import { failure, messageOf, api } from '@/lib/api';
 import { emailReminders, emailResults } from '@/lib/mailing';
 import { updateSettings, type List } from '@/lib/lists';
-import { joinUrl, usePeople } from '@/lib/people';
+import { joinUrl, useInviteLink, usePeople } from '@/lib/people';
 import {
   afterModeSaved,
   handOutLeftovers,
@@ -53,16 +52,6 @@ import { cn } from '@/lib/utils';
 const plural = (n: number, word: string) =>
   `${n} ${n === 1 ? word : word === 'copy' ? 'copies' : `${word}s`}`;
 const persons = (n: number) => (n === 1 ? '1 person' : `${n} people`);
-
-/** An invite link someone can still join through. */
-function usableLink(links: InviteLink[]): InviteLink | undefined {
-  return links.find(
-    (l) =>
-      l.enabled &&
-      (!l.expiresAt || new Date(l.expiresAt) > new Date()) &&
-      (l.maxUses === null || l.joinCount < l.maxUses),
-  );
-}
 
 interface Who extends PersonProgress {
   name: string;
@@ -383,23 +372,21 @@ function Readiness({
   people: People;
   who: Who[];
 }) {
-  const [noLink, setNoLink] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const done = who.filter((w) => w.done).length;
   const waiting = who.filter((w) => !w.done);
-  const link = usableLink(people.links);
+  const { token } = useInviteLink(list.id, people);
 
   async function remind() {
-    if (!link) {
-      setNoLink(true);
+    if (!token) {
+      showError('Couldn’t get the invite link. Try again from People.');
       return;
     }
-    setNoLink(false);
     const message = `${
       waiting.length === 1
         ? '1 of you still needs'
         : `${waiting.length} of you still need`
-    } to finish ranking ${list.name}: ${joinUrl(link.token)}`;
+    } to finish ranking ${list.name}: ${joinUrl(token)}`;
     if (await copyText(message)) showNote('Reminder copied');
     else showError('Couldn’t copy. Select and copy the link on People.');
   }
@@ -436,19 +423,6 @@ function Readiness({
       )}
       {waiting.length > 0 && (
         <div className="flex flex-col items-end gap-2">
-          {noLink && (
-            <p role="status" className="self-start text-sm">
-              There’s no invite link to send yet. Make one on{' '}
-              <Link
-                to="/lists/$listId/people"
-                params={{ listId: list.id }}
-                className="underline underline-offset-4"
-              >
-                People
-              </Link>
-              .
-            </p>
-          )}
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:justify-end">
             <Button
               variant="outline"

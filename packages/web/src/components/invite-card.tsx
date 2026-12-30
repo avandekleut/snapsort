@@ -2,7 +2,7 @@ import { Mail, Users } from 'lucide-react';
 import { useState } from 'react';
 import { LIMITS, type EmailInviteResult, type People } from 'shared';
 import { InviteFromListsSheet } from '@/components/invite-from-lists-sheet';
-import { InviteLinks } from '@/components/invite-links';
+import { InviteLink } from '@/components/invite-link';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
@@ -20,7 +20,7 @@ import { showError, showNote } from '@/lib/toast';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** The one place to invite from: add people by email, and the invite links. */
+/** The one place to invite from: the list's link, and invites by email. */
 export function InviteCard({ list, people }: { list: List; people: People }) {
   const [email, setEmail] = useState(false);
   const [text, setText] = useState('');
@@ -32,18 +32,21 @@ export function InviteCard({ list, people }: { list: List; people: People }) {
       aria-label="Invite people"
       className="flex flex-col gap-3 rounded-xl border bg-card p-4"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
         <h3 className="font-medium">Invite people</h3>
+        <p className="text-sm text-muted-foreground">
+          Anyone with the link can join and rank.
+        </p>
+      </div>
+      <InviteLink list={list} people={people} />
+      <div className="border-t pt-3">
         <Button
           variant="outline"
           className="h-11 w-full sm:w-auto"
           onClick={() => setEmail(true)}
         >
-          <Mail /> Add by email
+          <Mail /> Invite by email
         </Button>
-      </div>
-      <div className="border-t pt-3">
-        <InviteLinks list={list} people={people} />
       </div>
 
       {email && (
@@ -147,7 +150,7 @@ function EmailInviteSheet({
   }
 
   return (
-    <Sheet title="Add by email" onClose={onClose}>
+    <Sheet title="Invite by email" onClose={onClose}>
       <p className="-mt-2 text-sm text-muted-foreground">
         Each email holds one personal link. It never signs anyone in.
       </p>

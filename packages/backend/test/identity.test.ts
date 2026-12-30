@@ -111,8 +111,8 @@ describe('anonymous identity', () => {
       json: { name: 'Shared', items: sampleItems(2) },
     });
     const listId = made.body.list.id as string;
-    const links = `/api/lists/${listId}/invite-links`;
-    const token = (await owner.json(links, { json: {} })).body.link.token;
+    const links = `/api/lists/${listId}/invite-link`;
+    const token = (await owner.json(links, { method: 'POST' })).body.link.token;
 
     await owner.json(`/api/lists/${listId}`, {
       method: 'PATCH',
