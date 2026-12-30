@@ -188,24 +188,35 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   they keep their order. **Photos** (agreed 2026-12-30): a button at the left
   of the row ("Add photos") picks one or several (no `capture`, so a phone
   offers its library, camera and files); pasting pictures, or dropping them on
-  the page, does the same. One photo waits in the row for its name ("Photo" if
-  added without one). Several open the naming step below. Photos are never
-  named after their files. **Import** beside the row opens a sheet
+  the page, does the same. They become items at once, in order, with an "Added
+  N photos" undo toast that takes the whole batch back: no naming step and
+  nothing to save. Text already typed in the row names a single photo;
+  otherwise each is "Item N" (below). Photos are never named after their
+  files. A picture the browser can't read is left out, and the toasts say how
+  many and why. **Import** beside the row opens a sheet
   (`components/import-sheet.tsx`) for a spreadsheet or text file only, with the
-  column roles and its own Add button; photos dropped on it go to the naming
-  step. From 2 items, **Start ranking** sits under the list until ranking has
+  column roles and its own Add button; photos dropped on it are added the same
+  way. From 2 items, **Start ranking** sits under the list until ranking has
   started (in the page, not a fixed bar). The item editor
   (`components/item-editor.tsx`, a bottom sheet on phones) edits name, copies,
   details ("Key: value" lines) and the picture, with Save bottom right and
   **Remove item** (immediate, undo toast) bottom left.
-- **Naming several photos** (`components/name-photos.tsx`): full screen on
-  phones, a centred window on wider ones, one photo at a time, shown large,
-  with "3 of 8" at the top. Return (or Next) keeps the name and shows the next;
-  **Back** returns to the previous one; **Skip** leaves it "Photo 3" (its place
-  among them); **Done** adds everything, the unnamed ones as "Photo N". Items
-  are made only at the end, in the order chosen. Close, Escape and the
-  browser's Back add nothing, after a confirm if any name has been typed. A
-  picture the browser can't read is marked, left out and counted in the toast.
+- **Unnamed photos** (agreed 2026-12-30): "Item N" is the item's real label, so
+  emails, toasts, screen readers and exports need nothing special. N is fixed
+  when the item is made: past both the number of items and any "Item N" already
+  there (`defaultLabels` in `lib/photos.ts`); it doesn't follow position. There
+  is no stored flag: an item is unnamed while its label matches "Item N" and it
+  has a picture (`isUnnamed`), so someone who types "Item 9" themselves sees it
+  as unnamed too. Naming is optional: no red, warning or badge. Its row looks
+  like a field (`components/item-name-field.tsx`): "Item 9" muted, a dashed
+  underline and a pencil, and a larger picture (64px) that opens the item
+  detail view. Tapping the name types straight into the row; Enter or leaving
+  saves, Enter moves to the next unnamed row below, Escape gives up and an empty
+  field keeps "Item N". The rest of the row opens the editor, and a named row is
+  an ordinary row again. After photos are added, the first new row's field takes
+  the cursor (unless something is being typed) and is scrolled clear of the
+  keyboard; an iPhone may not raise the keyboard until it is tapped. The toast
+  sits above the keyboard.
 - **People** (`components/people-section.tsx`): the invite link, email invites and
   the people list (see "Sharing and invites").
 - **Results:** what everyone's rankings decide. See "The Results tab" under
@@ -401,7 +412,8 @@ regeneration steps are in `packages/web/design/icon/`.
   one, `restoreSnapshot` puts it back, a deleted list in its old place).
 - **One toast** (`lib/toast.ts`, `components/toast-host.tsx`, mounted at the
   root): bottom of the screen, 5rem above the safe area so it clears the
-  compare screen's bottom bar and the thumb area, about 6s, message, Undo and
+  compare screen's bottom bar and the thumb area (and above a phone's keyboard),
+  about 6s, message, Undo and
   X. A new toast replaces the old one (the old change becomes final). Slides up
   with opacity; reduced motion fades only.
 - **The server delete outlives the toast.** Removing an item or deleting a list
@@ -417,7 +429,8 @@ regeneration steps are in `packages/web/design/icon/`.
 
 ### Item detail view
 
-Tapping a picture opens a full-screen detail view of that item
+Tapping a picture (on the ranking screens, or an unnamed photo's on the Items
+tab) opens a full-screen detail view of that item
 (`components/item-detail.tsx`, reusable): the whole image as large as fits,
 the label, and the item's key-value details. Items can carry arbitrary
 key-value details (the spreadsheet's other columns; Lego items have "Set

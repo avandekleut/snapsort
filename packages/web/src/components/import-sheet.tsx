@@ -12,7 +12,7 @@ export function ImportSheet({
   onClose,
 }: {
   onAdd: (items: NewItem[]) => Promise<void>;
-  /** Photos were dropped here: they are named elsewhere. */
+  /** Photos were dropped here: they are added the same way as picked ones. */
   onPhotos: (files: File[]) => void;
   onClose: () => void;
 }) {

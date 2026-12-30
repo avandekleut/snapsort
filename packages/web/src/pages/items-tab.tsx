@@ -8,7 +8,9 @@ import { ArrowDownAZ, Shuffle } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AddItems } from '@/components/add-items';
 import { CopiesPill } from '@/components/copies-pill';
+import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ItemEditor } from '@/components/item-editor';
+import { ItemNameField } from '@/components/item-name-field';
 import {
   DragHint,
   GripCue,
@@ -25,11 +27,13 @@ import {
   hasStarted,
   removeFromList,
   restoreSnapshot,
+  updateItem,
   type Item,
   type List,
 } from '@/lib/lists';
 import { reorderItems, shuffled, sortedAZ } from '@/lib/item-order';
 import { refreshPeople, usePeople } from '@/lib/people';
+import { isUnnamed } from '@/lib/photos';
 import { DRAG_RELEASE_MS, tapBlocked } from '@/lib/tap-guard';
 import { showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -58,10 +62,18 @@ export function ItemsTab({ list }: { list: List }) {
     },
   );
 
+  const detail = useItemDetail();
+  /** The one being viewed as it is now: its picture's address changes once uploaded. */
+  const viewing = detail.item
+    ? (list.items.find((i) => i.id === detail.item?.id) ?? null)
+    : null;
+
+  /** A tap, not the click that follows letting go of a drag. */
+  const tapped = () =>
+    !tapBlocked(performance.now(), dragEnded.current, DRAG_RELEASE_MS);
+
   function openEditor(id: string) {
-    if (tapBlocked(performance.now(), dragEnded.current, DRAG_RELEASE_MS))
-      return;
-    setEditingId(id);
+    if (tapped()) setEditingId(id);
   }
 
   function sort(how: 'az' | 'shuffle') {
@@ -124,6 +136,10 @@ export function ItemsTab({ list }: { list: List }) {
                       key={item.id}
                       item={item}
                       onOpen={() => openEditor(item.id)}
+                      onView={() => {
+                        if (tapped()) detail.open(item);
+                      }}
+                      onName={(label) => updateItem(listId, item.id, { label })}
                     />
                   ))}
                 </ul>
@@ -151,6 +167,8 @@ export function ItemsTab({ list }: { list: List }) {
         </div>
       )}
 
+      <ItemDetail item={viewing} onClose={detail.close} />
+
       <ItemEditor
         listId={list.id}
         item={editing}
@@ -162,7 +180,22 @@ export function ItemsTab({ list }: { list: List }) {
   );
 }
 
-function Row({ item, onOpen }: { item: Item; onOpen: () => void }) {
+/**
+ * One item. A photo still called "Item N" shows larger, opens full size from
+ * its picture, and takes a name right in the row.
+ */
+function Row({
+  item,
+  onOpen,
+  onView,
+  onName,
+}: {
+  item: Item;
+  onOpen: () => void;
+  onView: () => void;
+  onName: (label: string) => void;
+}) {
+  const unnamed = isUnnamed(item);
   const { isDragging, rowProps } = useSortableRow(item.id);
   const { onKeyDown: dragKey, ...rest } = rowProps as typeof rowProps & {
     onKeyDown?: (e: KeyboardEvent) => void;
@@ -186,9 +219,27 @@ function Row({ item, onOpen }: { item: Item; onOpen: () => void }) {
         !isDragging && 'cursor-pointer',
       )}
     >
-      <Thumb item={item} className="size-10 shrink-0" />
+      {unnamed ? (
+        <button
+          type="button"
+          aria-label={`View photo of ${item.label}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onView();
+          }}
+          className="shrink-0 cursor-zoom-in rounded-md"
+        >
+          <Thumb item={item} className="size-16" />
+        </button>
+      ) : (
+        <Thumb item={item} className="size-10 shrink-0" />
+      )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate">{item.label}</span>
+        {unnamed ? (
+          <ItemNameField id={item.id} label={item.label} onName={onName} />
+        ) : (
+          <span className="block truncate">{item.label}</span>
+        )}
         {item.details && (
           <span className="block truncate text-xs text-muted-foreground">
             {Object.values(item.details).join(' · ')}

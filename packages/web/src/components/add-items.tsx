@@ -1,4 +1,4 @@
-import { ImagePlus, LoaderCircle, Upload, X } from 'lucide-react';
+import { ImagePlus, LoaderCircle, Upload } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -7,7 +7,6 @@ import {
   type FormEvent,
 } from 'react';
 import { ImportSheet } from '@/components/import-sheet';
-import { NamePhotos } from '@/components/name-photos';
 import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { queueAdd } from '@/lib/add-queue';
@@ -16,12 +15,14 @@ import { isImageFile, prepareImage, previewUrls } from '@/lib/images';
 import { parseLines } from '@/lib/import';
 import {
   finishRemove,
+  getList,
   removeFromList,
   type Item,
   type NewItem,
 } from '@/lib/lists';
 import { pasteKind } from '@/lib/paste';
 import { refreshPeople } from '@/lib/people';
+import { defaultLabels } from '@/lib/photos';
 import { closeToast, showError, showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
@@ -29,13 +30,16 @@ import { cn } from '@/lib/utils';
 interface Sending {
   key: number;
   items: NewItem[];
+  /** Photos show larger, with a spinner until each is resized. */
+  photos: boolean;
   /** Set once saved: the rows hide as soon as the list holds these. */
   ids?: string[];
 }
 
 let nextKey = 0;
 
-const plural = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
+const plural = (n: number, what = 'item') =>
+  `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** Take back a batch just added: the same removal as removing each item. */
 function removeAdded(listId: string, added: Item[]) {
@@ -46,9 +50,9 @@ function removeAdded(listId: string, added: Item[]) {
   })();
 }
 
-function addedToast(listId: string, added: Item[], note = '') {
+function addedToast(listId: string, added: Item[], what = 'item', note = '') {
   showToast({
-    message: `Added ${plural(added.length)}${note}`,
+    message: `Added ${plural(added.length, what)}${note}`,
     undo: () => removeAdded(listId, added),
   });
 }
@@ -99,21 +103,20 @@ function useFileDrop(onFiles: (files: File[]) => void): boolean {
 /**
  * The end of the item list: a row to type items into (Enter adds and stays
  * for the next one; pasting several lines adds them all) with a button for
- * photos, and Import for spreadsheets.
+ * photos, which become items at once, and Import for spreadsheets.
  */
 export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
   const [text, setText] = useState('');
-  /** A photo waiting in the row for its name. */
-  const [picture, setPicture] = useState<NewItem | 'preparing' | null>(null);
   const [sending, setSending] = useState<Sending[]>([]);
   const [importing, setImporting] = useState(false);
-  /** Several photos being named one at a time. */
-  const [naming, setNaming] = useState<File[] | null>(null);
+  /** Photo items just added, until the first one's name field has focus. */
+  const [toName, setToName] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  /** Only the latest photo chosen for the row may land in it. */
-  const chosen = useRef(0);
   const field = useRef<HTMLInputElement>(null);
   const empty = items.length === 0 && sending.length === 0;
+
+  const known = new Set(items.map((i) => i.id));
+  const waiting = sending.filter((s) => !s.ids?.every((id) => known.has(id)));
 
   // Keep the field in view as the list grows above it.
   const count = items.length + sending.length;
@@ -124,12 +127,35 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
     lastCount.current = count;
   }, [count]);
 
-  async function send(newItems: NewItem[]): Promise<Item[]> {
-    const key = ++nextKey;
+  useEffect(() => {
+    if (!toName || !items.some((i) => i.id === toName)) return;
+    setToName(null);
+    const active = document.activeElement;
+    // Don't pull the cursor away from something being typed.
+    if (
+      active instanceof HTMLInputElement &&
+      (active.value || active.dataset.nameField)
+    )
+      return;
+    if (document.querySelector('[role="dialog"], dialog[open]')) return;
+    document
+      .querySelector<HTMLInputElement>(`input[data-name-field="${toName}"]`)
+      ?.focus({ preventScroll: true });
+  }, [toName, items]);
+
+  /** Add in turn, showing `shown` faded until the list has the items. */
+  async function send(
+    shown: NewItem[],
+    make: NewItem[] | (() => Promise<NewItem[]>) = shown,
+    key = ++nextKey,
+  ): Promise<Item[]> {
     const drop = () => setSending((all) => all.filter((s) => s.key !== key));
-    setSending((all) => [...all, { key, items: newItems }]);
+    setSending((all) => [
+      ...all,
+      { key, items: shown, photos: typeof make === 'function' },
+    ]);
     try {
-      const added = await queueAdd(listId, newItems);
+      const added = await queueAdd(listId, make);
       const ids = added.map((i) => i.id);
       setSending((all) => all.map((s) => (s.key === key ? { ...s, ids } : s)));
       setTimeout(drop, 100);
@@ -140,10 +166,9 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
     }
   }
 
-  /** `note` adds to the toast: what was left out. */
-  async function sendMany(newItems: NewItem[], note?: string) {
+  async function sendMany(newItems: NewItem[]) {
     try {
-      addedToast(listId, await send(newItems), note);
+      addedToast(listId, await send(newItems));
     } catch (e) {
       showError(messageOf(e));
     }
@@ -151,54 +176,100 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (picture === 'preparing') return;
     const typed = text.trim();
-    const item = picture
-      ? { ...picture, label: typed || picture.label }
-      : parseLines(typed)[0];
+    const item = parseLines(typed)[0];
     if (!item) return;
     setText('');
-    setPicture(null);
     send([item]).catch((error: unknown) => {
       // Give the words back, unless something new is being typed.
       setText((now) => now || typed);
-      if (item.upload) setPicture((now) => now ?? item);
       showError(`Couldn't add ${item.label}: ${messageOf(error)}`);
     });
   }
 
-  function discardPicture() {
-    chosen.current++;
-    if (picture && picture !== 'preparing')
-      for (const url of Object.values(picture.photo ?? {}))
-        URL.revokeObjectURL(url);
-    setPicture(null);
-  }
-
-  /** One photo waits in the row for its name. */
-  async function holdPhoto(file: File) {
-    discardPicture();
-    const turn = chosen.current;
-    setPicture('preparing');
-    field.current?.focus();
+  /**
+   * Photos become items at once, in order: called `name` (one photo, typed
+   * beforehand), else "Item N". Ones that can't be read are left out.
+   */
+  async function addPhotos(files: File[], name: string) {
+    const key = ++nextKey;
+    const labels = (n: number, more: string[] = []) =>
+      name
+        ? [name]
+        : defaultLabels(n, [
+            ...(getList(listId)?.items ?? []).map((i) => i.label),
+            ...more,
+          ]);
+    const provisional = labels(
+      files.length,
+      waiting.flatMap((s) => s.items.map((i) => i.label)),
+    );
+    let shown: NewItem[] = provisional.map((label) => ({ label }));
+    const show = () =>
+      setSending((all) =>
+        all.map((s) => (s.key === key ? { ...s, items: shown } : s)),
+      );
+    const ready: Omit<NewItem, 'label'>[] = [];
+    const problems: string[] = [];
+    // One at a time: a phone's photos are large.
+    const prepared = (async () => {
+      let at = 0;
+      for (const file of files) {
+        try {
+          const upload = await prepareImage(file);
+          const picture = { upload, photo: previewUrls(upload) };
+          ready.push(picture);
+          const index = at++;
+          shown = shown.map((item, i) =>
+            i === index ? { ...item, ...picture } : item,
+          );
+        } catch (error) {
+          problems.push(messageOf(error));
+          shown = shown.filter((_, i) => i !== at);
+        }
+        show();
+      }
+    })();
     try {
-      const upload = await prepareImage(file);
-      if (turn !== chosen.current) return;
-      setPicture({ label: 'Photo', upload, photo: previewUrls(upload) });
-    } catch (error) {
-      if (turn !== chosen.current) return;
-      setPicture(null);
-      showError(`Couldn't add that picture. ${messageOf(error)}`);
+      const added = await send(
+        shown,
+        async () => {
+          await prepared;
+          // Numbered now that everything added before is on the list.
+          const names = labels(ready.length);
+          return ready.map((picture, i) => ({ ...picture, label: names[i]! }));
+        },
+        key,
+      );
+      const left = problems.length;
+      if (added.length === 0) {
+        setText((now) => now || name);
+        showError(
+          `Couldn't add ${files.length === 1 ? 'that picture' : 'those pictures'}. ${problems[0]}`,
+        );
+        return;
+      }
+      addedToast(listId, added, 'photo', left ? ` · ${left} left out` : '');
+      // Waits for the toast to close (see `showError`).
+      if (left) showError(`${plural(left, 'photo')} left out. ${problems[0]}`);
+      if (!name) setToName(added[0]!.id);
+    } catch (e) {
+      for (const { photo } of ready)
+        for (const url of Object.values(photo!)) URL.revokeObjectURL(url);
+      setText((now) => now || name);
+      showError(
+        `Couldn't add ${files.length === 1 ? 'that photo' : 'those photos'}: ${messageOf(e)}`,
+      );
     }
   }
 
   /** Photos from the button, a paste or a drop. */
   function takePhotos(files: File[]) {
-    if (files.length === 1) return void holdPhoto(files[0]!);
     if (files.length === 0) return;
-    // The toast would cover the next step.
-    closeToast();
-    setNaming(files);
+    // Words already typed name a single photo.
+    const name = files.length === 1 ? text.trim() : '';
+    if (name) setText('');
+    void addPhotos(files, name);
   }
 
   const dragging = useFileDrop((files) => {
@@ -228,9 +299,6 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
     void sendMany(parseLines(all));
   }
 
-  const known = new Set(items.map((i) => i.id));
-  const waiting = sending.filter((s) => !s.ids?.every((id) => known.has(id)));
-
   return (
     <div className="flex flex-col gap-1.5">
       {waiting.length > 0 && (
@@ -241,7 +309,16 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
                 key={`${s.key}-${i}`}
                 className="flex min-h-14 items-center gap-3 rounded-lg border bg-card p-2 opacity-50"
               >
-                <Thumb item={item} className="size-10 shrink-0" />
+                {s.photos && !item.photo ? (
+                  <span className="flex size-16 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    <LoaderCircle className="size-5 animate-spin" />
+                  </span>
+                ) : (
+                  <Thumb
+                    item={item}
+                    className={cn('shrink-0', s.photos ? 'size-16' : 'size-10')}
+                  />
+                )}
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
               </li>
             )),
@@ -256,36 +333,17 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
             dragging && 'border-primary bg-accent',
           )}
         >
-          {picture === null ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Add photos"
-              title="Add photos"
-              className="shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-5"
-              onClick={() => picker.current?.click()}
-            >
-              <ImagePlus />
-            </Button>
-          ) : picture === 'preparing' ? (
-            <span className="flex size-10 shrink-0 items-center justify-center text-muted-foreground">
-              <LoaderCircle className="size-5 animate-spin" />
-            </span>
-          ) : (
-            <span className="relative size-10 shrink-0">
-              <Thumb item={picture} className="size-10" />
-              <button
-                type="button"
-                aria-label="Remove photo"
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={discardPicture}
-                className="absolute -top-2 -right-2 flex size-6 cursor-pointer items-center justify-center rounded-full border bg-background shadow"
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Add photos"
+            title="Add photos"
+            className="shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-5"
+            onClick={() => picker.current?.click()}
+          >
+            <ImagePlus />
+          </Button>
           <input
             id="add-item"
             ref={field}
@@ -297,11 +355,9 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
             placeholder={
               dragging
                 ? 'Drop photos here'
-                : picture
-                  ? 'Name this photo'
-                  : empty
-                    ? 'Add or paste items'
-                    : 'Add item'
+                : empty
+                  ? 'Add or paste items'
+                  : 'Add item'
             }
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -309,11 +365,10 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
             onKeyDown={(e) => {
               if (e.key !== 'Escape') return;
               setText('');
-              discardPicture();
               e.currentTarget.blur();
             }}
           />
-          {(text.trim() !== '' || (picture && picture !== 'preparing')) && (
+          {text.trim() !== '' && (
             <Button
               type="submit"
               size="sm"
@@ -358,20 +413,6 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
             takePhotos(files);
           }}
           onClose={() => setImporting(false)}
-        />
-      )}
-      {naming && (
-        <NamePhotos
-          files={naming}
-          onCancel={() => setNaming(null)}
-          onDone={(newItems, problems) => {
-            setNaming(null);
-            const left = problems.length;
-            if (left === 0) void sendMany(newItems);
-            else if (newItems.length === 0)
-              showError(`Couldn't add those pictures. ${problems[0]}`);
-            else void sendMany(newItems, ` · ${left} left out: ${problems[0]}`);
-          }}
         />
       )}
     </div>

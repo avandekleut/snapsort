@@ -568,6 +568,10 @@ export async function refreshList(id: string) {
     const built = await fetchBuilt(id);
     const now = getList(id);
     if (!now || isUnsaved(id) || changeCount(id) !== seen) return;
+    built.list.items = built.list.items.map((item) => {
+      const photo = item.photo ? undefined : uploading.get(item.id);
+      return photo ? { ...item, photo } : item;
+    });
     if (
       built.version === versionOf(id) &&
       !built.changed &&
@@ -719,24 +723,38 @@ interface PictureJob {
   preview?: Photo | undefined;
 }
 
+/** Previews of pictures still uploading, by item, for a refresh in between. */
+const uploading = new Map<string, Photo>();
+
 /** Upload pictures a few at a time; each shows up when its upload is attached. */
 async function uploadPictures(listId: string, jobs: PictureJob[]) {
   let failed = 0;
   let why = '';
   let next = 0;
+  for (const job of jobs)
+    if (job.preview) uploading.set(job.itemId, job.preview);
+  const gone = (itemId: string) =>
+    !getList(listId)?.items.some((i) => i.id === itemId);
   async function worker() {
     while (next < jobs.length) {
       const job = jobs[next++]!;
       try {
+        // Removed (Undo) while waiting its turn.
+        if (gone(job.itemId)) continue;
         const item = await uploadImage(listId, job.itemId, job.image);
-        patchItem(listId, toItem(listId, item));
+        patchPicture(listId, toItem(listId, item));
         if (job.preview) {
           URL.revokeObjectURL(job.preview.full);
           URL.revokeObjectURL(job.preview.thumb);
         }
       } catch (error) {
-        failed++;
-        why = messageOf(error);
+        // Removed during the upload: nothing to report.
+        if (!gone(job.itemId)) {
+          failed++;
+          why = messageOf(error);
+        }
+      } finally {
+        uploading.delete(job.itemId);
       }
     }
   }
@@ -760,13 +778,33 @@ function patchItem(listId: string, item: Item) {
   );
 }
 
+/**
+ * Take only the picture from the server's version of an item: a name typed
+ * while it uploaded may be newer than the answer.
+ */
+function patchPicture(listId: string, server: Item) {
+  const item = getList(listId)?.items.find((i) => i.id === server.id);
+  if (!item) return;
+  const { photo: _photo, image: _image, imageKey: _key, ...rest } = item;
+  const { photo, image, imageKey } = server;
+  patchItem(listId, {
+    ...rest,
+    ...(photo ? { photo } : {}),
+    ...(image ? { image } : {}),
+    ...(imageKey ? { imageKey } : {}),
+  });
+}
+
 /** Set an item's picture (upload, then attach), replacing any earlier one. */
 export async function setItemImage(
   listId: string,
   itemId: string,
   image: PreparedImage,
 ) {
-  patchItem(listId, toItem(listId, await uploadImage(listId, itemId, image)));
+  patchPicture(
+    listId,
+    toItem(listId, await uploadImage(listId, itemId, image)),
+  );
 }
 
 /**
