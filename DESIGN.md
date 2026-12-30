@@ -282,8 +282,9 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
 - **New list** asks only for a name, creates the list and opens its Items tab.
   Home shows a list with no items as "No items yet".
 - **New items on a ranked list.** Items added on the Items tab wait: the
-  Ranking tab shows a banner "N new items to place" with a Place them button,
-  which places them (swipe pass first if "offer to narrow down" is on) and opens
+  Ranking tab shows a banner "N new items to place", a line with the first
+  three (pictures or letter squares, their names, "+N more") and a Place them
+  button, which places them (swipe pass first if "offer to narrow down" is on) and opens
   the ranking screen. Items added while a narrow-down pass is running join
   the pass at once. On a list not started yet, items are placed when ranking
   starts (`startRanking`: above 20 items the pass is offered). Code:
