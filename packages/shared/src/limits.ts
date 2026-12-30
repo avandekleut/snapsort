@@ -36,6 +36,8 @@ export const LIMITS = {
   /** Unknown invite codes one address may try in a window, then 429. */
   joinMisses: 30,
   joinMissSeconds: 600,
+  /** New guest users one IP address (IPv6: /64) may get in an hour. */
+  guestsPerIpHour: 60,
   /** Magic link requests per hour, per user and per email address. */
   linkRequestsPerHour: 5,
   /** Minutes a magic link works for. */

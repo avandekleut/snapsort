@@ -20,7 +20,7 @@ import {
 } from '../dev/test-people';
 import { getUser } from '../db/users';
 import { randomName } from '../names';
-import type { SessionEnv } from '../session';
+import { userOf, type SessionEnv } from '../session';
 import { LIMITS } from 'shared';
 
 /**
@@ -33,7 +33,7 @@ export function devRoutes(deps: Deps) {
     const list = await requireList(
       db,
       c.req.param('id'),
-      c.get('userId'),
+      userOf(c),
       'edit',
     );
     const [itemIdSet, members, links, owner] = await Promise.all([

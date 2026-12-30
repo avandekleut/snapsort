@@ -243,13 +243,14 @@ describe('magic link', () => {
     expect(res.status).toBe(409);
   });
 
-  it('signs out by dropping the cookie; the next request is a new anonymous user', async () => {
+  it('signs out by dropping the cookie; the browser is then no one', async () => {
     const browser = new Browser();
     const before = await browser.me();
     expect(
       (await browser.json('/api/auth/signout', { method: 'POST' })).status,
     ).toBe(200);
     expect(browser.cookies.size).toBe(0);
+    expect((await browser.json('/api/me')).body).toEqual({ user: null });
     expect((await browser.me()).id).not.toBe(before.id);
   });
 

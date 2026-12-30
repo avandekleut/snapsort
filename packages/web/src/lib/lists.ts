@@ -30,7 +30,14 @@ import { api, ApiFailure, failure, messageOf } from './api';
 import { uploadImage, type PreparedImage } from './images';
 import { toItemInput } from './item-input';
 import { newlyFired } from './milestones';
-import { listKey, listsKey, meKey, queryClient, sharedKey } from './query';
+import {
+  listKey,
+  listsKey,
+  meKey,
+  noticeNewGuest,
+  queryClient,
+  sharedKey,
+} from './query';
 import {
   configureSync,
   flush,
@@ -657,6 +664,8 @@ export async function createList(
   });
   if (!res.ok) throw await failure(res);
   const created = await res.json();
+  // Before the list is shown: whose it is decides what its page offers.
+  await noticeNewGuest();
   let server = created.items;
   try {
     server = [
@@ -1039,7 +1048,7 @@ export function startRanking(id: string) {
   ) {
     // Only the owner may change the list's settings; for a participant the
     // offer holds in their own copy (their swipe pass is saved with their ranking).
-    const me = queryClient.getQueryData<{ id: string }>(meKey);
+    const me = queryClient.getQueryData<{ id: string } | null>(meKey);
     if (me?.id === list.ownerId) updateSettings(id, { offerNarrowDown: true });
     else
       update(

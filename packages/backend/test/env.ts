@@ -11,6 +11,8 @@ export const testEnv = {
   MAIL_FROM: 'snapsort <hello@snapsort.local>',
   SMTP_HOST: '127.0.0.1',
   SMTP_PORT: '1046',
+  // Every test browser shares one address; the limit has its own test.
+  GUESTS_PER_HOUR: '100000',
 };
 
 export const MAILPIT_API = 'http://127.0.0.1:8046/api/v1';

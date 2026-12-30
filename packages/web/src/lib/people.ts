@@ -9,7 +9,7 @@ import type {
 } from 'shared';
 import { invitePath } from 'shared';
 import { api, failure, request } from './api';
-import { queryClient } from './query';
+import { noticeNewGuest, queryClient } from './query';
 
 /** Everything here talks to the server directly: who is in a list is not kept offline. */
 const peopleKey = (listId: string) => ['people', listId] as const;
@@ -66,6 +66,7 @@ export async function setMyName(listId: string, name: string) {
 export async function setAccountName(name: string | null) {
   const res = await api.me.$patch({ json: { name } });
   if (!res.ok) throw await failure(res);
+  await noticeNewGuest();
 }
 
 export function useCreateLink(listId: string) {
@@ -211,6 +212,7 @@ export function useJoinPreview(token: string) {
 export async function joinList(token: string) {
   const res = await api.join[':token'].$post({ param: { token } });
   if (!res.ok) throw await failure(res);
+  await noticeNewGuest();
   void queryClient.invalidateQueries({ queryKey: ['lists'] });
   return (await res.json()).listId;
 }

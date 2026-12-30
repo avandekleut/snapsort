@@ -9,13 +9,15 @@ import {
 import { LIMITS } from 'shared';
 import { newToken } from './ids';
 import type { Config } from './config';
-import { createUser } from './db/users';
+import { countHit, createUser } from './db/users';
 import type { Db } from './db/client';
+import { ApiError, notFound } from './errors';
+import { clientIp, ipBucket } from './http';
 
 const COOKIE = 'sid';
 const MAX_AGE = 400 * 24 * 60 * 60; // the longest browsers keep a cookie
 
-export type SessionEnv = { Variables: { userId: string } };
+export type SessionEnv = { Variables: { sessionUserId: string | null } };
 
 /**
  * The session is the user id, signed with HMAC-SHA256 (Hono's signed cookie).
@@ -67,20 +69,49 @@ export async function readSessionUserId(
   return typeof value === 'string' && value ? value : null;
 }
 
-/** Reads the session cookie, or makes an anonymous user and sets one. */
+/** Reads the session cookie. Never makes a user: see `guestUserId`. */
 export function sessionMiddleware(
   config: Config,
-  db: Db,
 ): MiddlewareHandler<SessionEnv> {
   return async (c, next) => {
-    let userId = await readSessionUserId(c, config);
-    if (!userId) {
-      userId = (await createUser(db)).id;
-      await startSession(c, config, userId);
-    }
-    c.set('userId', userId);
+    c.set('sessionUserId', await readSessionUserId(c, config));
     await next();
   };
+}
+
+/**
+ * The session's user id, for anything about an existing list: with no session
+ * there is no list this person could see, so it is the same 404 as a stranger.
+ */
+export function userOf(c: Context<SessionEnv>): string {
+  const id = c.get('sessionUserId');
+  if (!id) throw notFound('List not found');
+  return id;
+}
+
+/**
+ * The session's user id, making a guest (and setting the cookie) if there is
+ * none. Only for writes that need a user. New guests are limited per IP
+ * address, loosely: a class behind one address must not be stopped.
+ */
+export async function guestUserId(
+  c: Context<SessionEnv>,
+  config: Config,
+  db: Db,
+): Promise<string> {
+  const existing = c.get('sessionUserId');
+  if (existing) return existing;
+  const scope = `guest:${ipBucket(clientIp(c))}`;
+  if ((await countHit(db, scope)) > config.GUESTS_PER_HOUR)
+    throw new ApiError(
+      429,
+      'rate_limited',
+      'Too many new visitors from your network. Try again in an hour.',
+    );
+  const { id } = await createUser(db);
+  await startSession(c, config, id);
+  c.set('sessionUserId', id);
+  return id;
 }
 
 const BINDER = 'lb';

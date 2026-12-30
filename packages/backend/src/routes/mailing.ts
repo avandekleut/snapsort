@@ -24,7 +24,7 @@ import {
 import { ApiError } from '../errors';
 import { myResultsOf } from './results';
 import { SuppressedAddressError } from '../mail-suppression';
-import type { SessionEnv } from '../session';
+import { userOf, type SessionEnv } from '../session';
 
 const DAY_MS = 24 * 3600 * 1000;
 const RESULTS_EMAILS_PER_DAY = 3;
@@ -104,7 +104,7 @@ export function mailingRoutes(deps: Deps) {
       const list = await requireList(
         db,
         c.req.param('id'),
-        c.get('userId'),
+        userOf(c),
         'edit',
       );
       if (!list.settings.resultsShared)
@@ -160,7 +160,7 @@ export function mailingRoutes(deps: Deps) {
       const list = await requireList(
         db,
         c.req.param('id'),
-        c.get('userId'),
+        userOf(c),
         'edit',
       );
       const [members, itemIds] = await Promise.all([

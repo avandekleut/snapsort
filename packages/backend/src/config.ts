@@ -1,3 +1,4 @@
+import { LIMITS } from 'shared';
 import { z } from 'zod';
 
 const bool = z
@@ -34,6 +35,12 @@ const schema = z.object({
   SMTP_PORT: z.coerce.number().default(1046),
   /** If set, requests must carry it in x-origin-verify (CloudFront adds it). */
   ORIGIN_SECRET: z.string().optional(),
+  /** New guest users one IP address may get in an hour. */
+  GUESTS_PER_HOUR: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(LIMITS.guestsPerIpHour),
   /** Extra browser origins allowed to make changes, comma separated. */
   ALLOWED_ORIGINS: z.string().default(''),
 });

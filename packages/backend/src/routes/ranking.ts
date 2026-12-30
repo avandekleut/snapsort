@@ -14,7 +14,7 @@ import { getItemIds, getItems } from '../db/lists';
 import { getRanking, saveRanking } from '../db/ranking';
 import { ApiError } from '../errors';
 import { validate } from '../http';
-import type { SessionEnv } from '../session';
+import { userOf, type SessionEnv } from '../session';
 
 /** The person's saved state, brought in line with the list's items as they are now. */
 async function currentRanking(
@@ -52,7 +52,7 @@ async function currentRanking(
 export function rankingRoutes(deps: Deps) {
   return new Hono<SessionEnv>()
     .get('/:id/ranking', async (c) => {
-      const userId = c.get('userId');
+      const userId = userOf(c);
       const list = await requireList(
         deps.db,
         c.req.param('id'),
@@ -67,7 +67,7 @@ export function rankingRoutes(deps: Deps) {
       '/:id/ranking/order-yourself',
       validate('json', orderYourselfSchema),
       async (c) => {
-        const userId = c.get('userId');
+        const userId = userOf(c);
         const list = await requireList(
           deps.db,
           c.req.param('id'),
@@ -115,7 +115,7 @@ export function rankingRoutes(deps: Deps) {
       },
     )
     .put('/:id/ranking', validate('json', saveRankingSchema), async (c) => {
-      const userId = c.get('userId');
+      const userId = userOf(c);
       const list = await requireList(
         deps.db,
         c.req.param('id'),

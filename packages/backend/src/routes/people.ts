@@ -50,7 +50,7 @@ import { validate } from '../http';
 import { newInviteCode, sha256 } from '../ids';
 import { inviteCandidates, typedAddresses } from '../db/candidates';
 import { addressHash } from '../db/members';
-import type { SessionEnv } from '../session';
+import { userOf, type SessionEnv } from '../session';
 
 const DAY = 24 * 3600;
 
@@ -73,7 +73,7 @@ export function peopleRoutes(deps: Deps) {
     new Hono<SessionEnv>()
       // Who am I in this list: the owner, or a member with a name.
       .get('/:id/membership', async (c) => {
-        const userId = c.get('userId');
+        const userId = userOf(c);
         const { list, role } = await requireAccess(
           db,
           c.req.param('id'),
@@ -88,7 +88,7 @@ export function peopleRoutes(deps: Deps) {
         '/:id/membership',
         validate('json', renameMemberSchema),
         async (c) => {
-          const userId = c.get('userId');
+          const userId = userOf(c);
           const { list, role } = await requireAccess(
             db,
             c.req.param('id'),
@@ -108,7 +108,7 @@ export function peopleRoutes(deps: Deps) {
       // A member leaves: their membership and ranking go, and nothing stops
       // them rejoining through a link. The owner deletes the list instead.
       .delete('/:id/membership', async (c) => {
-        const userId = c.get('userId');
+        const userId = userOf(c);
         const { list, role } = await requireAccess(
           db,
           c.req.param('id'),
@@ -129,7 +129,7 @@ export function peopleRoutes(deps: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         const [owner, members, links, invites, itemIds] = await Promise.all([
@@ -184,7 +184,7 @@ export function peopleRoutes(deps: Deps) {
           const list = await requireList(
             db,
             c.req.param('id'),
-            c.get('userId'),
+            userOf(c),
             'edit',
           );
           await renameMember(
@@ -200,7 +200,7 @@ export function peopleRoutes(deps: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         if (!(await removeMember(db, list.id, c.req.param('userId'))))
@@ -214,11 +214,11 @@ export function peopleRoutes(deps: Deps) {
           const list = await requireList(
             db,
             c.req.param('id'),
-            c.get('userId'),
+            userOf(c),
             'edit',
           );
           // Sharing needs a confirmed email, so a lost device doesn't lose a shared list.
-          if (!(await ensureUser(db, c.get('userId'))).email)
+          if (!(await ensureUser(db, userOf(c))).email)
             throw new ApiError(
               403,
               'email_required',
@@ -245,7 +245,7 @@ export function peopleRoutes(deps: Deps) {
           const list = await requireList(
             db,
             c.req.param('id'),
-            c.get('userId'),
+            userOf(c),
             'edit',
           );
           const link = await patchInviteLink(
@@ -268,7 +268,7 @@ export function peopleRoutes(deps: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         await deleteInviteLink(db, list.id, c.req.param('linkId'));
@@ -278,7 +278,7 @@ export function peopleRoutes(deps: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         if (!(await getInviteLink(db, list.id, c.req.param('linkId'))))
@@ -295,7 +295,7 @@ export function peopleRoutes(deps: Deps) {
         '/:id/email-invites',
         validate('json', sendEmailInvitesSchema),
         async (c) => {
-          const userId = c.get('userId');
+          const userId = userOf(c);
           const list = await requireList(db, c.req.param('id'), userId, 'edit');
           const owner = await ensureUser(db, userId);
           if (!owner.email)
@@ -430,7 +430,7 @@ export function peopleRoutes(deps: Deps) {
       )
       // Sends a pending invite again with a fresh link (the old one stops). Counts against the daily cap.
       .post('/:id/email-invites/:inviteId/resend', async (c) => {
-        const userId = c.get('userId');
+        const userId = userOf(c);
         const list = await requireList(db, c.req.param('id'), userId, 'edit');
         const owner = await ensureUser(db, userId);
         const row = await pendingInvite(list.id, c.req.param('inviteId'));
@@ -476,7 +476,7 @@ export function peopleRoutes(deps: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         const row = await pendingInvite(list.id, c.req.param('inviteId'));
@@ -488,7 +488,7 @@ export function peopleRoutes(deps: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         const found = await inviteCandidates(db, config.SESSION_SECRET, list);
@@ -507,7 +507,7 @@ export function peopleRoutes(deps: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         return c.json({ addresses: await typedAddresses(db, list.ownerId) });
@@ -516,7 +516,7 @@ export function peopleRoutes(deps: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         if (!(await getItem(db, list.id, c.req.param('itemId'))))

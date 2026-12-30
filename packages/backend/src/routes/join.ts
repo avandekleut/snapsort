@@ -20,7 +20,7 @@ import {
 import { ApiError } from '../errors';
 import { clientIp } from '../http';
 import { claimEmailInvites, joinName, takenNames } from '../linked-invites';
-import type { SessionEnv } from '../session';
+import { guestUserId, type SessionEnv } from '../session';
 
 const removedMessage = 'The list owner removed you from this list.';
 const fullMessage = 'This list is full. Ask the list owner to make room.';
@@ -33,7 +33,7 @@ const reasons = {
 } as const;
 
 /** Opening and using an invite (`/j/<code>` in the app). The link never signs anyone in. */
-export function joinRoutes({ db }: Deps) {
+export function joinRoutes({ db, config }: Deps) {
   const none: JoinPreview = {
     status: 'invalid',
     list: null,
@@ -47,7 +47,7 @@ export function joinRoutes({ db }: Deps) {
    */
   async function linkedAccount(
     invite: NonNullable<Awaited<ReturnType<typeof findInvite>>>,
-    userId: string,
+    userId: string | null,
     openerEmail: string | null,
   ): Promise<string | null> {
     if (invite.kind !== 'email' || openerEmail) return null;
@@ -78,24 +78,27 @@ export function joinRoutes({ db }: Deps) {
 
   return new Hono<SessionEnv>()
     .get('/:token', async (c) => {
-      const userId = c.get('userId');
+      const userId = c.get('sessionUserId');
       const found = await lookUp(c, c.req.param('token'));
       if (!found) return c.json(none);
       const { invite, list } = found;
       const [owner, user, member] = await Promise.all([
         getUser(db, list.ownerId),
-        ensureUser(db, userId),
-        list.ownerId === userId ? null : getMember(db, list.id, userId),
+        userId ? ensureUser(db, userId) : null,
+        !userId || list.ownerId === userId
+          ? null
+          : getMember(db, list.id, userId),
       ]);
       const alreadyMember = list.ownerId === userId || member !== null;
       let status: JoinPreview['status'] = alreadyMember
         ? 'ok'
-        : inviteStatus(invite, userId);
+        : inviteStatus(invite, userId ?? '');
       // A link doesn't work for someone the owner removed (an email invite does).
       if (
         status === 'ok' &&
         !alreadyMember &&
         invite.kind === 'link' &&
+        userId &&
         (await getGone(db, list.id, userId)) === 'removed'
       )
         status = 'removed';
@@ -109,13 +112,13 @@ export function joinRoutes({ db }: Deps) {
       // browser must sign in with the address to open the list.
       const linkedTo =
         status === 'ok' && !alreadyMember
-          ? await linkedAccount(invite, userId, user.email)
+          ? await linkedAccount(invite, userId, user?.email ?? null)
           : null;
       const needsEmail =
         !linkedTo &&
         !alreadyMember &&
         list.settings.joinMode === 'email' &&
-        !user.email;
+        !user?.email;
       const preview: JoinPreview = {
         status,
         // Only a usable invite shows the list (a turned-off one reveals nothing).
@@ -142,7 +145,7 @@ export function joinRoutes({ db }: Deps) {
       return c.json(preview);
     })
     .post('/:token', async (c) => {
-      const userId = c.get('userId');
+      const sessionId = c.get('sessionUserId');
       const found = await lookUp(c, c.req.param('token'));
       if (!found)
         throw new ApiError(
@@ -151,20 +154,29 @@ export function joinRoutes({ db }: Deps) {
           'This invite link isn’t valid',
         );
       const { invite, list } = found;
-      if (list.ownerId === userId || (await getMember(db, list.id, userId)))
+      if (
+        sessionId &&
+        (list.ownerId === sessionId ||
+          (await getMember(db, list.id, sessionId)))
+      )
         return c.json({ listId: list.id, joined: false });
-      const status = inviteStatus(invite, userId);
+      const status = inviteStatus(invite, sessionId ?? '');
       if (status !== 'ok')
         throw new ApiError(409, 'invite_unavailable', reasons[status]);
       if (
         invite.kind === 'link' &&
-        (await getGone(db, list.id, userId)) === 'removed'
+        sessionId &&
+        (await getGone(db, list.id, sessionId)) === 'removed'
       )
         throw new ApiError(403, 'forbidden', removedMessage);
-      const user = await ensureUser(db, userId);
+      const user = sessionId ? await ensureUser(db, sessionId) : null;
       // The address has an account: the invite joins that account, and this
       // browser signs in with the address to open the list.
-      const linkedId = await linkedAccount(invite, userId, user.email);
+      const linkedId = await linkedAccount(
+        invite,
+        sessionId,
+        user?.email ?? null,
+      );
       if (linkedId) {
         const account = await getUser(db, linkedId);
         await claimEmailInvites(db, account!.id, account!.email);
@@ -174,12 +186,14 @@ export function joinRoutes({ db }: Deps) {
           signInRequired: true,
         });
       }
-      if (list.settings.joinMode === 'email' && !user.email)
+      if (list.settings.joinMode === 'email' && !user?.email)
         throw new ApiError(
           409,
           'email_required',
           'Confirm your email address to join this list',
         );
+      // Only now, with the join going ahead, does a visitor become a guest.
+      const userId = sessionId ?? (await guestUserId(c, config, db));
       // The owner's name is shown too, so it counts as taken.
       const taken = await takenNames(db, list.id, list.ownerId);
       const result = await joinWithInvite(
@@ -187,7 +201,7 @@ export function joinRoutes({ db }: Deps) {
         invite,
         userId,
         joinName(
-          (invite.kind === 'email' && invite.byName) || user.name,
+          (invite.kind === 'email' && invite.byName) || (user?.name ?? null),
           taken,
         ),
       );

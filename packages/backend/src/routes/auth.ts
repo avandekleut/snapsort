@@ -34,6 +34,7 @@ import {
   clearBinder,
   readSessionUserId,
   endSession,
+  guestUserId,
   readBinder,
   setBinder,
   startSession,
@@ -292,7 +293,7 @@ export function emailRoutes(deps: Deps) {
   return new Hono<SessionEnv>()
     .post('/email', http('json', requestLinkSchema), async (c) => {
       const { email } = c.req.valid('json');
-      const user = await ensureUser(db, c.get('userId'));
+      const user = await ensureUser(db, await guestUserId(c, config, db));
       const owner = await getEmailOwner(db, email);
       if (!owner && user.email && user.email !== email) {
         throw new ApiError(

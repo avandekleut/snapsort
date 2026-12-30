@@ -6,7 +6,7 @@ import { countHit } from '../db/users';
 import { getItem, setItemImage } from '../db/lists';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
-import type { SessionEnv } from '../session';
+import { userOf, type SessionEnv } from '../session';
 
 const UPLOADS_PER_HOUR = 300;
 
@@ -16,7 +16,7 @@ export function imageRoutes({ db, storage }: Deps) {
       // Step 1: get two presigned POSTs (full and thumb), which allow one WebP
       // file each, under 2 MB, at a fixed key under tmp/.
       .post('/:id/images', async (c) => {
-        const userId = c.get('userId');
+        const userId = userOf(c);
         const list = await requireList(db, c.req.param('id'), userId, 'edit');
         if ((await countHit(db, `upload:${userId}`)) > UPLOADS_PER_HOUR) {
           throw new ApiError(
@@ -37,7 +37,7 @@ export function imageRoutes({ db, storage }: Deps) {
           const list = await requireList(
             db,
             c.req.param('id'),
-            c.get('userId'),
+            userOf(c),
             'edit',
           );
           const itemId = c.req.param('itemId');
@@ -63,7 +63,7 @@ export function imageRoutes({ db, storage }: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         const { before, after } = await setItemImage(

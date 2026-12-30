@@ -57,7 +57,7 @@ import {
 import { ApiError } from '../errors';
 import { validate } from '../http';
 import { newId } from '../ids';
-import type { SessionEnv } from '../session';
+import { userOf, type SessionEnv } from '../session';
 
 interface ResultData {
   assignments: DraftAssignment[];
@@ -513,7 +513,7 @@ export function resultsRoutes({ db }: Deps) {
       .put('/:id/results/tie', validate('json', tieBody), async (c) => {
         const { list, k, meta, order } = await settling(
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
         );
         const tie = tieAt(order, k);
         if (!tie)
@@ -560,7 +560,7 @@ export function resultsRoutes({ db }: Deps) {
       .delete('/:id/results/tie', async (c) => {
         const { list, k, meta } = await settling(
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
         );
         return c.json(
           await saveTie(
@@ -574,7 +574,7 @@ export function resultsRoutes({ db }: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         if (
@@ -673,7 +673,7 @@ export function resultsRoutes({ db }: Deps) {
       .put('/:id/results/locks', validate('json', locksBody), async (c) => {
         const { list, meta, snapshot } = await editable(
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
         );
         const { locks } = c.req.valid('json');
         const problem = checkLocks(snapshot, meta.settings, locks);
@@ -704,7 +704,7 @@ export function resultsRoutes({ db }: Deps) {
       .post('/:id/results/hand-out', async (c) => {
         const { list, meta, snapshot } = await editable(
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
         );
         if (!(meta.canHandOut ?? false))
           throw new ApiError(
@@ -732,7 +732,7 @@ export function resultsRoutes({ db }: Deps) {
         async (c) => {
           const { list, meta, snapshot } = await editable(
             c.req.param('id'),
-            c.get('userId'),
+            userOf(c),
           );
           const { upTo } = c.req.valid('json');
           const steps = stepsOf(meta);
@@ -793,7 +793,7 @@ export function resultsRoutes({ db }: Deps) {
       .delete('/:id/results/steps/:stepId', async (c) => {
         const { list, meta, snapshot } = await editable(
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
         );
         const data = await getRunData<ResultData>(db, list.id, meta, 'a');
         const steps = stepsOf(
@@ -841,7 +841,7 @@ export function resultsRoutes({ db }: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         const [meta, who] = await Promise.all([
@@ -853,7 +853,7 @@ export function resultsRoutes({ db }: Deps) {
       // What this person may see: nothing until the owner shares, then their own
       // items, and everyone's only when the owner allows it.
       .get('/:id/my-results', async (c) => {
-        const userId = c.get('userId');
+        const userId = userOf(c);
         const { list } = await requireAccess(
           db,
           c.req.param('id'),

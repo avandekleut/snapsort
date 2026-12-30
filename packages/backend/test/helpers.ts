@@ -89,7 +89,11 @@ export class Browser {
     return { status: res.status, body: (await res.json()) as T };
   }
 
+  /** This browser's user, making it a guest first if it is no one yet. */
   async me(): Promise<{ id: string; email: string | null }> {
+    const { user } = (await this.json('/api/me')).body;
+    if (user) return user;
+    await this.json('/api/me', { method: 'PATCH', json: { name: null } });
     return (await this.json('/api/me')).body.user;
   }
 }

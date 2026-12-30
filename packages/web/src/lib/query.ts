@@ -29,3 +29,15 @@ export const listsKey = ['lists'] as const;
 export const sharedKey = ['shared'] as const;
 export const listKey = (id: string) => ['list', id] as const;
 export const meKey = ['me'] as const;
+
+/**
+ * Nobody exists for this browser until its first write (creating a list,
+ * joining, asking to sign in), which makes it a guest. Call after such a
+ * write: if `/me` last said there was no one, ask again.
+ */
+export async function noticeNewGuest() {
+  if (queryClient.getQueryData(meKey)) return;
+  // A read sent before the write would still say there is no one.
+  await queryClient.cancelQueries({ queryKey: meKey });
+  await queryClient.invalidateQueries({ queryKey: meKey });
+}

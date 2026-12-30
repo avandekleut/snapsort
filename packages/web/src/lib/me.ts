@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, failure } from './api';
 import { resetSession, saveAll } from './lists';
-import { meKey, queryClient } from './query';
+import { meKey, noticeNewGuest, queryClient } from './query';
 import { showNote } from './toast';
 
-/** Who this browser is signed in as (an anonymous user has no email). */
+/**
+ * Who this browser is signed in as: null before it has made anything, and a
+ * guest (no email) after that.
+ */
 export function useMe() {
   return useQuery({
     queryKey: meKey,
@@ -14,7 +17,8 @@ export function useMe() {
       return (await res.json()).user;
     },
     // Sign-in can finish in another tab (the link in the email), so look again on return.
-    staleTime: 30_000,
+    // "No one" goes stale at once: another tab may have made the guest since.
+    staleTime: (query) => (query.state.data === null ? 0 : 30_000),
     refetchOnWindowFocus: true,
   });
 }
@@ -23,6 +27,7 @@ export function useMe() {
 export async function requestSignIn(email: string) {
   const res = await api.auth.email.$post({ json: { email } });
   if (!res.ok) throw await failure(res);
+  await noticeNewGuest();
 }
 
 /** Sign in with the 8-digit code from the email. Lists now belong to whoever signed in. */
@@ -65,8 +70,7 @@ function afterIdentityChange() {
 
 /**
  * Deletes the account and everything it owns, for good. Pending saves go out
- * first so none arrives after the account is gone. The next request makes a
- * fresh anonymous user.
+ * first so none arrives after the account is gone.
  */
 export async function deleteAccount() {
   await saveAll();

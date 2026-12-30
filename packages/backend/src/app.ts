@@ -40,13 +40,14 @@ export function createApp(given: Deps) {
   // No route can email an address that bounced or complained.
   const deps = { ...given, mailer: suppressingMailer(given.db, given.mailer) };
   const { config } = deps;
-  const session = sessionMiddleware(config, deps.db);
+  const session = sessionMiddleware(config);
 
-  // Everything below the session middleware gets an anonymous user on the first request.
+  // Reading never makes a user: a guest appears on the first write that needs one.
   const authed = new Hono<SessionEnv>()
     .use('*', session)
     .get('/me', async (c) => {
-      return c.json({ user: await ensureUser(deps.db, c.get('userId')) });
+      const id = c.get('sessionUserId');
+      return c.json({ user: id ? await ensureUser(deps.db, id) : null });
     })
     .route('/me', meRoutes(deps))
     .route('/auth', emailRoutes(deps))

@@ -26,12 +26,21 @@ export function PrivacyPage() {
       <Section title="Cookies">
         <p>
           One cookie keeps your lists yours: it holds a random ID that says
-          which lists are yours. A second, short-lived cookie (15 minutes)
+          which lists are yours. It is set when you first make or join a list
+          (or ask to sign in), not just by looking. A second, short-lived cookie (15 minutes)
           exists only while you sign in by email, so that only the browser that
           asked for a sign-in link can use it. Both are needed for the service
           you asked for, so there is no cookie banner. The app also keeps small
           preferences and recent undo history in your browser’s own storage on
           your device.
+        </p>
+      </Section>
+
+      <Section title="IP addresses">
+        <p>
+          To stop abuse, we count new visitors and wrong invite codes per IP
+          address. Those counts are deleted automatically, usually within a few
+          hours and at most a few days.
         </p>
       </Section>
 

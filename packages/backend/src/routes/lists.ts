@@ -33,17 +33,21 @@ import { getUser } from '../db/users';
 import { claimEmailInvites } from '../linked-invites';
 import { ApiError, notFound } from '../errors';
 import { validate } from '../http';
-import type { SessionEnv } from '../session';
+import { guestUserId, userOf, type SessionEnv } from '../session';
 
-export function listRoutes({ db, storage }: Deps) {
+export function listRoutes({ db, storage, config }: Deps) {
   return (
     new Hono<SessionEnv>()
       .get('/', async (c) => {
-        return c.json({ lists: await listsOwnedBy(db, c.get('userId')) });
+        const userId = c.get('sessionUserId');
+        return c.json({
+          lists: userId ? await listsOwnedBy(db, userId) : [],
+        });
       })
       // Before '/:id'. What the home page needs for every list, in two index queries.
       .get('/summary', async (c) => {
-        const userId = c.get('userId');
+        const userId = c.get('sessionUserId');
+        if (!userId) return c.json({ lists: [], shared: [] });
         // Email invites to this account's address join it here, with no extra step.
         await claimEmailInvites(db, userId, (await getUser(db, userId))?.email);
         const [lists, rankings, memberships] = await Promise.all([
@@ -79,7 +83,7 @@ export function listRoutes({ db, storage }: Deps) {
         });
       })
       .post('/', validate('json', createListSchema), async (c) => {
-        const userId = c.get('userId');
+        const userId = await guestUserId(c, config, db);
         const body = c.req.valid('json');
         if ((await countListsOwnedBy(db, userId)) >= LIMITS.listsPerUser) {
           throw new ApiError(
@@ -99,7 +103,7 @@ export function listRoutes({ db, storage }: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'view',
         );
         return c.json({ list, items: await getItems(db, list.id) });
@@ -108,7 +112,7 @@ export function listRoutes({ db, storage }: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         const body = c.req.valid('json');
@@ -131,7 +135,7 @@ export function listRoutes({ db, storage }: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         // Rows go last (META last of all), so a failure part way leaves the
@@ -144,7 +148,7 @@ export function listRoutes({ db, storage }: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         const items = await addItems(
@@ -164,7 +168,7 @@ export function listRoutes({ db, storage }: Deps) {
           const list = await requireList(
             db,
             c.req.param('id'),
-            c.get('userId'),
+            userOf(c),
             'edit',
           );
           await reorderItems(db, list.id, c.req.valid('json').order);
@@ -178,7 +182,7 @@ export function listRoutes({ db, storage }: Deps) {
           const list = await requireList(
             db,
             c.req.param('id'),
-            c.get('userId'),
+            userOf(c),
             'edit',
           );
           const patch = c.req.valid('json');
@@ -199,7 +203,7 @@ export function listRoutes({ db, storage }: Deps) {
         const list = await requireList(
           db,
           c.req.param('id'),
-          c.get('userId'),
+          userOf(c),
           'edit',
         );
         const item = await getItem(db, list.id, c.req.param('itemId'));
