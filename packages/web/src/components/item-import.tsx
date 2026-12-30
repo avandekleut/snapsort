@@ -1,33 +1,25 @@
 import { ImagePlus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ColumnPicker } from '@/components/column-picker';
-import { Textarea } from '@/components/ui/input';
 import {
   isImageFile,
   nameFromFile,
   prepareImage,
   previewUrls,
 } from '@/lib/images';
-import {
-  buildItems,
-  parseLines,
-  readFile,
-  type Role,
-  type Table,
-} from '@/lib/import';
+import { buildItems, readFile, type Role, type Table } from '@/lib/import';
 import type { NewItem } from '@/lib/lists';
 import { cn } from '@/lib/utils';
 
 /**
- * Paste items one per line, or drop files: a spreadsheet or text file adds
- * its rows, and each image adds an item named after the file.
+ * Pick or drop files: a spreadsheet or text file adds its rows, and each image
+ * adds an item named after the file.
  */
-export function ItemEntry({
+export function ItemImport({
   onChange,
 }: {
   onChange: (items: NewItem[]) => void;
 }) {
-  const [text, setText] = useState('');
   const [sheet, setSheet] = useState<{
     name: string;
     /** Set for a spreadsheet with a header row: the columns to assign. */
@@ -40,15 +32,10 @@ export function ItemEntry({
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const emit = (next: {
-    text?: string;
-    sheet?: NewItem[];
-    images?: NewItem[];
-  }) =>
+  const emit = (next: { sheet?: NewItem[]; images?: NewItem[] }) =>
     onChange([
       ...(next.sheet ?? sheet?.items ?? []),
       ...(next.images ?? images),
-      ...parseLines(next.text ?? text),
     ]);
 
   function setRoles(roles: Role[]) {
@@ -101,7 +88,7 @@ export function ItemEntry({
     }
   }
 
-  /** Take one picture out of the box before the items are added. */
+  /** Take one picture back out before the items are added. */
   function removeImage(index: number) {
     const gone = images[index];
     if (!gone) return;
@@ -118,16 +105,6 @@ export function ItemEntry({
 
   return (
     <div className="flex flex-col gap-3">
-      <Textarea
-        value={text}
-        placeholder={
-          'One item per line\nAdd a link after a name to show an image'
-        }
-        onChange={(e) => {
-          setText(e.target.value);
-          emit({ text: e.target.value });
-        }}
-      />
       <button
         type="button"
         disabled={saving > 0}

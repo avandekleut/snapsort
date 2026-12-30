@@ -177,10 +177,20 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   this person's own ranking. A list with under 2 items shows the owner "Add at
   least two items" with a button to Items, and a participant "Nothing to rank
   yet".
-- **Items** (`pages/items-tab.tsx`): the items as rows (thumbnail, name, details,
-  copies; tap for the item editor) and the add box (type lines, spreadsheet,
-  several images) with an "Add N items" button. A sticky **Start ranking**
-  bar (from 2 items) shows until ranking has started. The item editor
+- **Items** (`pages/items-tab.tsx`): just the items as rows (thumbnail, name,
+  details, copies; tap for the item editor) with an add row at the end
+  (`components/add-items.tsx`). An item count and Sort sit above once there are
+  items; an empty list is only the add row, focused. Enter adds the item at
+  once and leaves the field ready for the next; tapping away leaves an empty
+  field as a quiet "Add item" row, and Escape clears it. Pasting several lines
+  adds one item each, with an "Added N items" undo toast; a line ending in an
+  image link gets that picture; a pasted picture waits in the row for its name
+  (several are added at once, named after their files). Typed items are sent
+  one request at a time so they keep their order. **Import** beside the row
+  opens a sheet (`components/import-sheet.tsx`) for spreadsheets, text files
+  and several images, with the column roles and its own Add button. From 2
+  items, **Start ranking** sits under the list until ranking has started (in
+  the page, not a fixed bar). The item editor
   (`components/item-editor.tsx`, a bottom sheet on phones) edits name, copies,
   details ("Key: value" lines) and the picture, with Save bottom right and
   **Remove item** (immediate, undo toast) bottom left.

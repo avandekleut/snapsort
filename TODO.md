@@ -39,7 +39,7 @@ this is the backlog. Remove an item in the same commit that does it.
 
 11. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
 
-- Untested in a browser: a spreadsheet upload on the Items tab, reduced motion.
+- Untested in a browser: an Excel file in the Import sheet, reduced motion.
 
 ## Later modes: Make groups (deferred 2026-12-28)
 

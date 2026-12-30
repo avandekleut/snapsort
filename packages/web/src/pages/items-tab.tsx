@@ -6,9 +6,9 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowDownAZ, Shuffle } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { AddItems } from '@/components/add-items';
 import { CopiesPill } from '@/components/copies-pill';
 import { ItemEditor } from '@/components/item-editor';
-import { ItemEntry } from '@/components/item-entry';
 import {
   DragHint,
   GripCue,
@@ -20,32 +20,26 @@ import {
 } from '@/components/sortable-row';
 import { Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
-import { messageOf } from '@/lib/api';
 import {
-  addToList,
   finishRemove,
   hasStarted,
   removeFromList,
   restoreSnapshot,
   type Item,
   type List,
-  type NewItem,
 } from '@/lib/lists';
 import { reorderItems, shuffled, sortedAZ } from '@/lib/item-order';
 import { refreshPeople, usePeople } from '@/lib/people';
 import { DRAG_RELEASE_MS, tapBlocked } from '@/lib/tap-guard';
-import { showError, showToast } from '@/lib/toast';
+import { showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
-/** The Items tab (owner only): the items, the item editor, and adding more. */
+/** The Items tab (owner only): the items, the item editor, and the add row. */
 export function ItemsTab({ list }: { list: List }) {
   const listId = list.id;
   const people = usePeople(listId);
   const navigate = useNavigate();
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [newItems, setNewItems] = useState<NewItem[]>([]);
-  const [entryKey, setEntryKey] = useState(0);
-  const [adding, setAdding] = useState(false);
 
   const sensors = useRowSensors({ enterOpens: true });
   const dragEnded = useRef<number | null>(null);
@@ -88,20 +82,6 @@ export function ItemsTab({ list }: { list: List }) {
   const started = hasStarted(list);
   const editing = list.items.find((i) => i.id === editingId) ?? null;
 
-  async function add() {
-    setAdding(true);
-    try {
-      await addToList(list.id, newItems);
-      void refreshPeople(list.id);
-      setNewItems([]);
-      setEntryKey((k) => k + 1);
-    } catch (e) {
-      showError(messageOf(e));
-    } finally {
-      setAdding(false);
-    }
-  }
-
   function remove(item: Item) {
     const before = removeFromList(list.id, item.id);
     setEditingId(null);
@@ -116,74 +96,58 @@ export function ItemsTab({ list }: { list: List }) {
   }
 
   return (
-    <div className={cn('flex flex-col gap-6', !started && 'pb-20')}>
-      <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            {list.items.length === 0
-              ? 'No items yet'
-              : `${list.items.length} item${list.items.length === 1 ? '' : 's'}`}
-          </h2>
-          {list.items.length > 1 && <SortMenu onSort={sort} />}
-        </div>
-        <DragHint shown={list.items.length > 1} />
+    <div className="flex flex-col gap-4">
+      <section aria-label="Items" className="flex flex-col gap-2">
         {list.items.length > 0 && (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            {...drag.handlers}
-          >
-            <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-              <ul className="flex flex-col gap-1.5">
-                {list.items.map((item) => (
-                  <Row
-                    key={item.id}
-                    item={item}
-                    onOpen={() => openEditor(item.id)}
-                  />
-                ))}
-              </ul>
-            </SortableContext>
-          </DndContext>
+          <div className="flex min-h-8 items-center justify-between gap-2">
+            <h2 className="text-sm font-medium text-muted-foreground">
+              {list.items.length} item{list.items.length === 1 ? '' : 's'}
+            </h2>
+            {list.items.length > 1 && <SortMenu onSort={sort} />}
+          </div>
         )}
+        <DragHint shown={list.items.length > 1} />
+        <div className="flex flex-col gap-1.5">
+          {list.items.length > 0 && (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              {...drag.handlers}
+            >
+              <SortableContext
+                items={ids}
+                strategy={verticalListSortingStrategy}
+              >
+                <ul className="flex flex-col gap-1.5">
+                  {list.items.map((item) => (
+                    <Row
+                      key={item.id}
+                      item={item}
+                      onOpen={() => openEditor(item.id)}
+                    />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
+          )}
+          <AddItems key={listId} listId={listId} items={list.items} />
+        </div>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium text-muted-foreground">Add items</h2>
-        <ItemEntry key={entryKey} onChange={setNewItems} />
-        <div className="flex justify-end">
+      {!started && list.items.length >= 2 && (
+        <div className="flex justify-center sm:justify-end">
           <Button
             size="lg"
-            variant={newItems.length > 0 ? 'default' : 'outline'}
-            disabled={newItems.length === 0 || adding}
-            onClick={() => void add()}
+            className="w-full sm:w-auto"
+            onClick={() =>
+              void navigate({
+                to: '/lists/$listId/rank',
+                params: { listId },
+              })
+            }
           >
-            {adding
-              ? 'Adding…'
-              : newItems.length > 0
-                ? `Add ${newItems.length} item${newItems.length === 1 ? '' : 's'}`
-                : 'Add items'}
+            Start ranking
           </Button>
-        </div>
-      </section>
-
-      {!started && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur">
-          <div className="mx-auto flex max-w-3xl justify-center px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:justify-end">
-            <Button
-              size="lg"
-              className="w-full sm:w-auto"
-              disabled={list.items.length < 2}
-              onClick={() =>
-                void navigate({
-                  to: '/lists/$listId/rank',
-                  params: { listId },
-                })
-              }
-            >
-              Start ranking
-            </Button>
-          </div>
         </div>
       )}
 
