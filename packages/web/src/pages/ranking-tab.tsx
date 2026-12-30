@@ -335,6 +335,9 @@ export function RankingTab({
               ? '1 new item to place'
               : `${unplaced.length} new items to place`}
           </span>
+          <UnplacedPreview
+            items={unplaced.map((id) => byId.get(id)).filter((i) => !!i)}
+          />
           <div className="flex justify-end">
             <Button
               size="lg"
@@ -620,5 +623,31 @@ function Row({
       )}
       {editable && <GripCue />}
     </li>
+  );
+}
+
+/** What is waiting to be placed: up to three pictures and names, then a count. */
+function UnplacedPreview({ items }: { items: Item[] }) {
+  const shown = items.slice(0, 3);
+  const rest = items.length - shown.length;
+  const names = shown.map((i) => i.label);
+  const text =
+    rest > 0 || names.length < 2
+      ? names.join(', ')
+      : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return (
+    <div className="flex min-w-0 items-center gap-3 text-sm text-muted-foreground">
+      <div className="flex shrink-0 -space-x-2">
+        {shown.map((item) => (
+          <Thumb
+            key={item.id}
+            item={item}
+            className="size-8 ring-2 ring-accent"
+          />
+        ))}
+      </div>
+      <span className="min-w-0 truncate">{text}</span>
+      {rest > 0 && <span className="shrink-0">+{rest} more</span>}
+    </div>
   );
 }
