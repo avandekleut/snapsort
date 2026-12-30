@@ -542,9 +542,11 @@ strips (`FittedImage` in `thumb.tsx`).
   only a small centred card: the app icon (no circle), "Sign in", "We'll email you a link
   and a code. No password.", the email field and the button; then the
   code step in the same card (MailCheck, "Check your email"). Signing in goes
-  home. A subtle centred "Privacy" footer shows on every page but the ranking
-  screen. Signed in, a
-  user icon (CircleUser) opens a small menu: the address, Account, Sign out.
+  home. A subtle centred "Privacy" footer shows only where strangers land
+  (home, a join link, sign-in), so it can be read before giving an email or
+  joining (2026-12-30). Signed in, a
+  user icon (CircleUser) opens a small menu: the address, Account, Privacy,
+  Sign out.
   The Account page has the address, Sign out and Delete my account.
 - **Sign-in buttons**, wherever the form appears (Account, join page, Keep your
   lists, the People tab's share card, the done prompt): the main button

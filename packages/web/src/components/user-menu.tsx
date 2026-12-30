@@ -5,7 +5,8 @@ import { signOut, useMe } from '@/lib/me';
 
 /**
  * Top right of the header: "Sign in" when signed out; a user icon when
- * signed in, opening a small menu with the address, Account and Sign out.
+ * signed in, opening a small menu with the address, Account, Privacy and
+ * Sign out.
  */
 export function UserMenu() {
   const me = useMe();
@@ -75,6 +76,14 @@ export function UserMenu() {
             onClick={() => setOpen(false)}
           >
             Account
+          </Link>
+          <Link
+            to="/privacy"
+            role="menuitem"
+            className={item}
+            onClick={() => setOpen(false)}
+          >
+            Privacy
           </Link>
           <button
             type="button"

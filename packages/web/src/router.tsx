@@ -17,12 +17,17 @@ import { NewListPage } from './pages/new-list';
 import { PrivacyPage } from './pages/privacy';
 import { RankPage } from './pages/rank';
 
-/** A small privacy link at the foot of every page but the ranking screen (it uses the whole height). */
+/**
+ * A small privacy link at the foot of the pages strangers land on (home, a
+ * join link, sign-in), so it can be read before giving an email or joining.
+ * Elsewhere it is in the account menu.
+ */
 function Footer() {
-  const ranking = useRouterState({
-    select: (s) => /\/rank\/?$/.test(s.location.pathname),
+  const shown = useRouterState({
+    select: (s) =>
+      /^\/(j\/[^/]+|join\/[^/]+|account)?\/?$/.test(s.location.pathname),
   });
-  if (ranking) return null;
+  if (!shown) return null;
   return (
     <footer className="mt-auto shrink-0 pt-10 text-center text-xs text-muted-foreground">
       <Link to="/privacy" className="hover:text-foreground hover:underline">
