@@ -50,6 +50,11 @@ export function PrivacyPage() {
           messages). Sign-in links and codes expire after 15 minutes and are
           stored only as hashes.
         </p>
+        <p>
+          If an email to you bounces or you mark it as spam, we keep a scrambled
+          (hashed) copy of the address so we don’t email it again. Mail you send
+          us is forwarded to our inbox, and Amazon keeps a copy for 30 days.
+        </p>
       </Section>
 
       <Section title="Deleting your data">
@@ -67,8 +72,10 @@ export function PrivacyPage() {
 
       <Section title="Contact">
         <p>
-          {/* TODO: the owner fills in a real contact address before launch. */}
-          Questions about your data: <strong>TODO: contact address</strong>
+          Questions about your data:{' '}
+          <a href="mailto:hello@snapsort.page" className="underline">
+            hello@snapsort.page
+          </a>
         </p>
       </Section>
 
