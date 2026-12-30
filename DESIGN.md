@@ -460,8 +460,14 @@ strips (`FittedImage` in `thumb.tsx`).
   account.
 - Joining someone else's round asks for an email address and sends a link to
   confirm it.
-- No passwords. The first request to `/api/*` creates an anonymous user and
-  sets a signed session cookie (`sid`, or `__Host-sid` over https): httpOnly,
+- No passwords. **A guest (anonymous user) is made by the first write that
+  needs one,** never by reading: creating a list, joining through a link (once
+  the join is going ahead), naming yourself or asking to sign in. Until then
+  every `GET` answers as for someone with nothing (`/me` is `{user: null}`, the
+  home lists are empty, a list is 404) and no cookie is set, so crawlers and
+  visitors who only look leave nothing in the table. The web app asks `/me`
+  again after such a write (`noticeNewGuest`). Making the guest sets a signed
+  session cookie (`sid`, or `__Host-sid` over https): httpOnly,
   `Secure` except on plain-http localhost, `SameSite=Lax`, about 400 days. The
   cookie is the user id plus an HMAC-SHA256 signature from `SESSION_SECRET`;
   nothing is stored per session.
@@ -513,7 +519,7 @@ strips (`FittedImage` in `thumb.tsx`).
   lists (GSI1 `USER#u` / `RANK#`); (3) the email-ownership row, only if it still
   points at this user; (4) the user row last. Magic links and rate counters
   carry a TTL and expire by themselves. It then clears the session cookie; the
-  next request makes a fresh anonymous user. Repeating it after success, with
+  browser is no one until its next write. Repeating it after success, with
   the old cookie, does nothing and still succeeds. The UI offers it only when
   signed in, on the Account page (header user icon → Account); the API still
   accepts it from anonymous users. It asks with a
@@ -554,9 +560,21 @@ strips (`FittedImage` in `thumb.tsx`).
   `showKeepBanner` in `lib/keep-banner.ts`.
 - Limits: 5 link requests per hour per user and per address; one confirmed
   address per account.
+- **New guests are limited to 60 an hour per IP address** (`x-viewer-ip`,
+  set by CloudFront; an IPv6 address counts as its /64, since one connection
+  has that whole block). Past it, a write that needs a new guest answers 429
+  "Too many new visitors from your network. Try again in an hour."; guests who
+  already exist are unaffected. Loose on purpose, so a class or office behind
+  one address isn't stopped. Without the header (local development) everyone
+  shares one bucket. `GUESTS_PER_HOUR` overrides it (the tests use this).
+- **No AWS WAF** (decided 2026-12-30). This app-level limit replaces the
+  planned WAF rate rule: WAF costs about US$6 a month or more, more than the
+  rest of the site, and the thing to bound (rows and sessions made by
+  strangers) is made by the app, which can count it. It doesn't stop a flood of
+  requests as such; the monthly budget alarm is what catches the cost of one.
 - Trade-offs: a stolen cookie can't be revoked one by one (rotating
-  `SESSION_SECRET` signs everyone out); there is no per-IP limit on creating
-  anonymous users (add CloudFront WAF rate rules when live); anyone can still
+  `SESSION_SECRET` signs everyone out); someone with many addresses can still
+  make many guests; anyone can still
   make us email a link and code to any address (limited to 5 an hour per
   address), and someone could talk a victim into reading the code out (the mail
   warns against it); a user who opens the link in a different browser than they
@@ -941,7 +959,7 @@ number of people who get their first choice, then the number who get their
 second, and so on. Research notes, pseudocode and worked examples:
 `docs/rank-maximal-allocation.md`.
 
-It replaces the old notebook (github `avandekleut/rank-maximal-allocation`),
+It replaces an earlier notebook (not part of this repository),
 which used the Hungarian algorithm with weights n^(m−i) as Python bigints.
 Built in `packages/allocation` (API, tie-break and limits in its `README.md`).
 The notebook's later rounds turned out not to be exactly rank-maximal: it
@@ -1286,6 +1304,13 @@ beyond the text above:
   delete its `SUPPRESS#` row and remove it from SES's suppression list.
 - **Reputation alarms:** CloudWatch emails the owner when the account's bounce
   rate passes 5% or its complaint rate 0.1%.
+- **Cost alarm** (2026-12-30): an AWS Budgets monthly cost budget of US$10 for
+  the whole account emails the owner at 80% spent and when the month is
+  forecast to pass 100%.
+- **Deploy settings** that are about one account (account number, profile,
+  hosted zone, secrets, the owner's address) are in `deploy.env`, outside the
+  repository, which is meant to be public (MIT licence);
+  `scripts/deploy.env.example` lists the names.
 - Not used: NestJS, Kysely and Postgres (cost of an always-on database), and
   ts-rest (archived in October 2026).
 - **Where things live in the web app.** `lib/api.ts` is the Hono RPC client
@@ -1471,7 +1496,7 @@ use). Schemas: `packages/shared/src/schemas.ts`. Someone who can't see a list ge
 | Route                                                         | What                                                                                                                                                                                       |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /health`                                                 | liveness, no session                                                                                                                                                                       |
-| `GET /me`                                                     | the current user (`email` null until confirmed)                                                                                                                                            |
+| `GET /me`                                                     | `{user}`: null before the first write, else the user (`email` null until confirmed)                                                                                                        |
 | `POST /auth/email` `{email}`                                  | send a magic link (202; 429 over the limit; 409 if account has another email)                                                                                                              |
 | `GET /auth/verify?token=`                                     | requesting browser: page with a Continue button (does not use the link); other browsers: "wrong browser" page (403)                                                                        |
 | `POST /auth/verify` `{token}`                                 | use the link, set the cookie, return the user (403 `wrong_browser` from another browser)                                                                                                   |
@@ -1661,7 +1686,8 @@ adds, replaces or removes one item's image.
 3. **The privacy page** (`/privacy`, linked from the account page and under
    the home page) says in plain words what is stored (lists, items, images,
    rankings, an email address if given), the two cookies (session; 15-minute
-   sign-in binding), no trackers, that linked images load from other sites
+   sign-in binding), that new visitors and wrong invite codes are counted per
+   IP address for a short while, no trackers, that linked images load from other sites
    (which see the viewer's IP address), that data lives with AWS, that a
    hashed copy of a bounced or complained address is kept, that mail to us is
    forwarded and stored 30 days, and how to delete it ("Delete my account").

@@ -25,16 +25,19 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Going live
 
-8. Per-IP limit on creating anonymous users (CloudFront WAF rule).
-9. Get SES production access (ca-central-1): submit the drafted request. Until
+8. Get SES production access (ca-central-1): submit the drafted request. Until
    then SES is in its sandbox and only sends to verified addresses, so sign-in
    and invites to other people are untested end to end.
-10. Test forwarding end to end: send mail to hello@ from an outside mailbox.
-11. DMARC is `p=none` with no report address; tighten it once mail has flowed.
+9. Test forwarding end to end: send mail to hello@ from an outside mailbox.
+10. DMARC is `p=none` with no report address; tighten it once mail has flowed.
+
+- No AWS WAF (2026-12-30): the planned rate rule was replaced by the app's own
+  limit on new guests (DESIGN, "Accounts"). Look again only if a request flood
+  trips the budget alarm.
 
 ## Ranking screen
 
-12. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
+11. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
 
 - Untested in a browser: a spreadsheet upload on the Items tab, reduced motion.
 
