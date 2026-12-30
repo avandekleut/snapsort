@@ -29,7 +29,7 @@ this is the backlog. Remove an item in the same commit that does it.
 9. Get SES production access (ca-central-1): submit the drafted request. Until
    then SES is in its sandbox and only sends to verified addresses, so sign-in
    and invites to other people are untested end to end.
-10. Test forwarding end to end once the owner's address is verified.
+10. Test forwarding end to end: send mail to hello@ from an outside mailbox.
 11. DMARC is `p=none` with no report address; tighten it once mail has flowed.
 
 ## Ranking screen
