@@ -774,7 +774,7 @@ export async function setItemImage(
 export async function addToList(
   id: string,
   newItems: NewItem[],
-): Promise<void> {
+): Promise<Item[]> {
   const server = await postItemBatches(id, newItems.map(toItemInput));
   const items = withPreviews(id, server, newItems);
   update(id, (list) => {
@@ -795,6 +795,7 @@ export async function addToList(
         : [];
     }),
   );
+  return items;
 }
 
 /** Milestones fired by moving from one sort state to another. */
