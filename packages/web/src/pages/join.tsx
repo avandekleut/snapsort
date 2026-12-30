@@ -118,7 +118,6 @@ export function JoinPage() {
             key={token}
             defaultEmail={p.email}
             intro="We’ll email you a code."
-            sendLabel="Email me a code"
             onSignedIn={() => void join()}
           />
         </section>
@@ -131,7 +130,6 @@ export function JoinPage() {
             key={token}
             defaultEmail={p.email}
             intro="We’ll email you a code. If this address already has lists, you will see those too."
-            sendLabel="Email me a code"
             onSignedIn={() => void join()}
           />
         </section>

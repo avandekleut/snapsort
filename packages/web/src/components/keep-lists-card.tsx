@@ -51,7 +51,6 @@ export function KeepListsCard() {
         <SignInForm
           heading="Keep your lists"
           subline="Add your email to use them on any device."
-          sendLabel="Email me a link and a code"
         />
       </div>
     </section>

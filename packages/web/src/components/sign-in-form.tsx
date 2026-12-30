@@ -13,7 +13,7 @@ import { requestSignIn, signInWithCode } from '@/lib/me';
  */
 export function SignInForm({
   intro = 'Sign in to open your lists on other devices. If this address already has lists, you will see those.',
-  sendLabel = 'Email me a sign-in link',
+  sendLabel = 'Email me a code',
   card = false,
   heading,
   subline,

@@ -58,7 +58,6 @@ function AddEmailCard({ onSignedIn }: { onSignedIn: () => void }) {
       <SignInForm
         heading="Add your email to share this list"
         subline="So you and everyone you invite don't lose it."
-        sendLabel="Email me a link and a code"
         mergeNote
         onSignedIn={onSignedIn}
       />

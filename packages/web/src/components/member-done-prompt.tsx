@@ -78,7 +78,6 @@ export function MemberDonePrompt({ listId }: { listId: string }) {
           {askEmail ? (
             <SignInForm
               intro="We’ll email you a code. Your rankings stay with you."
-              sendLabel="Email me a code"
               quietSend
             />
           ) : (
