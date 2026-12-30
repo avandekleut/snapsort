@@ -521,12 +521,16 @@ strips (`FittedImage` in `thumb.tsx`).
   with Cancel and a destructive "Delete account" button.
 - **Header:** signed out, a "Sign in" link to `/account`, which then shows
   only a small centred card: the app icon (no circle), "Sign in", "We'll email you a link
-  and a code. No password.", the email field and a full-width button; then the
+  and a code. No password.", the email field and the button; then the
   code step in the same card (MailCheck, "Check your email"). Signing in goes
   home. A subtle centred "Privacy" footer shows on every page but the ranking
   screen. Signed in, a
   user icon (CircleUser) opens a small menu: the address, Account, Sign out.
   The Account page has the address, Sign out and Delete my account.
+- **Sign-in buttons**, wherever the form appears (Account, join page, Keep your
+  lists, the People tab's share card, the done prompt): the main button
+  ("Email me a code", then "Sign in") is bottom right on its own row, full width
+  on phones. "Use another address" sits to its left, or under it on phones.
 - **Tell, don't ask, about merging.** On the sign-in card (Account page, and the
   People tab's share card), when this browser's guest owns lists, a line under
   the heading says "Your N lists on this device will move to your account."

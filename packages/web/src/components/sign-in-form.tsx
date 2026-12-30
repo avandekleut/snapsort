@@ -73,7 +73,11 @@ export function SignInForm({
 
   if (sentTo)
     return (
-      <form onSubmit={(e) => void verify(e)} className="flex flex-col gap-3">
+      <form
+        key="code"
+        onSubmit={(e) => void verify(e)}
+        className="flex flex-col gap-3"
+      >
         {card ? (
           <CardHead
             icon={<MailCheck className="size-6" />}
@@ -108,14 +112,12 @@ export function SignInForm({
             {error}
           </p>
         )}
-        <div className={card ? 'flex flex-col gap-2' : 'flex gap-2'}>
-          <Button type="submit" disabled={busy || code.trim() === ''}>
-            Sign in
-          </Button>
+        {/* Sign in is last: bottom right, and on top when they stack. */}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button
             type="button"
             variant="ghost"
-            className={card ? 'text-muted-foreground' : undefined}
+            className="text-muted-foreground"
             onClick={() => {
               setSentTo(null);
               setCode('');
@@ -124,12 +126,19 @@ export function SignInForm({
           >
             Use another address
           </Button>
+          <Button type="submit" disabled={busy || code.trim() === ''}>
+            Sign in
+          </Button>
         </div>
       </form>
     );
 
   return (
-    <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3">
+    <form
+      key="email"
+      onSubmit={(e) => void send(e)}
+      className="flex flex-col gap-3"
+    >
       {card ? (
         <CardHead
           icon={
@@ -170,13 +179,11 @@ export function SignInForm({
           {error}
         </p>
       )}
-      <Button
-        type="submit"
-        className={card ? undefined : 'self-start'}
-        disabled={busy}
-      >
-        {sendLabel}
-      </Button>
+      <div className="flex justify-center sm:justify-end">
+        <Button type="submit" className="w-full sm:w-auto" disabled={busy}>
+          {sendLabel}
+        </Button>
+      </div>
     </form>
   );
 }
