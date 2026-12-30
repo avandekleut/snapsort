@@ -193,10 +193,15 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   nothing to save. Text already typed in the row names a single photo;
   otherwise each is "Item N" (below). Photos are never named after their
   files. A picture the browser can't read is left out, and the toasts say how
-  many and why. **Import** beside the row opens a sheet
-  (`components/import-sheet.tsx`) for a spreadsheet or text file only, with the
-  column roles and its own Add button; photos dropped on it are added the same
-  way. From 2 items, **Start ranking** sits under the list until ranking has
+  many and why. Under the row, a quiet link **Import from a
+  spreadsheet** (agreed 2026-12-30) opens the file picker straight away (Excel,
+  CSV, TSV, OpenDocument or text; on an iPhone, Files), and dropping such a
+  file on the page does the same. A file with only names is added at once, with
+  an "Added N items" undo toast. One with more columns opens a sheet
+  (`components/import-sheet.tsx`) with the column roles and its own Add button.
+  "Only names" (`needsColumns` in `lib/import.ts`) means every other column is
+  empty or says the same thing in every row. A file that can't be read, or has
+  no items, says why in the error toast. From 2 items, **Start ranking** sits under the list until ranking has
   started (in the page, not a fixed bar). The item editor
   (`components/item-editor.tsx`, a bottom sheet on phones) edits name, copies,
   details ("Key: value" lines) and the picture, with Save bottom right and
@@ -1625,8 +1630,8 @@ upload's files.
 
 A spreadsheet whose first row is a header (an exact Name/Label/Title/Item,
 Quantity/Qty/Copies/Count/Amount or Image/Picture/Photo/URL heading, or one
-ending in "name" such as "Set Name") shows a **column picker** under the
-upload button (`components/column-picker.tsx`, `lib/import.ts`): one row per
+ending in "name" such as "Set Name") shows a **column picker** in the
+import sheet (`components/column-picker.tsx`, `lib/import.ts`): one row per
 column, its heading on the left and a role select on the right (native
 `<select>`, 16px below `sm`; the list scrolls past 8 columns).
 
@@ -1646,11 +1651,14 @@ column, its heading on the left and a role select on the right (native
   Copies = Quantity, Detail = Set Number + Category, the rest Skip.)
 - **Live result:** each change updates the item count and a sample row (the
   first item: name, details joined with " · ", copies pill).
-- Plain text, pasted lines and spreadsheets without a header row have no
-  picker: the first column is the name and a column of links the picture.
+- Plain text, pasted lines and a single column without a heading have no
+  picker: they are just names. Several columns without a header row get the
+  picker with untitled columns; a column of links starts as Picture.
+- CSV and TSV are read as UTF-8 (else UTF-16 or Windows-1252) and values stay
+  as written.
 
-**In the app:** spreadsheets and text files go through **Import** on the Items
-tab; photos go through the add row (see "The list page and its tabs"). The item
+**In the app:** spreadsheets and text files go through **Import from a
+spreadsheet** on the Items tab; photos go through the add row (see "The list page and its tabs"). The item
 editor adds, replaces or removes one item's image.
 
 ## Emails (agreed 2026-12-28)

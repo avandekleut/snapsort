@@ -1,24 +1,32 @@
 import { useState } from 'react';
-import { ItemImport } from '@/components/item-import';
+import { ColumnPicker } from '@/components/column-picker';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { messageOf } from '@/lib/api';
+import { buildItems, type Table } from '@/lib/import';
 import type { NewItem } from '@/lib/lists';
 
-/** Add many items from a spreadsheet. Stays open until they are saved. */
+/**
+ * Say what the columns of a picked spreadsheet are for, then add its rows.
+ * Stays open until they are saved.
+ */
 export function ImportSheet({
+  name,
+  initial,
   onAdd,
-  onPhotos,
   onClose,
 }: {
+  /** The file's name. */
+  name: string;
+  /** The file's columns, with the guessed roles. */
+  initial: Table;
   onAdd: (items: NewItem[]) => Promise<void>;
-  /** Photos were dropped here: they are added the same way as picked ones. */
-  onPhotos: (files: File[]) => void;
   onClose: () => void;
 }) {
-  const [items, setItems] = useState<NewItem[]>([]);
+  const [table, setTable] = useState(initial);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const items = buildItems(table.header, table.body, table.roles);
 
   async function add() {
     setAdding(true);
@@ -34,7 +42,12 @@ export function ImportSheet({
 
   return (
     <Sheet title="Import a spreadsheet" onClose={onClose}>
-      <ItemImport onChange={setItems} onPhotos={onPhotos} />
+      <p className="text-sm break-words text-muted-foreground">{name}</p>
+      <ColumnPicker
+        table={table}
+        count={items.length}
+        onChange={(roles) => setTable({ ...table, roles })}
+      />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

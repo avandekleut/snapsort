@@ -1,4 +1,4 @@
-import { ImagePlus, LoaderCircle, Upload } from 'lucide-react';
+import { FileSpreadsheet, ImagePlus, LoaderCircle } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -12,7 +12,14 @@ import { Button } from '@/components/ui/button';
 import { queueAdd } from '@/lib/add-queue';
 import { messageOf } from '@/lib/api';
 import { isImageFile, prepareImage, previewUrls } from '@/lib/images';
-import { parseLines } from '@/lib/import';
+import {
+  buildItems,
+  isSpreadsheetFile,
+  needsColumns,
+  parseLines,
+  readFile,
+  type Table,
+} from '@/lib/import';
 import {
   finishRemove,
   getList,
@@ -103,15 +110,22 @@ function useFileDrop(onFiles: (files: File[]) => void): boolean {
 /**
  * The end of the item list: a row to type items into (Enter adds and stays
  * for the next one; pasting several lines adds them all) with a button for
- * photos, which become items at once, and Import for spreadsheets.
+ * photos, which become items at once, and under it a link to import a
+ * spreadsheet.
  */
 export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState<Sending[]>([]);
-  const [importing, setImporting] = useState(false);
+  /** A file with columns to say something about, waiting in the sheet. */
+  const [importing, setImporting] = useState<{
+    name: string;
+    table: Table;
+  } | null>(null);
+  const [reading, setReading] = useState(false);
   /** Photo items just added, until the first one's name field has focus. */
   const [toName, setToName] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const filePicker = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const empty = items.length === 0 && sending.length === 0;
 
@@ -272,11 +286,40 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
     void addPhotos(files, name);
   }
 
+  /**
+   * A picked or dropped spreadsheet: names alone are added at once, and a file
+   * with more columns opens the sheet to say what they are.
+   */
+  async function importFile(file: File) {
+    // The reason a file can't be read mustn't wait behind an old toast.
+    closeToast();
+    setReading(true);
+    try {
+      const read = await readFile(file);
+      if (read.kind === 'table' && needsColumns(read.table)) {
+        setImporting({ name: file.name, table: read.table });
+        return;
+      }
+      const found =
+        read.kind === 'plain'
+          ? read.items
+          : buildItems(read.table.header, read.table.body, read.table.roles);
+      if (found.length === 0) showError(`No items found in ${file.name}.`);
+      else void sendMany(found);
+    } catch (e) {
+      showError(`Couldn't read ${file.name}: ${messageOf(e)}`);
+    } finally {
+      setReading(false);
+    }
+  }
+
   const dragging = useFileDrop((files) => {
     const photos = files.filter(isImageFile);
-    if (photos.length > 0) takePhotos(photos);
-    else
-      showError('Only photos can be dropped here. Spreadsheets go in Import.');
+    const spreadsheet = files.find(isSpreadsheetFile);
+    takePhotos(photos);
+    if (spreadsheet) void importFile(spreadsheet);
+    else if (photos.length === 0)
+      showError('Only photos and spreadsheets can be dropped here.');
   });
 
   function paste(e: ClipboardEvent<HTMLInputElement>) {
@@ -325,74 +368,74 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
           )}
         </ul>
       )}
-      <div className="flex items-stretch gap-1.5">
-        <form
-          onSubmit={submit}
-          className={cn(
-            'flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg border border-dashed p-2 focus-within:border-solid focus-within:border-ring focus-within:bg-card focus-within:ring-1 focus-within:ring-ring',
-            dragging && 'border-primary bg-accent',
-          )}
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Add photos"
-            title="Add photos"
-            className="shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-5"
-            onClick={() => picker.current?.click()}
-          >
-            <ImagePlus />
-          </Button>
-          <input
-            id="add-item"
-            ref={field}
-            aria-label="Add item"
-            autoFocus={empty}
-            autoComplete="off"
-            enterKeyHint="enter"
-            className="h-10 min-w-0 flex-1 scroll-mb-36 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-            placeholder={
-              dragging
-                ? 'Drop photos here'
-                : empty
-                  ? 'Add or paste items'
-                  : 'Add item'
-            }
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onPaste={paste}
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape') return;
-              setText('');
-              e.currentTarget.blur();
-            }}
-          />
-          {text.trim() !== '' && (
-            <Button
-              type="submit"
-              size="sm"
-              className="h-10"
-              // Keep the field, and the phone keyboard, where they are.
-              onPointerDown={(e) => e.preventDefault()}
-            >
-              Add
-            </Button>
-          )}
-        </form>
+      <form
+        onSubmit={submit}
+        className={cn(
+          'flex min-h-14 items-center gap-3 rounded-lg border border-dashed p-2 focus-within:border-solid focus-within:border-ring focus-within:bg-card focus-within:ring-1 focus-within:ring-ring',
+          dragging && 'border-primary bg-accent',
+        )}
+      >
         <Button
           type="button"
           variant="ghost"
-          className="h-auto px-3 text-muted-foreground"
-          onClick={() => {
-            // The toast would sit on top of the sheet.
-            closeToast();
-            setImporting(true);
-          }}
+          size="icon"
+          aria-label="Add photos"
+          title="Add photos"
+          className="shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-5"
+          onClick={() => picker.current?.click()}
         >
-          <Upload /> Import
+          <ImagePlus />
         </Button>
-      </div>
+        <input
+          id="add-item"
+          ref={field}
+          aria-label="Add item"
+          autoFocus={empty}
+          autoComplete="off"
+          enterKeyHint="enter"
+          className="h-10 min-w-0 flex-1 scroll-mb-36 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+          placeholder={
+            dragging
+              ? 'Drop photos or a spreadsheet'
+              : empty
+                ? 'Add or paste items'
+                : 'Add item'
+          }
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onPaste={paste}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            setText('');
+            e.currentTarget.blur();
+          }}
+        />
+        {text.trim() !== '' && (
+          <Button
+            type="submit"
+            size="sm"
+            className="h-10"
+            // Keep the field, and the phone keyboard, where they are.
+            onPointerDown={(e) => e.preventDefault()}
+          >
+            Add
+          </Button>
+        )}
+      </form>
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-11 self-start px-2 font-normal text-muted-foreground"
+        disabled={reading}
+        onClick={() => filePicker.current?.click()}
+      >
+        {reading ? (
+          <LoaderCircle className="animate-spin" />
+        ) : (
+          <FileSpreadsheet />
+        )}
+        Import from a spreadsheet
+      </Button>
       <input
         ref={picker}
         type="file"
@@ -405,14 +448,24 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
           e.target.value = '';
         }}
       />
+      <input
+        ref={filePicker}
+        type="file"
+        accept=".xlsx,.xls,.csv,.tsv,.ods,.txt"
+        aria-label="Choose a spreadsheet"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void importFile(file);
+          e.target.value = '';
+        }}
+      />
       {importing && (
         <ImportSheet
+          name={importing.name}
+          initial={importing.table}
           onAdd={async (newItems) => addedToast(listId, await send(newItems))}
-          onPhotos={(files) => {
-            setImporting(false);
-            takePhotos(files);
-          }}
-          onClose={() => setImporting(false)}
+          onClose={() => setImporting(null)}
         />
       )}
     </div>

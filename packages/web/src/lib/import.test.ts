@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildItems,
+  decodeText,
   guessRoles,
+  isSpreadsheetFile,
+  needsColumns,
   parseLines,
   parseRows,
   readSheet,
@@ -230,19 +233,103 @@ describe('readSheet', () => {
     if (sheet.kind === 'table') expect(sheet.table.body).toHaveLength(3);
   });
 
-  it('is plain items without a header row', () => {
+  it('is plain names for a single column without a header', () => {
+    expect(readSheet([['A'], ['B']])).toEqual({
+      kind: 'plain',
+      items: [{ label: 'A' }, { label: 'B' }],
+    });
+    // Also when the one column isn't the first.
     expect(
       readSheet([
+        ['', 'A'],
+        ['', 'B'],
+      ]),
+    ).toEqual({ kind: 'plain', items: [{ label: 'A' }, { label: 'B' }] });
+  });
+
+  it('is a table with untitled columns without a header', () => {
+    const sheet = readSheet([
+      ['A', 'red'],
+      ['B', 'blue'],
+    ]);
+    expect(sheet.kind === 'table' && sheet.table.header).toEqual(['', '']);
+  });
+});
+
+describe('needsColumns', () => {
+  const needs = (rows: string[][]) => {
+    const sheet = readSheet(rows);
+    return sheet.kind === 'table' && needsColumns(sheet.table);
+  };
+
+  it('is false when there are only names', () => {
+    expect(needs([['Name'], ['A'], ['B']])).toBe(false);
+    expect(needs([['A'], ['B']])).toBe(false);
+    // Empty columns, and ones that say the same in every row, add nothing.
+    expect(
+      needs([
+        ['Name', 'Notes', 'Kind'],
+        ['A', '', 'toy'],
+        ['B', '', 'toy'],
+      ]),
+    ).toBe(false);
+  });
+
+  it('is true when another column has something to take', () => {
+    expect(
+      needs([
+        ['Name', 'Quantity'],
+        ['A', '1'],
+        ['B', '1'],
+      ]),
+    ).toBe(true);
+    expect(
+      needs([
+        ['Name', 'Kind'],
+        ['A', 'x'],
+      ]),
+    ).toBe(true);
+    expect(
+      needs([
+        ['Name', ''],
+        ['A', 'x'],
+        ['B', 'y'],
+      ]),
+    ).toBe(true);
+    expect(
+      needs([
         ['A', 'https://x.test/a.png'],
         ['B', 'https://x.test/b.png'],
       ]),
-    ).toEqual({
-      kind: 'plain',
-      items: [
-        { label: 'A', image: 'https://x.test/a.png' },
-        { label: 'B', image: 'https://x.test/b.png' },
-      ],
-    });
-    expect(readSheet([['A'], ['B']]).kind).toBe('plain');
+    ).toBe(true);
+  });
+
+  it('is true when no column was taken for the name', () => {
+    expect(needs([['Image'], ['https://x.test/a.png']])).toBe(true);
+  });
+
+  it('is false for a header with no rows', () => {
+    expect(needs([['Name', 'Quantity']])).toBe(false);
+  });
+});
+
+describe('decodeText', () => {
+  const utf8 = (s: string) => new TextEncoder().encode(s);
+
+  it('reads UTF-8, and Windows-1252 when it is not UTF-8', () => {
+    expect(decodeText(utf8('\uFEFFCafé 日本'))).toBe('Café 日本');
+    expect(decodeText(new Uint8Array([0x43, 0x61, 0x66, 0xe9]))).toBe('Café');
+  });
+
+  it('refuses binary files', () => {
+    expect(() => decodeText(new Uint8Array([1, 2, 0, 3]))).toThrow('text file');
+    expect(() => decodeText(utf8('%PDF-1.7'))).toThrow('text file');
+  });
+});
+
+describe('isSpreadsheetFile', () => {
+  it('goes by the extension', () => {
+    expect(isSpreadsheetFile({ name: 'a.XLSX' })).toBe(true);
+    expect(isSpreadsheetFile({ name: 'a.pdf' })).toBe(false);
   });
 });

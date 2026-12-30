@@ -154,11 +154,19 @@ export function buildItems(
     .filter((item) => item.label);
 }
 
+/** Columns with something in at least one row. */
+const usedColumns = (body: string[][]) => {
+  const width = Math.max(0, ...body.map((row) => row.length));
+  return Array.from({ length: width }, (_, column) => column).filter(
+    (column) => !isEmpty(body, column),
+  );
+};
+
 /**
  * Rows from a spreadsheet. With a header row (an exact name, quantity or
- * image heading, or one ending in "name") it is a table whose columns the
- * person can reassign; otherwise the first column is the name and any column
- * of links is the picture.
+ * image heading, or one ending in "name"), or with more than one column, it is
+ * a table whose columns the person can reassign; a single column without a
+ * heading is just names.
  */
 export function readSheet(rows: unknown[][]): Sheet {
   const cells = rows
@@ -176,22 +184,9 @@ export function readSheet(rows: unknown[][]): Sheet {
   );
   const header = hasHeader ? cells[0]! : [];
   const body = hasHeader ? cells.slice(1) : cells;
-  if (!hasHeader) {
-    const width = Math.max(...body.map((row) => row.length));
-    let picture = -1;
-    for (let column = 0; column < width; column++) {
-      const values = body.map((row) => row[column] ?? '').filter(Boolean);
-      if (values.length > 0 && values.every(looksLikeImage)) {
-        picture = column;
-        break;
-      }
-    }
-    let name = body[0]!.findIndex((_, column) => column !== picture);
-    if (name === -1) name = 0;
-    const roles = Array.from({ length: width }, (_, column): Role =>
-      column === name ? 'name' : column === picture ? 'picture' : 'skip',
-    );
-    return { kind: 'plain', items: buildItems([], body, roles) };
+  const [only, ...more] = usedColumns(body);
+  if (!hasHeader && only !== undefined && more.length === 0) {
+    return { kind: 'plain', items: buildItems([], body, onlyName(only)) };
   }
   const width = Math.max(header.length, ...body.map((row) => row.length));
   while (header.length < width) header.push('');
@@ -201,6 +196,27 @@ export function readSheet(rows: unknown[][]): Sheet {
   };
 }
 
+const onlyName = (column: number): Role[] =>
+  Array.from({ length: column + 1 }, (_, i) =>
+    i === column ? 'name' : 'skip',
+  );
+
+/**
+ * Whether there is anything for the person to decide: false when the names are
+ * the only thing to take from the file (other columns are empty, or say the
+ * same thing in every row), so they can be added straight away.
+ */
+export function needsColumns({ body, roles }: Table): boolean {
+  if (body.length === 0) return false;
+  if (!roles.includes('name')) return true;
+  return roles.some(
+    (role, column) =>
+      role !== 'name' &&
+      !isEmpty(body, column) &&
+      !(role === 'skip' && body.length > 1 && distinct(body, column) === 1),
+  );
+}
+
 export function parseRows(rows: unknown[][]): NewItem[] {
   const sheet = readSheet(rows);
   return sheet.kind === 'plain'
@@ -208,13 +224,46 @@ export function parseRows(rows: unknown[][]): NewItem[] {
     : buildItems(sheet.table.header, sheet.table.body, sheet.table.roles);
 }
 
-export async function readFile(
-  file: File,
-): Promise<Sheet | { kind: 'plain'; items: NewItem[] }> {
+export const isSpreadsheetFile = (file: { name: string }) =>
+  /\.(xlsx|xls|csv|tsv|ods|txt)$/i.test(file.name);
+
+/**
+ * The text of a file that isn't a zip or an old Excel container: UTF-8, else
+ * UTF-16 by its mark, else Windows-1252 (what Excel on Windows saves CSV as).
+ */
+export function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe)
+    return new TextDecoder('utf-16le').decode(bytes);
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder('windows-1252').decode(bytes);
+  }
+  // Control characters mean a picture or some other binary file.
+  if (/^%PDF|[\x00-\x08\x0e-\x1a]/.test(text))
+    throw new Error('it isn’t a spreadsheet or a text file.');
+  return text;
+}
+
+/** .xlsx and .ods are zip files; old .xls is an OLE container. */
+const CONTAINERS = [
+  [0x50, 0x4b],
+  [0xd0, 0xcf, 0x11, 0xe0],
+];
+
+export async function readFile(file: File): Promise<Sheet> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
   if (/\.(txt|md)$/i.test(file.name))
-    return { kind: 'plain', items: parseLines(await file.text()) };
+    return { kind: 'plain', items: parseLines(decodeText(bytes)) };
   const XLSX = await import('xlsx');
-  const book = XLSX.read(await file.arrayBuffer());
+  // Left to itself the library reads UTF-8 CSV as Latin-1, and turns "007"
+  // or "1/2" into numbers and dates.
+  const book = CONTAINERS.some((mark) =>
+    mark.every((byte, i) => bytes[i] === byte),
+  )
+    ? XLSX.read(bytes)
+    : XLSX.read(decodeText(bytes), { type: 'string', raw: true });
   const sheet = book.Sheets[book.SheetNames[0]!]!;
   return readSheet(XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1 }));
 }
