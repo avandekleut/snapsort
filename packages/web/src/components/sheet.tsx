@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 
@@ -65,9 +65,18 @@ export function ActionSheet({
   actions: SheetAction[];
   onClose: () => void;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  // For the keyboard: into the menu, and back to where it was opened from.
+  useEffect(() => {
+    const from = document.activeElement;
+    list.current?.querySelector('button')?.focus({ preventScroll: true });
+    return () => {
+      if (from instanceof HTMLElement && from.isConnected) from.focus();
+    };
+  }, []);
   return (
     <Sheet title={title} onClose={onClose}>
-      <ul className="flex flex-col pb-1">
+      <ul ref={list} className="flex flex-col pb-1">
         {actions.map((a) => (
           <li key={a.label}>
             <Button
