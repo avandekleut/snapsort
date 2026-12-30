@@ -249,7 +249,7 @@ Rank numbers here are positions in each person's full order across the whole lis
 
 ## 9. Notes on the notebook
 
-Location: `a local notebook (not in the repository)`. Useful pieces, and traps:
+The notebook isn't in this repository. Useful pieces, and traps:
 
 - **`Profile.compute_profile`**: counts, for each rank position j, how many people got their j-th choice. This is the signature. Keep it as the test oracle. `Profile.compare_profiles` is the lexicographic compare (first differing coordinate decides).
 - **`RoundRobin`** (random lottery order, each person takes their best remaining item): a good **baseline**. Property-test "RM signature ≥ RoundRobin signature in `≺`, always" over random instances. The notebook's `Test.compare_algorithms` already does this, averaging `-1/0/1` and printing any counter-example as a bug.

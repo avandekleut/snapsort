@@ -1,6 +1,6 @@
 # SES production access request (submitted 2026-12-30, ca-central-1)
 
-Submit in the AWS console, account <account-id>, region **ca-central-1**:
+Submit in the AWS console, in the deploy account, region **ca-central-1**:
 Amazon SES → Account dashboard → Request production access.
 The identity `snapsort.page` is verified.
 
@@ -64,6 +64,6 @@ gives hello@snapsort.page as the contact address.
 - Submitted 2026-12-30 with `aws sesv2 put-account-details`; additional contact hello@snapsort.page.
 - Test forwarding first: send an email from your own mailbox to
   hello@snapsort.page and check it arrives (look in spam too).
-- There is no per-IP limit on creating anonymous users (a WAF rule is still in
-  TODO.md), so the per-account sign-in cap can be sidestepped with new sessions.
-  The per-address cap still holds.
+- The per-account sign-in cap can be sidestepped with new sessions, at most 60
+  new ones an hour per IP address (added after submitting). The per-address cap
+  holds regardless.
