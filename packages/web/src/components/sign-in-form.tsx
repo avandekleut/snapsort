@@ -18,6 +18,7 @@ export function SignInForm({
   heading,
   subline,
   mergeNote = false,
+  defaultEmail = '',
   onSignedIn,
 }: {
   intro?: string;
@@ -32,10 +33,12 @@ export function SignInForm({
   subline?: string;
   /** Under the head, say how many lists on this device will move to the account. */
   mergeNote?: boolean;
+  /** Fills the address field to start with; it stays editable. */
+  defaultEmail?: string;
   /** Called once the code was accepted. */
   onSignedIn?: () => void;
 }) {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(defaultEmail);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);

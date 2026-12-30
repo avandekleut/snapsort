@@ -115,6 +115,8 @@ export function JoinPage() {
             in with it to open the list.
           </p>
           <SignInForm
+            key={token}
+            defaultEmail={p.email}
             intro="We’ll email you a code."
             sendLabel="Email me a code"
             onSignedIn={() => void join()}
@@ -126,6 +128,8 @@ export function JoinPage() {
             This list asks you to confirm your email address before you join.
           </p>
           <SignInForm
+            key={token}
+            defaultEmail={p.email}
             intro="We’ll email you a code. If this address already has lists, you will see those too."
             sendLabel="Email me a code"
             onSignedIn={() => void join()}

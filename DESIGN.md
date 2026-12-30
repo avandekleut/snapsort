@@ -864,6 +864,10 @@ re-rank for everyone, "Shared with you", leaving a list).
     `signInRequired` and the join page asks to sign in with the address. Someone
     signed in with a different email who opens it still joins as themselves
     (single use, as before).
+  - **Address filled in:** when the join page asks someone who opened an email
+    invite to sign in (`signInRequired` or `needsEmail`), the preview also gives
+    `email`, the address the invite went to, and the sign-in field starts with
+    it (still editable). Invite links never give one.
   - **Decided differently:** the sheet is only offered when there is at least one
     candidate; the sheet's search appears from 12 people; a failed or capped
     invite reports names, never addresses.

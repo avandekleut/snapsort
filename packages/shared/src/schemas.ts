@@ -518,6 +518,11 @@ export const joinPreviewSchema = z.object({
    * so this browser has to sign in with the address to open the list.
    */
   signInRequired: z.boolean().optional(),
+  /**
+   * The address an email invite was sent to, to fill in the sign-in field.
+   * Only for email invites, and only when the preview asks to sign in.
+   */
+  email: z.string().optional(),
 });
 export type JoinPreview = z.infer<typeof joinPreviewSchema>;
 

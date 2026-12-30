@@ -145,3 +145,42 @@ describe('the limit on unknown codes', () => {
     }
   });
 });
+
+describe('the invited address in the preview', () => {
+  /** A list that needs a confirmed email, and one email invite to it. */
+  async function emailInvite(address: string) {
+    const { owner, listId, link } = await listWithLink();
+    await owner.json(`/api/lists/${listId}`, {
+      method: 'PATCH',
+      json: { settings: { joinMode: 'email' } },
+    });
+    await owner.json(`/api/lists/${listId}/email-invites`, {
+      json: { emails: [address] },
+    });
+    const mail = await waitForMail(address);
+    const code = mail.text.match(/\/j\/([a-z2-9]{5}-[a-z2-9]{5})\b/)![1]!;
+    return { code, link };
+  }
+
+  it('is given for an email invite that needs a sign-in, not for a link', async () => {
+    const address = uniqueEmail();
+    const { code, link } = await emailInvite(address);
+    expect((await open(code)).body).toMatchObject({
+      needsEmail: true,
+      email: address,
+    });
+    const viaLink = (await open(link.token)).body;
+    expect(viaLink.needsEmail).toBe(true);
+    expect(viaLink).not.toHaveProperty('email');
+  });
+
+  it('is given when the address already has an account', async () => {
+    const address = uniqueEmail();
+    await signInAs(new Browser(), address);
+    const { code } = await emailInvite(address);
+    expect((await open(code)).body).toMatchObject({
+      signInRequired: true,
+      email: address,
+    });
+  });
+});

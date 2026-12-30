@@ -111,6 +111,11 @@ export function joinRoutes({ db }: Deps) {
         status === 'ok' && !alreadyMember
           ? await linkedAccount(invite, userId, user.email)
           : null;
+      const needsEmail =
+        !linkedTo &&
+        !alreadyMember &&
+        list.settings.joinMode === 'email' &&
+        !user.email;
       const preview: JoinPreview = {
         status,
         // Only a usable invite shows the list (a turned-off one reveals nothing).
@@ -125,12 +130,14 @@ export function joinRoutes({ db }: Deps) {
             : null,
         joinMode: list.settings.joinMode,
         alreadyMember,
-        needsEmail:
-          !linkedTo &&
-          !alreadyMember &&
-          list.settings.joinMode === 'email' &&
-          !user.email,
+        needsEmail,
         ...(linkedTo ? { signInRequired: true } : {}),
+        // Whoever holds an email invite's code got it at this address.
+        ...(invite.kind === 'email' &&
+        status === 'ok' &&
+        (needsEmail || linkedTo)
+          ? { email: invite.address }
+          : {}),
       };
       return c.json(preview);
     })
