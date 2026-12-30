@@ -466,7 +466,10 @@ strips (`FittedImage` in `thumb.tsx`).
   every `GET` answers as for someone with nothing (`/me` is `{user: null}`, the
   home lists are empty, a list is 404) and no cookie is set, so crawlers and
   visitors who only look leave nothing in the table. The web app asks `/me`
-  again after such a write (`noticeNewGuest`). Making the guest sets a signed
+  again after such a write (`noticeNewGuest`). A cookie whose account no
+  longer exists (deleted elsewhere, or a copied cookie) is cleared by `/me`,
+  which answers `{user: null}`; the account is never brought back empty
+  (2026-12-30). Making the guest sets a signed
   session cookie (`sid`, or `__Host-sid` over https): httpOnly,
   `Secure` except on plain-http localhost, `SameSite=Lax`, about 400 days. The
   cookie is the user id plus an HMAC-SHA256 signature from `SESSION_SECRET`;

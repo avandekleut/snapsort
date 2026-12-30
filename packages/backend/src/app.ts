@@ -4,7 +4,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { Config } from './config';
 import type { Deps } from './deps';
 import { ApiError } from './errors';
-import { ensureUser } from './db/users';
+import { getUser } from './db/users';
 import { suppressingMailer } from './mail-suppression';
 import { emailRoutes, linkRoutes } from './routes/auth';
 import { devRoutes } from './routes/dev';
@@ -16,7 +16,7 @@ import { listRoutes } from './routes/lists';
 import { meRoutes } from './routes/me';
 import { rankingRoutes } from './routes/ranking';
 import { resultsRoutes } from './routes/results';
-import { sessionMiddleware, type SessionEnv } from './session';
+import { endSession, sessionMiddleware, type SessionEnv } from './session';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -47,7 +47,11 @@ export function createApp(given: Deps) {
     .use('*', session)
     .get('/me', async (c) => {
       const id = c.get('sessionUserId');
-      return c.json({ user: id ? await ensureUser(deps.db, id) : null });
+      const user = id ? await getUser(deps.db, id) : null;
+      // A cookie whose account was deleted: forget it rather than bring the
+      // account back empty. The next write makes a fresh guest.
+      if (id && !user) endSession(c, config);
+      return c.json({ user });
     })
     .route('/me', meRoutes(deps))
     .route('/auth', emailRoutes(deps))

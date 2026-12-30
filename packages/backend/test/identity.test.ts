@@ -46,7 +46,9 @@ describe('anonymous identity', () => {
       shared: [],
     });
     expect((await browser.fetch('/api/lists/nothing')).status).toBe(404);
-    expect((await browser.fetch('/api/lists/nothing/ranking')).status).toBe(404);
+    expect((await browser.fetch('/api/lists/nothing/ranking')).status).toBe(
+      404,
+    );
     expect((await browser.fetch('/api/join/nothing')).status).toBe(200);
     expect(browser.rawSetCookies).toEqual([]);
   });
@@ -78,7 +80,22 @@ describe('anonymous identity', () => {
     expect((await write(browser)).status).toBe(201);
     expect((await browser.me()).id).toBe(first);
     expect((await browser.json('/api/lists')).body.lists).toHaveLength(2);
+  });
 
+  it('a cookie for a deleted account is forgotten, not brought back empty', async () => {
+    const browser = new Browser();
+    expect((await write(browser)).status).toBe(201);
+    const old = (await browser.me()).id;
+    const stale = new Map(browser.cookies);
+    expect((await browser.fetch('/api/me', { method: 'DELETE' })).status).toBe(
+      200,
+    );
+    browser.cookies = stale; // e.g. another tab, or a copy of the cookie
+    expect((await browser.json('/api/me')).body).toEqual({ user: null });
+    expect((await userKeys()).has(`USER#${old}`)).toBe(false);
+    expect(browser.cookies.size).toBe(0);
+    expect((await write(browser)).status).toBe(201);
+    expect((await browser.me()).id).not.toBe(old);
   });
 
   it('asking to sign in is a write too', async () => {
@@ -135,8 +152,7 @@ describe('anonymous identity', () => {
     expect(res.status).toBe(429);
     expect(((await res.json()) as any).error).toEqual({
       code: 'rate_limited',
-      message:
-        'Too many new visitors from your network. Try again in an hour.',
+      message: 'Too many new visitors from your network. Try again in an hour.',
     });
     expect(refused.cookies.size).toBe(0);
     expect((await write(first, from)).status).toBe(201);
