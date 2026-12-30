@@ -11,11 +11,11 @@ Rank a list by picking between two things at a time: **https://snapsort.page**
    - **Pick top N:** a shortlist.
 
 <p>
-  <img src="docs/images/rank-phone.png" alt="Ranking on a phone: two items, tap the one you prefer" width="250">
-  <img src="docs/images/results-phone.png" alt="A finished ranking on a phone" width="250">
+  <img src="docs/images/rank-phone.png" alt="Ranking on a phone: two games, tap the one you prefer" width="250">
+  <img src="docs/images/results-phone.png" alt="Draft results on a phone: the games each person was given, and which choice each one was" width="250">
 </p>
 
-![Ranking on a desktop, with the list ranked so far beside the two items](docs/images/rank-desktop.png)
+![Ranking on a desktop, with the list ranked so far beside the two games](docs/images/rank-desktop.png)
 
 ## Stack
 
