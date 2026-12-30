@@ -21,6 +21,9 @@ const PREFIX = 'inbound/';
  * hello@, postmaster@ and abuse@ to the owner.
  */
 export class Mail extends Construct {
+  /** The owner's address, for anything else that should reach them. */
+  readonly ownerAddress: string;
+
   constructor(
     scope: Construct,
     id: string,
@@ -46,6 +49,8 @@ export class Mail extends Construct {
         'The owner’s address: gets mail sent to the domain and reputation alarms.',
       allowedPattern: '^[^@ ]+@[^@ ]+$',
     });
+
+    this.ownerAddress = forwardTo.valueAsString;
 
     const feedback = new sns.Topic(this, 'Feedback');
     const configurationSet = new ses.ConfigurationSet(this, 'Config', {

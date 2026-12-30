@@ -1,4 +1,5 @@
 import * as cdk from 'aws-cdk-lib';
+import * as budgets from 'aws-cdk-lib/aws-budgets';
 import type * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
@@ -11,6 +12,8 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import type { Construct } from 'constructs';
 import { hostedZone, type Domain } from './certificate-stack';
 import { Mail } from './mail';
+
+const MONTHLY_BUDGET_USD = 10;
 
 /**
  * The whole site: one CloudFront in front of the S3 site (default), the image
@@ -272,13 +275,14 @@ ${domain ? wwwRedirect(domain.name) : ''}${body}  return request;
           target,
         });
       }
-      new Mail(this, 'Mail', {
+      const mail = new Mail(this, 'Mail', {
         domain: domain.name,
         zone,
         codeDir: props.codeDir,
         table,
         api,
       });
+      costAlarm(this, mail.ownerAddress);
     }
 
     new cdk.CfnOutput(this, 'DistributionDomain', {
@@ -290,6 +294,35 @@ ${domain ? wwwRedirect(domain.name) : ''}${body}  return request;
     });
     new cdk.CfnOutput(this, 'TableName', { value: table.tableName });
   }
+}
+
+/**
+ * A monthly budget for the whole account, not just this stack: emails at 80% of
+ * it spent and when the month is forecast to pass it. No name, because a
+ * changed subscriber replaces the budget, which a fixed name would block.
+ */
+function costAlarm(scope: Construct, email: string) {
+  new budgets.CfnBudget(scope, 'MonthlyCost', {
+    budget: {
+      budgetType: 'COST',
+      timeUnit: 'MONTHLY',
+      budgetLimit: { amount: MONTHLY_BUDGET_USD, unit: 'USD' },
+    },
+    notificationsWithSubscribers: (
+      [
+        ['ACTUAL', 80],
+        ['FORECASTED', 100],
+      ] as const
+    ).map(([notificationType, threshold]) => ({
+      notification: {
+        notificationType,
+        threshold,
+        thresholdType: 'PERCENTAGE',
+        comparisonOperator: 'GREATER_THAN',
+      },
+      subscribers: [{ subscriptionType: 'EMAIL', address: email }],
+    })),
+  });
 }
 
 /** CloudFront Function code: a permanent redirect from www.<domain> to <domain>. */

@@ -196,6 +196,27 @@ describe('SnapsortStack with a domain', () => {
     });
   });
 
+  it('warns the owner about the monthly cost', () => {
+    withDomain.hasResourceProperties('AWS::Budgets::Budget', {
+      Budget: {
+        BudgetType: 'COST',
+        TimeUnit: 'MONTHLY',
+        BudgetLimit: { Amount: 10, Unit: 'USD' },
+      },
+      NotificationsWithSubscribers: [
+        ['ACTUAL', 80],
+        ['FORECASTED', 100],
+      ].map(([NotificationType, Threshold]) =>
+        Match.objectLike({
+          Notification: Match.objectLike({ NotificationType, Threshold }),
+          Subscribers: [
+            { SubscriptionType: 'EMAIL', Address: { Ref: 'ForwardTo' } },
+          ],
+        }),
+      ),
+    });
+  });
+
   it('sends mail from the domain', () => {
     withDomain.hasResourceProperties('AWS::SES::EmailIdentity', {
       EmailIdentity: 'example.com',
