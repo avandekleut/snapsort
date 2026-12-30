@@ -2,7 +2,7 @@
   "name": "snapsort",
   "version": "0.0.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "packageManager": "yarn@4.18.0",
   "workspaces": [
     "packages/*"
