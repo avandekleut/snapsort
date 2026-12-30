@@ -1,5 +1,4 @@
 import { createList, deleteListNow, type NewItem } from '@/lib/lists';
-import legoDraft from './lego-draft-2023.json';
 
 export interface SampleList {
   name: string;
@@ -7,10 +6,72 @@ export interface SampleList {
   offerNarrowDown: boolean;
 }
 
-export const LEGO_DRAFT = legoDraft as NewItem[];
+/** A long list (60 cities), to try narrowing down before ranking. */
+export const CITIES: NewItem[] = [
+  'Amsterdam',
+  'Athens',
+  'Auckland',
+  'Bangkok',
+  'Barcelona',
+  'Beijing',
+  'Berlin',
+  'Bogotá',
+  'Boston',
+  'Budapest',
+  'Buenos Aires',
+  'Cairo',
+  'Cape Town',
+  'Chicago',
+  'Copenhagen',
+  'Delhi',
+  'Dubai',
+  'Dublin',
+  'Edinburgh',
+  'Florence',
+  'Hanoi',
+  'Havana',
+  'Helsinki',
+  'Hong Kong',
+  'Istanbul',
+  'Jakarta',
+  'Kyoto',
+  'Lagos',
+  'Lima',
+  'Lisbon',
+  'London',
+  'Los Angeles',
+  'Madrid',
+  'Marrakesh',
+  'Melbourne',
+  'Mexico City',
+  'Montréal',
+  'Mumbai',
+  'Nairobi',
+  'New York',
+  'Oslo',
+  'Paris',
+  'Prague',
+  'Quebec City',
+  'Reykjavík',
+  'Rio de Janeiro',
+  'Rome',
+  'San Francisco',
+  'Santiago',
+  'Seoul',
+  'Singapore',
+  'Stockholm',
+  'Sydney',
+  'Taipei',
+  'Tokyo',
+  'Toronto',
+  'Vancouver',
+  'Vienna',
+  'Warsaw',
+  'Zürich',
+].map((label) => ({ label }));
 
 export const sampleLists: SampleList[] = [
-  { name: 'Lego draft (2023)', items: LEGO_DRAFT, offerNarrowDown: true },
+  { name: 'Cities to visit (sample)', items: CITIES, offerNarrowDown: true },
   {
     name: 'Weekend plans (sample)',
     items: [

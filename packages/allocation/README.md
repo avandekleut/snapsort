@@ -115,10 +115,8 @@ Then, with the matched people fixed:
 
 ## Tests
 
-`test/helpers/oracles.ts` holds the test-only oracles: brute force over all matchings, an exact max-weight Hungarian solver on BigInt weights `B^(r - rank)` with `B = min(people, items) + 1`, and a round-robin draft. `test/rankMaximal.test.ts` has the seven worked examples, edge cases and property tests; `test/allocate.test.ts` the allocation rules; `test/locks.test.ts` and `test/leftovers.test.ts` the two overrides (locked rounds are checked against the brute-force oracle); `test/lego.test.ts` the notebook regression.
+`test/helpers/oracles.ts` holds the test-only oracles: brute force over all matchings, an exact max-weight Hungarian solver on BigInt weights `B^(r - rank)` with `B = min(people, items) + 1`, and a round-robin draft. `test/rankMaximal.test.ts` has the seven worked examples, edge cases and property tests; `test/allocate.test.ts` the allocation rules; `test/locks.test.ts` and `test/leftovers.test.ts` the two overrides (locked rounds are checked against the brute-force oracle).
 
 ### Notebook regression: where it differs, and why
-
-The notebook's `ranks.json` has duplicate copies of a set as extra items ranked after every first copy. Here each is its own one-copy item with its own tier, which is the same model. Round 1 from scratch gives exactly the notebook's signature, and starting from the notebook's own state, rounds 1, 2 and 7 agree exactly.
 
 Rounds 3 to 6 do **not**: this implementation is strictly better there (for example round 3 has two people at ranks 33 and 37 where the notebook has ranks 94 and 116). The exact BigInt Hungarian solver agrees with this implementation in every round, so the notebook is the one that is off. Its weights are `n^(m - rank)` with `m` the number of items _left_ and `rank` the item's position in the full list, held as floats. From round 2 on `m - rank` is mostly negative, so weights are tiny floats whose sums lose the smaller terms, and the result is no longer rank-maximal. The test pins this: equal in rounds 1, 2, 7 and strictly better in 3 to 6.

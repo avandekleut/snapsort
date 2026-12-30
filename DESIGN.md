@@ -1727,9 +1727,9 @@ signatures):
    evenly across rounds.
 8. Tie-break: the person who has done worst so far wins; the same seed gives
    the same result.
-9. Regression: the notebook's Lego data (`ranks.json`), with per-round
-   signatures compared to the table in the notes (signatures, not exact
-   matchings, since rank-maximal matchings are not unique).
+9. Regression against the notebook's Lego data: dropped (2026-12-30). The
+   data was real people's rankings, so it left the repository and its
+   history; the oracles and property tests below cover correctness.
 
 Properties, over thousands of random small instances (seeded):
 

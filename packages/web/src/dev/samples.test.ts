@@ -1,20 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LEGO_DRAFT, sampleLists } from './samples';
+import { CITIES, sampleLists } from './samples';
 
 describe('sample lists', () => {
-  it('has the 60 Lego sets with names, quantities and details', () => {
-    expect(LEGO_DRAFT).toHaveLength(60);
-    for (const item of LEGO_DRAFT) {
-      expect(item.label).toBeTruthy();
-      expect(item.copies).toBeGreaterThanOrEqual(1);
-      expect(item.details?.['Set number']).toMatch(/^\d+$/);
-      expect(item.details?.Category).toBeTruthy();
-      expect(item.image).toContain(`${item.details?.['Set number']}-1.jpg`);
-    }
-    expect(LEGO_DRAFT[0]).toMatchObject({
-      label: 'Flower Bouquet',
-      copies: 1,
-    });
+  it('has a long list of 60 distinct items', () => {
+    expect(CITIES).toHaveLength(60);
+    expect(new Set(CITIES.map((c) => c.label)).size).toBe(60);
+    expect(sampleLists[0]!.offerNarrowDown).toBe(true);
   });
 
   it('has a short plain list and sample names are unique', () => {
@@ -34,11 +25,11 @@ describe('sample lists', () => {
     }));
     const { loadSampleLists } = await import('./samples');
     await loadSampleLists([
-      { id: 'x', name: 'Lego draft (2023)' },
+      { id: 'x', name: 'Cities to visit (sample)' },
       { id: 'y', name: 'My own list' },
     ]);
     expect(deleted).toEqual(['x']);
-    expect(created).toEqual(['Weekend plans (sample)', 'Lego draft (2023)']);
+    expect(created).toEqual(['Weekend plans (sample)', 'Cities to visit (sample)']);
     vi.doUnmock('@/lib/lists');
   });
 });

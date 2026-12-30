@@ -233,7 +233,7 @@ Notation: ranks are 1-based, `rank(person, item)`. "Signature" is `(x_1, …, x_
 
 - Expected signature `(1,1,1,1)`. Any perfect matching is RM, including "A gets w and x, B gets y and z". If the app wants balance, it must add a rule on top. Do not assert a particular split.
 
-**Regression data from the notebook** (`ranks.json`, `matching.json`): 18 people, 124 items (items with several copies already expanded into `_duplicate_N` columns), each person has a strict order (ranks 0 to 123). `matching.json` is 7 rounds (index = round), 18 items per round except 16 in round 7. The per-round signatures of that output, counting each person's rank (1-based) of the item they got:
+**Regression data from the notebook** (`ranks.json`, `matching.json`; real people's rankings, so not kept in this repository): 18 people, 124 items (items with several copies already expanded into `_duplicate_N` columns), each person has a strict order (ranks 0 to 123). `matching.json` is 7 rounds (index = round), 18 items per round except 16 in round 7. The per-round signatures of that output, counting each person's rank (1-based) of the item they got:
 
 | Round | People matched | Signature (rank: count)                                                                |
 | ----- | -------------- | -------------------------------------------------------------------------------------- |
@@ -258,7 +258,7 @@ The notebook isn't in this repository. Useful pieces, and traps:
 - **`PreferenceSheetParser.generate_ranks`**: three modelling choices worth knowing about.
   1. Duplicates of a set are ranked after every non-duplicate (`minimum_rank*duplicate + rank`), so a second copy for the same person is deprioritised. This is the "penalise" option of section 6.
   2. Blank preferences are filled with a minimum rank, and `normalize_rank_dict` then turns ranks into positions via double `argsort`. **Ties are broken arbitrarily by the sort**, so true ties never reach the matching code. If snapsort keeps real ties, pass them through as ties.
-  3. The result is a strict order per person, so `ranks.json` has no ties. It cannot test tie handling.
+  3. The result is a strict order per person, so the notebook's data has no ties. It could not test tie handling.
 
 ## 10. Non-uniqueness and tie-breaking for a user-facing app
 
