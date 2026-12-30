@@ -4,28 +4,37 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { useNavigate } from '@tanstack/react-router';
-import { ArrowDownAZ, Shuffle } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  ArrowDownAZ,
+  ImageOff,
+  ImagePlus,
+  Rows2,
+  Rows4,
+  Shuffle,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { AddItems } from '@/components/add-items';
-import { CopiesPill } from '@/components/copies-pill';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
 import { ItemEditor } from '@/components/item-editor';
-import { ItemNameField } from '@/components/item-name-field';
+import { ItemRow } from '@/components/item-row';
+import { ActionSheet, type SheetAction } from '@/components/sheet';
 import {
   DragHint,
-  GripCue,
   hintMoved,
-  rowClass,
   useDragRanks,
   useRowSensors,
-  useSortableRow,
 } from '@/components/sortable-row';
-import { Thumb } from '@/components/thumb';
+import { hasImage } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
+import { messageOf } from '@/lib/api';
+import { attachPhoto, useAttaching } from '@/lib/item-photo';
 import {
   finishRemove,
   hasStarted,
   removeFromList,
+  removeItemImage,
   restoreSnapshot,
   updateItem,
   type Item,
@@ -33,10 +42,8 @@ import {
 } from '@/lib/lists';
 import { reorderItems, shuffled, sortedAZ } from '@/lib/item-order';
 import { refreshPeople, usePeople } from '@/lib/people';
-import { isUnnamed } from '@/lib/photos';
-import { DRAG_RELEASE_MS, tapBlocked } from '@/lib/tap-guard';
-import { showToast } from '@/lib/toast';
-import { cn } from '@/lib/utils';
+import { useRowSize, type RowSize } from '@/lib/row-size';
+import { showError, showToast } from '@/lib/toast';
 
 /** The Items tab (owner only): the items, the item editor, and the add row. */
 export function ItemsTab({ list }: { list: List }) {
@@ -45,36 +52,32 @@ export function ItemsTab({ list }: { list: List }) {
   const navigate = useNavigate();
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const sensors = useRowSensors({ enterOpens: true });
-  const dragEnded = useRef<number | null>(null);
+  const sensors = useRowSensors();
   const ids = list.items.map((i) => i.id);
-  const drag = useDragRanks(
-    ids,
-    (id, to) => {
-      const next = ids.filter((x) => x !== id);
-      next.splice(to, 0, id);
-      reorderItems(listId, next);
-      hintMoved();
-    },
-    {
-      onDragEnd: () => (dragEnded.current = performance.now()),
-      onDragCancel: () => (dragEnded.current = performance.now()),
-    },
-  );
+  const drag = useDragRanks(ids, (id, to) => {
+    const next = ids.filter((x) => x !== id);
+    next.splice(to, 0, id);
+    reorderItems(listId, next);
+    hintMoved();
+  });
+
+  const [size, setSize] = useRowSize(listId, list.items);
+  const attaching = useAttaching();
+  /** The item whose ⋮ menu is open. */
+  const [menuId, setMenuId] = useState<string | null>(null);
+  /** One picker for every row: which item the picked photo is for. */
+  const picker = useRef<HTMLInputElement>(null);
+  const photoFor = useRef<string | null>(null);
+  function pickPhoto(id: string) {
+    photoFor.current = id;
+    picker.current?.click();
+  }
 
   const detail = useItemDetail();
   /** The one being viewed as it is now: its picture's address changes once uploaded. */
   const viewing = detail.item
     ? (list.items.find((i) => i.id === detail.item?.id) ?? null)
     : null;
-
-  /** A tap, not the click that follows letting go of a drag. */
-  const tapped = () =>
-    !tapBlocked(performance.now(), dragEnded.current, DRAG_RELEASE_MS);
-
-  function openEditor(id: string) {
-    if (tapped()) setEditingId(id);
-  }
 
   function sort(how: 'az' | 'shuffle') {
     const before = reorderItems(
@@ -93,6 +96,46 @@ export function ItemsTab({ list }: { list: List }) {
 
   const started = hasStarted(list);
   const editing = list.items.find((i) => i.id === editingId) ?? null;
+  const menuFor = list.items.find((i) => i.id === menuId) ?? null;
+
+  function menu(item: Item): SheetAction[] {
+    const busy = attaching.has(item.id);
+    return [
+      {
+        label: 'Copies and details…',
+        icon: <SlidersHorizontal />,
+        onPick: () => setEditingId(item.id),
+      },
+      ...(busy
+        ? []
+        : [
+            {
+              label: hasImage(item) ? 'Change photo' : 'Add photo',
+              icon: <ImagePlus />,
+              onPick: () => pickPhoto(item.id),
+            },
+          ]),
+      ...(!busy && hasImage(item)
+        ? [
+            {
+              label: 'Remove photo',
+              icon: <ImageOff />,
+              onPick: () => {
+                removeItemImage(listId, item.id).catch((e: unknown) =>
+                  showError(`Couldn't remove the picture. ${messageOf(e)}`),
+                );
+              },
+            },
+          ]
+        : []),
+      {
+        label: 'Remove item',
+        icon: <Trash2 />,
+        destructive: true,
+        onPick: () => remove(item),
+      },
+    ];
+  }
 
   function remove(item: Item) {
     const before = removeFromList(list.id, item.id);
@@ -115,10 +158,13 @@ export function ItemsTab({ list }: { list: List }) {
             <h2 className="text-sm font-medium text-muted-foreground">
               {list.items.length} item{list.items.length === 1 ? '' : 's'}
             </h2>
-            {list.items.length > 1 && <SortMenu onSort={sort} />}
+            <div className="flex items-center gap-2">
+              <SizeToggle size={size} onSize={setSize} />
+              {list.items.length > 1 && <SortMenu onSort={sort} />}
+            </div>
           </div>
         )}
-        <DragHint shown={list.items.length > 1} />
+        <DragHint shown={list.items.length > 1} opens={false} />
         <div className="flex flex-col gap-1.5">
           {list.items.length > 0 && (
             <DndContext
@@ -132,21 +178,27 @@ export function ItemsTab({ list }: { list: List }) {
               >
                 <ul className="flex flex-col gap-1.5">
                   {list.items.map((item) => (
-                    <Row
+                    <ItemRow
                       key={item.id}
                       item={item}
-                      onOpen={() => openEditor(item.id)}
-                      onView={() => {
-                        if (tapped()) detail.open(item);
-                      }}
+                      size={size}
+                      attaching={attaching.get(item.id)}
+                      onView={() => detail.open(item)}
+                      onPickPhoto={() => pickPhoto(item.id)}
                       onName={(label) => updateItem(listId, item.id, { label })}
+                      onMenu={() => setMenuId(item.id)}
                     />
                   ))}
                 </ul>
               </SortableContext>
             </DndContext>
           )}
-          <AddItems key={listId} listId={listId} items={list.items} />
+          <AddItems
+            key={listId}
+            listId={listId}
+            items={list.items}
+            size={size}
+          />
         </div>
       </section>
 
@@ -169,6 +221,27 @@ export function ItemsTab({ list }: { list: List }) {
 
       <ItemDetail item={viewing} onClose={detail.close} />
 
+      {menuFor && (
+        <ActionSheet
+          title={menuFor.label}
+          actions={menu(menuFor)}
+          onClose={() => setMenuId(null)}
+        />
+      )}
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        aria-label="Choose a photo"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          const id = photoFor.current;
+          e.target.value = '';
+          if (file && id) void attachPhoto(listId, id, file);
+        }}
+      />
+
       <ItemEditor
         listId={list.id}
         item={editing}
@@ -180,75 +253,35 @@ export function ItemsTab({ list }: { list: List }) {
   );
 }
 
-/**
- * One item. A photo still called "Item N" shows larger, opens full size from
- * its picture, and takes a name right in the row.
- */
-function Row({
-  item,
-  onOpen,
-  onView,
-  onName,
+/** Compact or large rows. */
+function SizeToggle({
+  size,
+  onSize,
 }: {
-  item: Item;
-  onOpen: () => void;
-  onView: () => void;
-  onName: (label: string) => void;
+  size: RowSize;
+  onSize: (size: RowSize) => void;
 }) {
-  const unnamed = isUnnamed(item);
-  const { isDragging, rowProps } = useSortableRow(item.id);
-  const { onKeyDown: dragKey, ...rest } = rowProps as typeof rowProps & {
-    onKeyDown?: (e: KeyboardEvent) => void;
-  };
   return (
-    <li
-      {...rest}
-      aria-label={`Edit ${item.label}`}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        dragKey?.(e);
-        if (isDragging || e.target !== e.currentTarget) return;
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          onOpen();
-        }
-      }}
-      className={cn(
-        'group flex min-h-14 w-full items-center gap-3 rounded-lg border bg-card p-2 text-left hover:bg-muted/50',
-        rowClass(true, isDragging),
-        !isDragging && 'cursor-pointer',
-      )}
-    >
-      {unnamed ? (
+    <div className="flex overflow-hidden rounded-md border bg-card">
+      {(
+        [
+          ['compact', 'Compact rows', Rows4],
+          ['large', 'Large rows', Rows2],
+        ] as const
+      ).map(([value, name, Icon]) => (
         <button
+          key={value}
           type="button"
-          aria-label={`View photo of ${item.label}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onView();
-          }}
-          className="shrink-0 cursor-zoom-in rounded-md"
+          aria-label={name}
+          title={name}
+          aria-pressed={size === value}
+          onClick={() => onSize(value)}
+          className="flex h-8 w-9 cursor-pointer items-center justify-center text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
         >
-          <Thumb item={item} className="size-16" />
+          <Icon className="size-4" />
         </button>
-      ) : (
-        <Thumb item={item} className="size-10 shrink-0" />
-      )}
-      <span className="min-w-0 flex-1">
-        {unnamed ? (
-          <ItemNameField id={item.id} label={item.label} onName={onName} />
-        ) : (
-          <span className="block truncate">{item.label}</span>
-        )}
-        {item.details && (
-          <span className="block truncate text-xs text-muted-foreground">
-            {Object.values(item.details).join(' · ')}
-          </span>
-        )}
-      </span>
-      <CopiesPill copies={item.copies} />
-      <GripCue />
-    </li>
+      ))}
+    </div>
   );
 }
 

@@ -177,8 +177,8 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   this person's own ranking. A list with under 2 items shows the owner "Add at
   least two items" with a button to Items, and a participant "Nothing to rank
   yet".
-- **Items** (`pages/items-tab.tsx`): just the items as rows (thumbnail, name,
-  details, copies; tap for the item editor) with an add row at the end
+- **Items** (`pages/items-tab.tsx`): just the items as rows (picture, name,
+  details, copies, ⋮; "Item rows" below) with an add row at the end
   (`components/add-items.tsx`). An item count and Sort sit above once there are
   items; an empty list is only the add row, focused. Enter adds the item at
   once and leaves the field ready for the next; tapping away leaves an empty
@@ -202,25 +202,46 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   "Only names" (`needsColumns` in `lib/import.ts`) means every other column is
   empty or says the same thing in every row. A file that can't be read, or has
   no items, says why in the error toast. From 2 items, **Start ranking** sits under the list until ranking has
-  started (in the page, not a fixed bar). The item editor
-  (`components/item-editor.tsx`, a bottom sheet on phones) edits name, copies,
-  details ("Key: value" lines) and the picture, with Save bottom right and
-  **Remove item** (immediate, undo toast) bottom left.
+  started (in the page, not a fixed bar).
+- **Item rows** (agreed 2026-12-30, `components/item-row.tsx`): every row is
+  the same size, whatever it holds, so the names line up. From the left: a
+  square, the name, the copies pill and a **⋮** button. **The rest of the row
+  does nothing on a tap;** holding it (mouse: dragging it) reorders, and fields
+  and buttons never start a drag. A long name stops short of the ⋮ so there is
+  always some row to hold. The one-time hint here reads "Hold and drag a row to
+  reorder".
+  - **The square:** with a photo, a tap opens the item detail view. Without one
+    it is a dashed square with a photo icon (no letter tile here; ranking and
+    results screens keep the letters): a tap picks one image, which is resized,
+    uploaded and attached to that item, with a spinner on the square meanwhile.
+    A failure is an error toast with the reason.
+  - **The name** is a field on every row (`components/item-name-field.tsx`). It
+    looks like plain text (a faint underline on mouse hover) until tapped; Enter
+    or leaving saves, Escape gives up, and an empty field keeps the old name.
+  - **⋮** ("Options for <name>") opens the same action sheet People rows use:
+    **Copies and details…** (the editor), **Add photo** or **Change photo**,
+    **Remove photo** (when there is one; at once, as in the editor) and
+    **Remove item** (undo toast).
+  - **Compact or large:** two icon buttons beside Sort. Compact squares are
+    40px, large ones 96px. The default is large when more than half the items
+    have a picture, worked out when the tab is opened and again when items are
+    added (not when one gets a picture, so rows don't grow under the finger).
+    The choice is remembered on the device for each list (`lib/row-size.ts`):
+    what suits a list of photos doesn't suit a list of words.
+- **The editor** (`components/item-editor.tsx`, a bottom sheet on phones, from
+  ⋮) edits name, copies, details ("Key: value" lines) and the picture, with Save
+  bottom right and **Remove item** (immediate, undo toast) bottom left.
 - **Unnamed photos** (agreed 2026-12-30): "Item N" is the item's real label, so
   emails, toasts, screen readers and exports need nothing special. N is fixed
   when the item is made: past both the number of items and any "Item N" already
   there (`defaultLabels` in `lib/photos.ts`); it doesn't follow position. There
   is no stored flag: an item is unnamed while its label matches "Item N" and it
   has a picture (`isUnnamed`), so someone who types "Item 9" themselves sees it
-  as unnamed too. Naming is optional: no red, warning or badge. Its row looks
-  like a field (`components/item-name-field.tsx`): "Item 9" muted, a dashed
-  underline and a pencil, and a larger picture (64px) that opens the item
-  detail view. Tapping the name types straight into the row; Enter or leaving
-  saves, Enter moves to the next unnamed row below, Escape gives up and an empty
-  field keeps "Item N". The rest of the row opens the editor, and a named row is
-  an ordinary row again. After photos are added, the first new row's field takes
-  the cursor (unless something is being typed) and is scrolled clear of the
-  keyboard; an iPhone may not raise the keyboard until it is tapped.
+  as unnamed too. Naming is optional: no red, warning or badge. Its name field
+  shows "Item 9" muted with a dashed underline and a pencil, and Enter moves to
+  the next unnamed row below. After photos are added, the first new row's field
+  takes the cursor (unless something is being typed) and is scrolled clear of
+  the keyboard; an iPhone may not raise the keyboard until it is tapped.
 - **People** (`components/people-section.tsx`): the invite link, email invites and
   the people list (see "Sharing and invites").
 - **Results:** what everyone's rankings decide. See "The Results tab" under
@@ -434,7 +455,7 @@ regeneration steps are in `packages/web/design/icon/`.
 
 ### Item detail view
 
-Tapping a picture (on the ranking screens, or an unnamed photo's on the Items
+Tapping a picture (on the ranking screens, or any photo on the Items
 tab) opens a full-screen detail view of that item
 (`components/item-detail.tsx`, reusable): the whole image as large as fits,
 the label, and the item's key-value details. Items can carry arbitrary
@@ -1614,8 +1635,8 @@ on the server; replacing an item's image deletes the old one.
   re-import doesn't fix links on existing items.
 
 **As built:** rows drag by the whole row (hold on touch, 5px with a mouse,
-space and arrows on a keyboard; Enter opens the editor), and a drag never
-opens the editor. **Sort** (A to Z, numbers in order and case ignored, or
+space or Enter and arrows on a keyboard), and a tap on the row itself does
+nothing ("Item rows"). **Sort** (A to Z, numbers in order and case ignored, or
 Shuffle) shows the undo toast "Sorted A to Z" or "Shuffled". The new order
 shows at once and is saved with `PUT /lists/:id/items-order` (one request,
 the full order; saves go one at a time; the old order comes back if it

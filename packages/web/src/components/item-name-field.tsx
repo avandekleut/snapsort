@@ -1,6 +1,7 @@
 import { Pencil } from 'lucide-react';
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { LIMITS } from 'shared';
+import { cn } from '@/lib/utils';
 
 /** Scroll the row into the part of the screen the keyboard leaves visible. */
 function keepVisible(field: HTMLElement) {
@@ -14,20 +15,29 @@ function keepVisible(field: HTMLElement) {
 }
 
 /**
- * The name of a photo that hasn't one yet: its "Item N" in muted text with a
- * dashed underline and a pencil, which is a field. Enter saves and moves to the
- * next such row, leaving saves, Escape gives up, and empty keeps "Item N".
+ * An item's name, editable where it stands. A name looks like plain text until
+ * tapped; a photo's "Item N" is muted, with a dashed underline and a pencil.
+ * Enter or leaving saves, Escape gives up, and an empty field keeps the old
+ * name. On an unnamed row Enter moves to the next unnamed one.
  */
 export function ItemNameField({
   id,
   label,
+  unnamed,
   onName,
+  className,
 }: {
   id: string;
   label: string;
+  unnamed: boolean;
   onName: (name: string) => void;
+  className?: string;
 }) {
+  /** What is being typed; null until something is. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const gaveUp = useRef(false);
   const stopWatching = useRef<() => void>(undefined);
+  const value = draft ?? (unnamed ? '' : label);
 
   function keyDown(e: KeyboardEvent<HTMLInputElement>) {
     const field = e.currentTarget;
@@ -36,55 +46,79 @@ export function ItemNameField({
     if (e.key === 'Enter') {
       e.preventDefault();
       const all = [
-        ...document.querySelectorAll<HTMLInputElement>('[data-name-field]'),
+        ...document.querySelectorAll<HTMLInputElement>('[data-unnamed]'),
       ];
-      const next = all[all.indexOf(field) + 1];
+      const at = all.indexOf(field);
+      const next = at < 0 ? undefined : all[at + 1];
       // Within the key press, so a phone's keyboard stays up.
       if (next) next.focus({ preventScroll: true });
       else field.blur();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      field.value = '';
+      gaveUp.current = true;
       field.blur();
     }
   }
 
   return (
-    <span
-      // A near miss shouldn't open the editor.
-      onClick={(e) => e.stopPropagation()}
-      className="flex h-11 w-48 max-w-full cursor-text items-center"
-    >
-      <label className="flex w-full cursor-text items-center gap-2 border-b border-dashed border-muted-foreground/60 pb-0.5 focus-within:border-solid focus-within:border-ring">
-        <input
-          data-name-field={id}
-          aria-label={`Name ${label}`}
-          placeholder={label}
-          autoComplete="off"
-          enterKeyHint="next"
-          maxLength={LIMITS.itemLabel}
-          className="h-8 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-          onKeyDown={keyDown}
-          onFocus={(e) => {
-            const field = e.currentTarget;
-            const watch = () => keepVisible(field);
-            watch();
-            // Again once the keyboard has come up.
-            window.visualViewport?.addEventListener('resize', watch);
-            stopWatching.current = () =>
-              window.visualViewport?.removeEventListener('resize', watch);
-          }}
-          onBlur={(e) => {
-            stopWatching.current?.();
-            const name = e.currentTarget.value.trim();
-            e.currentTarget.value = '';
-            if (name && name !== label) onName(name);
-          }}
-        />
-        <Pencil
-          aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground"
-        />
+    // The room on the right is left to the row, to drag it by.
+    <span className="flex min-w-0 pr-8 focus-within:pr-0">
+      <label
+        className={cn(
+          'flex max-w-full min-w-24 cursor-text items-center gap-2 border-b focus-within:flex-1 focus-within:border-solid focus-within:border-ring',
+          unnamed
+            ? 'border-dashed border-muted-foreground/60'
+            : 'border-transparent [@media(hover:hover)]:hover:border-border',
+          className,
+        )}
+      >
+        {/* The unseen copy of the text gives the field its width. */}
+        <span className="grid min-w-0 flex-1 grid-cols-1 items-center">
+          <span
+            aria-hidden
+            className="invisible col-start-1 row-start-1 h-0 overflow-hidden text-base whitespace-pre"
+          >
+            {value || label}
+          </span>
+          <input
+            data-name-field={id}
+            data-unnamed={unnamed || undefined}
+            aria-label={`Name ${label}`}
+            placeholder={label}
+            value={value}
+            size={1}
+            autoComplete="off"
+            enterKeyHint={unnamed ? 'next' : 'done'}
+            maxLength={LIMITS.itemLabel}
+            className="col-start-1 row-start-1 w-full min-w-0 truncate bg-transparent text-base outline-none placeholder:text-muted-foreground"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={keyDown}
+            onFocus={(e) => {
+              // A jump under a mouse click would only annoy.
+              if (!unnamed && !matchMedia('(pointer: coarse)').matches) return;
+              const field = e.currentTarget;
+              const watch = () => keepVisible(field);
+              watch();
+              // Again once the keyboard has come up.
+              window.visualViewport?.addEventListener('resize', watch);
+              stopWatching.current = () =>
+                window.visualViewport?.removeEventListener('resize', watch);
+            }}
+            onBlur={() => {
+              stopWatching.current?.();
+              const name = gaveUp.current ? '' : (draft ?? '').trim();
+              gaveUp.current = false;
+              setDraft(null);
+              if (name && name !== label) onName(name);
+            }}
+          />
+        </span>
+        {unnamed && (
+          <Pencil
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+        )}
       </label>
     </span>
   );

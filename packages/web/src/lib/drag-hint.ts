@@ -20,7 +20,9 @@ export function markHintDone(store: Store | undefined = safeStore()): void {
   }
 }
 
-export function hintText(touch: boolean): string {
+export function hintText(touch: boolean, opens = true): string {
+  if (!opens)
+    return touch ? 'Hold and drag a row to reorder' : 'Drag a row to reorder';
   return touch
     ? 'Tap an item for options, hold and drag to reorder'
     : 'Click an item for options, drag to reorder';

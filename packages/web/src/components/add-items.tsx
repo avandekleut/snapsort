@@ -7,7 +7,8 @@ import {
   type FormEvent,
 } from 'react';
 import { ImportSheet } from '@/components/import-sheet';
-import { Thumb } from '@/components/thumb';
+import { TILE } from '@/components/item-row';
+import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { queueAdd } from '@/lib/add-queue';
 import { messageOf } from '@/lib/api';
@@ -30,6 +31,7 @@ import {
 import { pasteKind } from '@/lib/paste';
 import { refreshPeople } from '@/lib/people';
 import { defaultLabels } from '@/lib/photos';
+import type { RowSize } from '@/lib/row-size';
 import { closeToast, showError, showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
@@ -113,7 +115,16 @@ function useFileDrop(onFiles: (files: File[]) => void): boolean {
  * photos, which become items at once, and under it a link to import a
  * spreadsheet.
  */
-export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
+export function AddItems({
+  listId,
+  items,
+  size,
+}: {
+  listId: string;
+  items: Item[];
+  /** Rows on their way look like the list's own. */
+  size: RowSize;
+}) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState<Sending[]>([]);
   /** A file with columns to say something about, waiting in the sheet. */
@@ -353,13 +364,22 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
                 className="flex min-h-14 items-center gap-3 rounded-lg border bg-card p-2 opacity-50"
               >
                 {s.photos && !item.photo ? (
-                  <span className="flex size-16 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                  <span
+                    className={cn(
+                      TILE[size],
+                      'flex shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground',
+                    )}
+                  >
                     <LoaderCircle className="size-5 animate-spin" />
                   </span>
+                ) : hasImage(item) ? (
+                  <Thumb item={item} className={cn(TILE[size], 'shrink-0')} />
                 ) : (
-                  <Thumb
-                    item={item}
-                    className={cn('shrink-0', s.photos ? 'size-16' : 'size-10')}
+                  <span
+                    className={cn(
+                      TILE[size],
+                      'shrink-0 rounded-md border border-dashed border-muted-foreground/50',
+                    )}
                   />
                 )}
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>

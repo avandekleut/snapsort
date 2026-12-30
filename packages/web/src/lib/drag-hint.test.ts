@@ -33,5 +33,7 @@ describe('drag hint', () => {
       'Tap an item for options, hold and drag to reorder',
     );
     expect(hintText(false)).toBe('Click an item for options, drag to reorder');
+    expect(hintText(true, false)).toBe('Hold and drag a row to reorder');
+    expect(hintText(false, false)).toBe('Drag a row to reorder');
   });
 });

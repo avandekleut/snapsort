@@ -20,10 +20,10 @@ import { hintDone, hintText, markHintDone } from '@/lib/drag-hint';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
 
-/** Text fields inside a row keep their own mouse and touch handling. */
+/** Fields and buttons inside a row keep their own mouse and touch handling. */
 function fromField(event: Event): boolean {
   const el = event.target as HTMLElement | null;
-  return !!el?.closest('input, textarea, select');
+  return !!el?.closest('input, textarea, select, label, button');
 }
 
 class RowMouseSensor extends MouseSensor {
@@ -235,7 +235,14 @@ export function GripCue() {
 }
 
 /** One-time hint above a list, until the first move or a dismissal. */
-export function DragHint({ shown }: { shown: boolean }) {
+export function DragHint({
+  shown,
+  opens = true,
+}: {
+  shown: boolean;
+  /** Whether tapping a row opens something. */
+  opens?: boolean;
+}) {
   const touch = useMediaQuery('(pointer: coarse)');
   const [done, setDone] = useState(hintDone);
   useEffect(() => {
@@ -246,7 +253,7 @@ export function DragHint({ shown }: { shown: boolean }) {
   if (!shown || done) return null;
   return (
     <div className="flex items-center justify-between gap-2 rounded-md bg-accent px-3 py-1.5 text-xs">
-      <span>{hintText(touch)}</span>
+      <span>{hintText(touch, opens)}</span>
       <button
         type="button"
         aria-label="Dismiss hint"
