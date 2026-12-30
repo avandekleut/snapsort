@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LIMITS } from 'shared';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
+import { messageOf } from '@/lib/api';
 import { prepareImage, previewUrls, type PreparedImage } from '@/lib/images';
 import type { NewItem } from '@/lib/lists';
 import { photoLabels } from '@/lib/photos';
@@ -39,18 +40,22 @@ export function NamePhotos({
   onCancel,
 }: {
   files: File[];
-  /** `unread` counts the files that couldn't be read and were left out. */
-  onDone: (items: NewItem[], unread: number) => void;
+  /** `problems` says why, for each file that couldn't be read and was left out. */
+  onDone: (items: NewItem[], problems: string[]) => void;
   onCancel: () => void;
 }) {
   const count = files.length;
   const [index, setIndex] = useState(0);
   const [names, setNames] = useState(() => files.map(() => ''));
   const [urls, setUrls] = useState<string[]>([]);
-  const [unreadable, setUnreadable] = useState<ReadonlySet<number>>(new Set());
+  /** Why each file that couldn't be read couldn't be. */
+  const [unreadable, setUnreadable] = useState<ReadonlyMap<number, string>>(
+    new Map(),
+  );
   const [finishing, setFinishing] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  const jobs = useRef<Promise<PreparedImage | null>[]>([]);
+  /** Each file resized, or why it couldn't be. */
+  const jobs = useRef<Promise<PreparedImage | string | null>[]>([]);
   const closed = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -70,9 +75,10 @@ export function NamePhotos({
         if (!alive) return null;
         try {
           return await prepareImage(file);
-        } catch {
-          if (alive) setUnreadable((set) => new Set(set).add(i));
-          return null;
+        } catch (error) {
+          const why = messageOf(error);
+          if (alive) setUnreadable((all) => new Map(all).set(i, why));
+          return why;
         }
       });
       before = job;
@@ -117,9 +123,14 @@ export function NamePhotos({
     if (closed.current) return;
     const labels = photoLabels(finalNames);
     const items = prepared.flatMap((upload, i) =>
-      upload ? [{ label: labels[i]!, upload, photo: previewUrls(upload) }] : [],
+      upload && typeof upload !== 'string'
+        ? [{ label: labels[i]!, upload, photo: previewUrls(upload) }]
+        : [],
     );
-    onDone(items, count - items.length);
+    onDone(
+      items,
+      prepared.filter((result) => typeof result === 'string'),
+    );
   }
 
   function go(to: number) {
@@ -189,7 +200,8 @@ export function NamePhotos({
           {unreadable.has(index) ? (
             <p className="flex flex-col items-center gap-2 p-4 text-center text-sm text-muted-foreground">
               <ImageOff className="size-8" />
-              Couldn't read this picture, so it won't be added.
+              <span>{unreadable.get(index)}</span>
+              <span>It won't be added.</span>
             </p>
           ) : (
             urls[index] && (

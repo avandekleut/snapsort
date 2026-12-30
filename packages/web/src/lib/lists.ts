@@ -722,6 +722,7 @@ interface PictureJob {
 /** Upload pictures a few at a time; each shows up when its upload is attached. */
 async function uploadPictures(listId: string, jobs: PictureJob[]) {
   let failed = 0;
+  let why = '';
   let next = 0;
   async function worker() {
     while (next < jobs.length) {
@@ -733,8 +734,9 @@ async function uploadPictures(listId: string, jobs: PictureJob[]) {
           URL.revokeObjectURL(job.preview.full);
           URL.revokeObjectURL(job.preview.thumb);
         }
-      } catch {
+      } catch (error) {
         failed++;
+        why = messageOf(error);
       }
     }
   }
@@ -742,8 +744,8 @@ async function uploadPictures(listId: string, jobs: PictureJob[]) {
   if (failed)
     showError(
       failed === 1
-        ? "One picture couldn't be uploaded. Open that item to try again."
-        : `${failed} pictures couldn't be uploaded. Open those items to try again.`,
+        ? `One picture couldn't be uploaded. ${why} Open that item to try again.`
+        : `${failed} pictures couldn't be uploaded. ${why} Open those items to try again.`,
     );
 }
 

@@ -6,7 +6,7 @@ import { hasImage, Thumb } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { messageOf } from '@/lib/api';
-import { isImageFile, prepareImage } from '@/lib/images';
+import { prepareImage } from '@/lib/images';
 import { isHttpsLink, setItemLink } from '@/lib/item-link';
 import { rerankForEveryone } from '@/lib/people';
 import { showNote } from '@/lib/toast';
@@ -172,8 +172,8 @@ function EditorBody({
     setError('');
     try {
       await job();
-    } catch {
-      setError('Could not change the picture.');
+    } catch (e) {
+      setError(`Could not change the picture. ${messageOf(e)}`);
     } finally {
       setBusy(false);
     }
@@ -278,7 +278,6 @@ function EditorBody({
                 e.target.value = '';
                 if (!file) return;
                 void run(async () => {
-                  if (!isImageFile(file)) throw new Error('not an image');
                   await setItemImage(listId, item.id, await prepareImage(file));
                   setLink(null);
                 });

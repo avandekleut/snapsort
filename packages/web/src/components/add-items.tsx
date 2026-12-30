@@ -185,10 +185,10 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
       const upload = await prepareImage(file);
       if (turn !== chosen.current) return;
       setPicture({ label: 'Photo', upload, photo: previewUrls(upload) });
-    } catch {
+    } catch (error) {
       if (turn !== chosen.current) return;
       setPicture(null);
-      showError("Couldn't read that picture.");
+      showError(`Couldn't add that picture. ${messageOf(error)}`);
     }
   }
 
@@ -364,15 +364,13 @@ export function AddItems({ listId, items }: { listId: string; items: Item[] }) {
         <NamePhotos
           files={naming}
           onCancel={() => setNaming(null)}
-          onDone={(newItems, unread) => {
+          onDone={(newItems, problems) => {
             setNaming(null);
-            const pictures = `${unread} picture${unread === 1 ? '' : 's'}`;
-            if (newItems.length === 0) showError(`Couldn't read ${pictures}.`);
-            else
-              void sendMany(
-                newItems,
-                unread > 0 ? ` · ${unread} unreadable` : '',
-              );
+            const left = problems.length;
+            if (left === 0) void sendMany(newItems);
+            else if (newItems.length === 0)
+              showError(`Couldn't add those pictures. ${problems[0]}`);
+            else void sendMany(newItems, ` · ${left} left out: ${problems[0]}`);
           }}
         />
       )}
