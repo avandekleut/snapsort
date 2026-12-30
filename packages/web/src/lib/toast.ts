@@ -89,3 +89,24 @@ export function useToast(): Toast | null {
     () => current,
   );
 }
+
+/**
+ * Where a screen full of cards wants the toast on a phone: a place in its
+ * layout, just above its bottom bar, so it takes room instead of covering.
+ */
+let slot: HTMLElement | null = null;
+const slotListeners = new Set<() => void>();
+export function setToastSlot(element: HTMLElement | null): void {
+  slot = element;
+  slotListeners.forEach((l) => l());
+}
+
+export function useToastSlot(): HTMLElement | null {
+  return useSyncExternalStore(
+    (l) => {
+      slotListeners.add(l);
+      return () => slotListeners.delete(l);
+    },
+    () => slot,
+  );
+}

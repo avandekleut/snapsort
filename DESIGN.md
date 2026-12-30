@@ -440,8 +440,11 @@ regeneration steps are in `packages/web/design/icon/`.
   under the header and the safe area, slides down, and stays in view when a
   phone's keyboard pans the page: the bottom is where the work is. On a desktop
   (at least 640px wide with a mouse) it is at the bottom, 5rem up, and slides
-  up. About 6s; message, Undo and X. A new toast replaces the old one (the old
-  change becomes final). Slides with opacity; reduced motion fades only.
+  up. **On the ranking screens on a phone** (compare and the pass) it sits at
+  the bottom instead, just above the bottom bar, and takes room in the layout,
+  so it never covers a card (`ToastSlot`). About 6s; message, Undo and X. A new
+  toast replaces the old one (the old change becomes final). Slides with
+  opacity; reduced motion fades only.
 - **The server delete outlives the toast.** Removing an item or deleting a list
   hides it here at once, but the server still has it (and its images) until the
   toast closes without Undo, including when it is replaced (`finishRemove`,

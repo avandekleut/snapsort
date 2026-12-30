@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoadGate } from '@/components/load-gate';
 import { CopiesPill } from '@/components/copies-pill';
 import { RankedList, type Landed } from '@/components/ranked-list';
+import { ToastSlot } from '@/components/toast-host';
 import { SettingsSheet } from '@/components/settings-sheet';
 import { FittedImage, hasImage } from '@/components/thumb';
 import { Button } from '@/components/ui/button';
@@ -462,6 +463,8 @@ function ComparePage({ listId }: { listId: string }) {
           </AnimatePresence>
         )}
       </div>
+
+      <ToastSlot />
 
       <footer className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         <motion.span

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CopiesPill } from '@/components/copies-pill';
 import { SettingsSheet } from '@/components/settings-sheet';
 import { ItemDetail, useItemDetail } from '@/components/item-detail';
+import { ToastSlot } from '@/components/toast-host';
 import { FittedImage, hasImage } from '@/components/thumb';
 import { isTap } from '@/lib/gesture';
 import { Button } from '@/components/ui/button';
@@ -177,6 +178,8 @@ export function PassScreen({ list }: { list: List }) {
           decide(false);
         }}
       />
+
+      <ToastSlot />
 
       <footer className="flex shrink-0 items-center justify-between gap-1 border-t px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <Button

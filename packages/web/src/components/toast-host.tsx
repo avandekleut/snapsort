@@ -1,10 +1,18 @@
 import { Undo2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
-import { closeToast, TOAST_MS, undoToast, useToast } from '@/lib/toast';
+import {
+  closeToast,
+  setToastSlot,
+  TOAST_MS,
+  undoToast,
+  useToast,
+  useToastSlot,
+} from '@/lib/toast';
 
 /** Ghost buttons on the inverted toast: same text colour, a faint hover. */
 const ON_TOAST =
@@ -40,15 +48,19 @@ function useViewportTop(): number {
  * The one undo toast, inverted (dark on light pages, light on dark) so it
  * stands out from the cards behind it. On phones and touch screens it drops in
  * just under the header, out of the way of the thumbs and the keyboard; on a
- * desktop it slides up near the bottom. Opacity only with reduced motion (via
- * MotionConfig). It closes itself after a few seconds.
+ * desktop it slides up near the bottom. On a phone, a screen of cards takes it
+ * into its own layout above its bottom bar (`ToastSlot`), where it covers
+ * nothing. Opacity only with reduced motion (via MotionConfig). It closes
+ * itself after a few seconds.
  */
 export function ToastHost() {
   const toast = useToast();
   const desktop = useMediaQuery(DESKTOP);
   const viewportTop = useViewportTop();
+  const screenSlot = useToastSlot();
+  const slot = desktop ? null : screenSlot;
   /** Where it comes from and leaves to: its own edge of the screen. */
-  const away = desktop ? 16 : -16;
+  const away = desktop || slot ? 16 : -16;
   const id = toast?.id;
   useEffect(() => {
     if (id === undefined) return;
@@ -56,18 +68,23 @@ export function ToastHost() {
     return () => clearTimeout(timer);
   }, [id]);
 
-  return (
+  const host = (
     <div
       style={
-        !desktop && viewportTop
+        !desktop && !slot && viewportTop
           ? { translate: `0 ${viewportTop}px` }
           : undefined
       }
       className={cn(
-        'pointer-events-none fixed inset-x-0 z-[100] flex justify-center px-3 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]',
-        desktop
-          ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]'
-          : 'top-[calc(3.5rem+env(safe-area-inset-top))]',
+        'pointer-events-none flex justify-center px-3',
+        // In a screen's slot it is part of the layout (over its own sheets).
+        slot
+          ? cn('relative z-[55]', toast && 'py-1.5')
+          : 'fixed inset-x-0 z-[100] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]',
+        !slot &&
+          (desktop
+            ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]'
+            : 'top-[calc(3.5rem+env(safe-area-inset-top))]'),
       )}
     >
       <AnimatePresence mode="popLayout">
@@ -117,4 +134,10 @@ export function ToastHost() {
       </AnimatePresence>
     </div>
   );
+  return slot ? createPortal(host, slot) : host;
+}
+
+/** Put just above a screen's bottom bar: on phones the toast appears here. */
+export function ToastSlot() {
+  return <div ref={setToastSlot} data-toast-slot className="shrink-0" />;
 }
