@@ -8,7 +8,7 @@ import { refreshAll } from './lib/lists';
 import { queryClient } from './lib/query';
 import { saveOnLeave } from './lib/ranking-sync';
 import { closeToast } from './lib/toast';
-import { clearOldBrowserStorage, flushUndo } from './lib/undo-store';
+import { flushUndo } from './lib/undo-store';
 import { router } from './router';
 import './index.css';
 
@@ -23,9 +23,6 @@ import './index.css';
     history.replaceState(null, '', location.pathname + location.hash);
   }
 }
-
-// Lists used to live in this browser; they live on the server now.
-clearOldBrowserStorage();
 
 // When the page goes away: finish what a toast was waiting to do (a delete),
 // send unsaved answers, and write undo history.

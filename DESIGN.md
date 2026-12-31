@@ -1443,9 +1443,7 @@ beyond the text above:
   **Browser only:** the undo `history` (and the history inside an `again` run),
   in localStorage `snapsort.undo.<listId>`, used on load only if its sort state
   equals the saved one (otherwise another device changed it and the old steps no
-  longer fit). Lists and images are no longer kept in the browser; the old
-  `snapsort.lists.v1` key and `snapsort` IndexedDB are deleted on startup, not
-  migrated.
+  longer fit). Lists and images are not kept in the browser.
 - **Saving answers.** An answer changes the app's copy at once and marks the
   list dirty; the saver sends the whole state about 0.4 s later (at most 3 s
   while answers keep coming), one request at a time, with `expectedVersion`.

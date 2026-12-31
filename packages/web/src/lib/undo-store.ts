@@ -92,17 +92,3 @@ export function keepOnlyUndo(ids: ReadonlySet<string>) {
       s.removeItem(key);
   }
 }
-
-/** The app used to keep everything in this browser; that data is dropped, not migrated. */
-export function clearOldBrowserStorage() {
-  try {
-    localStorage.removeItem('snapsort.lists.v1');
-  } catch {
-    /* blocked */
-  }
-  try {
-    indexedDB?.deleteDatabase('snapsort');
-  } catch {
-    /* blocked */
-  }
-}
