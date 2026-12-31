@@ -236,14 +236,14 @@ describe('removing the last hand-out', () => {
   });
 });
 
-describe('runs from before hand-outs were steps', () => {
-  it('reads a past "Hand them out" as one step that can be removed', async () => {
+describe('the last-resort hand-out as a step', () => {
+  it('is one step that can be removed and redone', async () => {
     // Two people throw out C and D; with up to 3 each, C and D are left over.
     const owner = new Browser();
     await signInAs(owner, uniqueEmail());
     const made = await owner.json('/api/lists', {
       json: {
-        name: 'Legacy',
+        name: 'Last resort',
         items: ['A', 'B', 'C', 'D'].map((label) => ({ label })),
         settings: {
           ownerRanks: false,
@@ -276,7 +276,7 @@ describe('runs from before hand-outs were steps', () => {
     expect(done.assignments.slice(0, before.assignments.length)).toEqual(
       before.assignments,
     );
-    // It is a step: removing it gives back the rounds, and it can be redone.
+    // Removing it gives back the rounds, and it can be redone.
     const undone = parse(await remove(s, done.run!.steps[0]!.id));
     expect(undone.assignments).toEqual(before.assignments);
     expect(undone.run!.canHandOut).toBe(true);
