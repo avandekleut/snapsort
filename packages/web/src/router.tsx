@@ -16,11 +16,12 @@ import { ListPage } from './pages/list-page';
 import { NewListPage } from './pages/new-list';
 import { PrivacyPage } from './pages/privacy';
 import { RankPage } from './pages/rank';
+import { SOURCE_URL } from '@/lib/source-url';
 
 /**
  * A small privacy link at the foot of the pages strangers land on (home, a
  * join link, sign-in), so it can be read before giving an email or joining.
- * Elsewhere it is in the account menu.
+ * Elsewhere it is in the account menu. The source link sits beside it.
  */
 function Footer() {
   const shown = useRouterState({
@@ -29,10 +30,18 @@ function Footer() {
   });
   if (!shown) return null;
   return (
-    <footer className="mt-auto shrink-0 pt-10 text-center text-xs text-muted-foreground">
+    <footer className="mt-auto flex shrink-0 justify-center gap-4 pt-10 text-xs text-muted-foreground">
       <Link to="/privacy" className="hover:text-foreground hover:underline">
         Privacy
       </Link>
+      <a
+        href={SOURCE_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="hover:text-foreground hover:underline"
+      >
+        Source on GitHub
+      </a>
     </footer>
   );
 }

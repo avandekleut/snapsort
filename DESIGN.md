@@ -638,9 +638,10 @@ strips (`FittedImage` in `thumb.tsx`).
   code step in the same card (MailCheck, "Check your email"). Signing in goes
   home. A subtle centred "Privacy" footer shows only where strangers land
   (home, a join link, sign-in), so it can be read before giving an email or
-  joining (2026-12-30). Signed in, a
+  joining (2026-12-30). Beside it, "Source on GitHub" links the public
+  repository (2026-12-31). Signed in, a
   user icon (CircleUser) opens a small menu: the address, Account, Privacy,
-  Sign out.
+  Source on GitHub, Sign out.
   The Account page has the address, Sign out and Delete my account.
 - **Sign-in buttons**, wherever the form appears (Account, join page, Keep your
   lists, the People tab's share card, the done prompt): the main button

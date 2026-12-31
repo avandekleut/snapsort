@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { CircleUser } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { signOut, useMe } from '@/lib/me';
+import { SOURCE_URL } from '@/lib/source-url';
 
 /**
  * Top right of the header: "Sign in" when signed out; a user icon when
@@ -85,6 +86,16 @@ export function UserMenu() {
           >
             Privacy
           </Link>
+          <a
+            href={SOURCE_URL}
+            target="_blank"
+            rel="noreferrer"
+            role="menuitem"
+            className={item}
+            onClick={() => setOpen(false)}
+          >
+            Source on GitHub
+          </a>
           <button
             type="button"
             role="menuitem"
