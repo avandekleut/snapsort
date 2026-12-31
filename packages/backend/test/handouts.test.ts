@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ownerResultsSchema, type RankingState } from 'shared';
-import { getRunMeta, updateRunMeta } from '../src/db/results';
-import { Browser, deps, signInAs, uniqueEmail } from './helpers';
+import { Browser, signInAs, uniqueEmail } from './helpers';
 
 const state = (
   sorted: string[],
@@ -104,7 +103,7 @@ describe('hand out more', () => {
         .every((a) => a.step === step!.id && !a.handedOut),
     ).toBe(true);
     expect(after.run!.settings).toMatchObject({ items: 'upTo', max: 2 });
-    expect(after.run!.handedOut).toBe(false);
+    expect(after.run!.steps.map((x) => x.kind)).toEqual(['more']);
     expect(await listDraft(s)).toMatchObject({ items: 'upTo', max: 2 });
 
     // a rerun with the setting it left behind gives everyone two
@@ -271,7 +270,6 @@ describe('runs from before hand-outs were steps', () => {
     const before = await run(s);
     expect(before.run!.canHandOut).toBe(true);
     const done = parse(await handOut(s));
-    expect(done.run!.handedOut).toBe(true);
     expect(done.run!.steps).toEqual([
       expect.objectContaining({ kind: 'lastResort', gave: 2 }),
     ]);
@@ -282,20 +280,6 @@ describe('runs from before hand-outs were steps', () => {
     const undone = parse(await remove(s, done.run!.steps[0]!.id));
     expect(undone.assignments).toEqual(before.assignments);
     expect(undone.run!.canHandOut).toBe(true);
-    expect(parse(await handOut(s)).run!.handedOut).toBe(true);
-    // Make it look like a run saved before steps existed.
-    const meta = (await getRunMeta(deps.db, listId))!;
-    const { steps: _s, ...legacy } = meta as typeof meta & { steps?: unknown };
-    expect(await updateRunMeta(deps.db, listId, legacy as never)).toBe(true);
-
-    const read = ownerResultsSchema.parse((await owner.json(base(s))).body);
-    expect(read.run!.handedOut).toBe(true);
-    expect(read.run!.steps).toEqual([
-      expect.objectContaining({ id: 'earlier', kind: 'lastResort', gave: 2 }),
-    ]);
-    const back = parse(await remove(s, 'earlier'));
-    expect(back.assignments).toEqual(before.assignments);
-    expect(back.run!.handedOut).toBe(false);
-    expect(back.run!.canHandOut).toBe(true);
+    expect(parse(await handOut(s)).run!.steps).toHaveLength(1);
   });
 });

@@ -5,7 +5,7 @@ import {
   PutCommand,
   QueryCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { LIMITS, type DraftRun, type DraftStep, type VotingRun } from 'shared';
+import { LIMITS, type DraftRun, type VotingRun } from 'shared';
 import { ApiError } from '../errors';
 import { isConditionFailure, type Db } from './client';
 import { keys } from './keys';
@@ -21,26 +21,9 @@ interface Stored {
   versions: Record<string, number>;
 }
 
-/** A draft run's row (rows from before Pick one and Pick top N have no `kind`). */
-export interface DraftMeta
-  extends Omit<DraftRun, 'steps' | 'canHandMore'>, Stored {
+/** A draft run's row. Only a voting run's row has a `kind` of its own. */
+export interface DraftMeta extends DraftRun, Stored {
   kind?: 'draft';
-  /** Rows from before hand-outs were steps have neither: see `stepsOf`. */
-  steps?: DraftStep[];
-  canHandMore?: boolean;
-}
-
-/**
- * A draft run's hand-out steps. A run from before steps existed has only the
- * `handedOut` flag, which the old single "Hand them out" set: it reads as one
- * last-resort step (it can be removed like any other; locks made on its items
- * before steps existed can't be told apart and stay).
- */
-export function stepsOf(meta: DraftMeta, gave = 0): DraftStep[] {
-  if (meta.steps) return meta.steps;
-  return meta.handedOut
-    ? [{ id: 'earlier', kind: 'lastResort', at: meta.ranAt, gave }]
-    : [];
 }
 
 /** A Pick one / Pick top N run's row: the cut is made from the list's settings when read. */
@@ -276,7 +259,7 @@ export async function rewriteRunUser(
     ...meta,
     people: meta.people.map(swap),
     leftOut: meta.leftOut.map(swap),
-    ...(isVoting(meta) ? {} : { locks: (meta.locks ?? []).map(swap) }),
+    ...(isVoting(meta) ? {} : { locks: meta.locks.map(swap) }),
     versions,
     chunks: { a: a.length, s: sn.length },
   } as RunMeta;

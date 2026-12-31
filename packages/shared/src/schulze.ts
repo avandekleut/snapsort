@@ -118,25 +118,6 @@ export function schulze(
 }
 
 /**
- * A stored group ranking ranked again from its matrix, so a run made under an
- * earlier rule reads as one made now. Anything else on an entry is kept.
- */
-export function rerank<T extends { id: string }>(stored: {
-  order: T[];
-  matrix: number[][];
-}): { order: (T & SchulzeEntry)[]; matrix: number[][] } {
-  const byId = new Map(stored.order.map((o) => [o.id, o]));
-  const { order, matrix } = rankMatrix(
-    stored.order.map((o) => o.id),
-    stored.matrix,
-  );
-  return {
-    order: order.map((o) => ({ ...byId.get(o.id)!, ...o })),
-    matrix,
-  };
-}
-
-/**
  * Ranks the items from the head-to-head counts: `d[i][j]` people put item `i`
  * above item `j`. An item beats another when its strongest path to it (a chain
  * of head-to-head wins, as strong as its weakest link) is stronger than the

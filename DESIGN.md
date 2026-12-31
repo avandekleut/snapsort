@@ -1165,11 +1165,8 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
      - Only the newest step can be removed (409 otherwise). The Undo toast
        removes with no confirm; **Remove the last hand-out** in Draft setup
        confirms when results are shared.
-     - A run saved before steps existed with `handedOut` true reads as one
-       last-resort step (`earlier`) that can be removed; locks made on its
-       items before steps can't be told apart and stay. A rerun forgets all
-       steps (the raised setting stays, so the rerun hands out the same
-       amount).
+     - A rerun forgets all steps (the raised setting stays, so the rerun hands
+       out the same amount).
 6. **Overrides: lock and rerun.** The admin locks assignments ("this person
    gets this item", not tied to a round, since the round is an output of the
    tie-break), and everything else is re-allocated around the locks by the same
@@ -1345,9 +1342,8 @@ beyond the text above:
   (more wins, then fewer losses); items level on both share a place (1, 1, 3).
   "3 wins, 1 loss" counts head-to-head results, not path results. Items with no
   head-to-head information tie.
-- **Stored runs** are ranked again from their matrix whenever they are read
-  (`rerank`), so a run made before the record tie-break shows the new order
-  without a rerun. A settlement of a tie that no longer exists is ignored.
+- **Stored runs** keep the places they were ranked with. A settlement of a tie
+  that no longer exists is ignored.
 - **Ballots** (`ballotOf`) are read from the saved ranking: placed items are in
   their order; kept items (including those still pending) beat Not interested
   items; the item being placed is better than what lies below its search range

@@ -586,8 +586,6 @@ export const draftRunSchema = z.object({
   }),
   /** The owner's locks. They survive reruns while they stay valid. */
   locks: z.array(draftLockSchema),
-  /** "Hand them out" was used: the leftovers went out as a last resort. */
-  handedOut: z.boolean(),
   /** Handing out the leftovers would give someone something. */
   canHandOut: z.boolean(),
   /** Everyone is at their limit and "Hand out more" would give someone something. */

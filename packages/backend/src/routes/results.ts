@@ -19,7 +19,6 @@ import {
   type OwnerResults,
   type Received,
   type TieResolution,
-  rerank,
 } from 'shared';
 import { requireAccess, requireList } from '../access';
 import { rankingChanged, type Stored } from '../changed';
@@ -33,7 +32,6 @@ import {
   getRunMeta,
   isVoting,
   saveRun,
-  stepsOf,
   updateRunMeta,
   type DraftMeta,
   type RunMeta,
@@ -68,19 +66,6 @@ interface ResultData {
 
 interface VotingData {
   ranking: GroupRanking;
-}
-
-/**
- * A stored voting run's data, ranked again from its matrix, so places and
- * records follow the current rules whenever the run was made.
- */
-async function votingData(
-  db: Db,
-  listId: string,
-  meta: VotingMeta,
-): Promise<VotingData> {
-  const { ranking } = await getRunData<VotingData>(db, listId, meta, 'a');
-  return { ranking: rerank(ranking) };
 }
 
 /** Everyone whose ranking could count: the members, and the owner when they rank too. */
@@ -157,7 +142,7 @@ export async function myResultsOf(
   const now = await candidatesOf(db, list);
   if (isVoting(meta)) {
     const [vdata, snapshot, gone] = await Promise.all([
-      votingData(db, list.id, meta),
+      getRunData<VotingData>(db, list.id, meta, 'a'),
       getRunData<VotingSnapshot>(db, list.id, meta, 's'),
       listGone(db, list.id),
     ]);
@@ -305,7 +290,7 @@ async function ownerView(
   );
   if (isVoting(meta)) {
     const [data, snapshot] = await Promise.all([
-      votingData(db, listId, meta),
+      getRunData<VotingData>(db, listId, meta, 'a'),
       getRunData<VotingSnapshot>(db, listId, meta, 's'),
     ]);
     const { chunks: _c, versions: _v, kind: _k, ...run } = meta;
@@ -330,19 +315,6 @@ async function ownerView(
   }
   const data = await getRunData<ResultData>(db, listId, meta, 'a');
   const { chunks: _c, versions: _v, kind: _k, ...run } = meta;
-  const steps = stepsOf(
-    meta,
-    data.assignments.filter((a) => a.handedOut).length,
-  );
-  // Runs from before "Hand out more" don't hold the flag: work it out once per read.
-  const canHandMore =
-    meta.canHandMore ??
-    computeDraft(
-      await getRunData<Snapshot>(db, listId, meta, 's'),
-      meta.settings,
-      meta.seed,
-      { locks: meta.locks ?? [], steps },
-    ).canHandMore;
   return {
     kind: 'draft',
     voting: null,
@@ -350,11 +322,6 @@ async function ownerView(
       ...run,
       people: markGone(renamed(run.people, who), who, gone, list.ownerId),
       leftOut: markGone(renamed(run.leftOut, who), who, gone, list.ownerId),
-      locks: run.locks ?? [],
-      handedOut: steps.some((x) => x.kind === 'lastResort'),
-      canHandOut: run.canHandOut ?? false,
-      canHandMore,
-      steps,
     },
     assignments: data.assignments,
     items: data.items,
@@ -405,7 +372,6 @@ function resultOf(
     counts: countRun(output),
     locks,
     steps: steps.map((x, i) => ({ ...x, gave: output.gave[i] ?? 0 })),
-    handedOut: steps.some((x) => x.kind === 'lastResort'),
     canHandOut: output.canHandOut,
     canHandMore: output.canHandMore,
   };
@@ -467,7 +433,6 @@ export function resultsRoutes({ db }: Deps) {
         counts: made.counts,
         locks: made.locks,
         steps: made.steps,
-        handedOut: made.handedOut,
         canHandOut: made.canHandOut,
         canHandMore: made.canHandMore,
       },
@@ -550,7 +515,7 @@ export function resultsRoutes({ db }: Deps) {
     const meta = await getRunMeta(db, list.id);
     if (!meta || !isVoting(meta) || k === null)
       throw new ApiError(422, 'invalid_state', 'There is no tie to settle');
-    const data = await votingData(db, list.id, meta);
+    const data = await getRunData<VotingData>(db, list.id, meta, 'a');
     return { list, k, meta, order: data.ranking.order };
   }
 
@@ -695,7 +660,7 @@ export function resultsRoutes({ db }: Deps) {
         const kept = keepValidLocks(
           snapshot,
           settings,
-          previous && !isVoting(previous) ? (previous.locks ?? []) : [],
+          previous && !isVoting(previous) ? previous.locks : [],
           new Map(
             [...people, ...leftOut].map((p) => [p.userId, p.name] as const),
           ),
@@ -715,7 +680,6 @@ export function resultsRoutes({ db }: Deps) {
             counts: made.counts,
             locks: made.locks,
             steps: made.steps,
-            handedOut: made.handedOut,
             canHandOut: made.canHandOut,
             canHandMore: made.canHandMore,
             versions: Object.fromEntries(
@@ -738,14 +702,10 @@ export function resultsRoutes({ db }: Deps) {
         const problem = checkLocks(snapshot, meta.settings, locks);
         if (problem) throw new ApiError(400, 'bad_request', problem);
         const data = await getRunData<ResultData>(db, list.id, meta, 'a');
-        const steps = stepsOf(
-          meta,
-          data.assignments.filter((a) => a.handedOut).length,
-        );
         // A lock made on an item a hand-out gave goes with that hand-out.
         const key = (l: { userId: string; itemId: string }) =>
           `${l.userId}\u0000${l.itemId}`;
-        const before = new Map((meta.locks ?? []).map((l) => [key(l), l.step]));
+        const before = new Map((meta.locks).map((l) => [key(l), l.step]));
         const given = new Map(
           data.assignments.filter((a) => a.step).map((a) => [key(a), a.step]),
         );
@@ -757,7 +717,7 @@ export function resultsRoutes({ db }: Deps) {
             ? { userId: l.userId, itemId: l.itemId, step }
             : { userId: l.userId, itemId: l.itemId };
         });
-        return c.json(await rewrite(list, meta, snapshot, stamped, steps));
+        return c.json(await rewrite(list, meta, snapshot, stamped, meta.steps));
       })
       // Gives the leftovers out as a last resort; earlier rounds don't change.
       .post('/:id/results/hand-out', async (c) => {
@@ -765,7 +725,7 @@ export function resultsRoutes({ db }: Deps) {
           c.req.param('id'),
           userOf(c),
         );
-        if (!(meta.canHandOut ?? false))
+        if (!meta.canHandOut)
           throw new ApiError(
             422,
             'invalid_state',
@@ -778,8 +738,8 @@ export function resultsRoutes({ db }: Deps) {
           gave: 0,
         };
         return c.json(
-          await rewrite(list, meta, snapshot, meta.locks ?? [], [
-            ...stepsOf(meta),
+          await rewrite(list, meta, snapshot, meta.locks, [
+            ...meta.steps,
             step,
           ]),
         );
@@ -794,7 +754,7 @@ export function resultsRoutes({ db }: Deps) {
             userOf(c),
           );
           const { upTo } = c.req.valid('json');
-          const steps = stepsOf(meta);
+          const steps = meta.steps;
           const now = meta.settings;
           const limit =
             now.items === 'one' ? 1 : now.items === 'upTo' ? now.max : null;
@@ -804,13 +764,7 @@ export function resultsRoutes({ db }: Deps) {
               'invalid_state',
               'Choose more than everyone has now',
             );
-          const can =
-            meta.canHandMore ??
-            computeDraft(snapshot, now, meta.seed, {
-              locks: meta.locks ?? [],
-              steps,
-            }).canHandMore;
-          if (!can)
+          if (!meta.canHandMore)
             throw new ApiError(
               422,
               'invalid_state',
@@ -841,7 +795,7 @@ export function resultsRoutes({ db }: Deps) {
               list,
               meta,
               snapshot,
-              meta.locks ?? [],
+              meta.locks,
               [...steps, step],
               next,
             ),
@@ -854,11 +808,7 @@ export function resultsRoutes({ db }: Deps) {
           c.req.param('id'),
           userOf(c),
         );
-        const data = await getRunData<ResultData>(db, list.id, meta, 'a');
-        const steps = stepsOf(
-          meta,
-          data.assignments.filter((a) => a.handedOut).length,
-        );
+        const steps = meta.steps;
         const last = steps[steps.length - 1];
         if (!last || last.id !== c.req.param('stepId'))
           throw new ApiError(
@@ -866,7 +816,7 @@ export function resultsRoutes({ db }: Deps) {
             'conflict',
             'Only the newest hand-out can be removed.',
           );
-        const locks = (meta.locks ?? []).filter((l) => l.step !== last.id);
+        const locks = (meta.locks).filter((l) => l.step !== last.id);
         let settings = meta.settings;
         if (last.kind === 'more' && last.from) {
           settings = {

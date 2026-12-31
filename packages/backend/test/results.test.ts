@@ -308,8 +308,9 @@ describe('draft: snapshots and seeds', () => {
           leftover: 0,
         },
         locks: [],
-        handedOut: false,
         canHandOut: false,
+        canHandMore: false,
+        steps: [],
         versions: {},
       },
       { assignments: [], items: [] },
@@ -504,12 +505,12 @@ describe('draft: leftovers and the owner', () => {
     const before = ownerResultsSchema.parse((await run(s)).body);
     expect(before.run!.counts.leftover).toBe(2);
     expect(before.run!.canHandOut).toBe(true);
-    expect(before.run!.handedOut).toBe(false);
+    expect(before.run!.steps).toEqual([]);
 
     const res = await handOut(s);
     expect(res.status).toBe(200);
     const after = ownerResultsSchema.parse(res.body);
-    expect(after.run!.handedOut).toBe(true);
+    expect(after.run!.steps.map((x) => x.kind)).toEqual(['lastResort']);
     expect(after.run!.canHandOut).toBe(false);
     expect(after.run!.counts.leftover).toBe(0);
     expect(after.assignments.slice(0, before.assignments.length)).toEqual(
@@ -520,10 +521,10 @@ describe('draft: leftovers and the owner', () => {
     expect(extra.every((x) => x.unwanted && x.handedOut)).toBe(true);
     // Locks edited afterwards keep the hand-out; a rerun offers it again.
     expect(
-      ownerResultsSchema.parse((await putLocks(s, [])).body).run!.handedOut,
-    ).toBe(true);
+      ownerResultsSchema.parse((await putLocks(s, [])).body).run!.steps,
+    ).toHaveLength(1);
     const rerun = ownerResultsSchema.parse((await run(s)).body);
-    expect(rerun.run!.handedOut).toBe(false);
+    expect(rerun.run!.steps).toEqual([]);
     expect(rerun.run!.canHandOut).toBe(true);
   });
 

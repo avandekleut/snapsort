@@ -3,7 +3,6 @@ import {
   ballotHasVotes,
   ballotOf,
   rankMatrix,
-  rerank,
   schulze,
   type Ballot,
   type SchulzeResult,
@@ -181,32 +180,6 @@ describe('breaking Schulze ties by head-to-head record', () => {
     expect(record(r, 'c')).toEqual([2, 1]);
   });
 
-  it('re-ranks a stored ranking, keeping the labels', () => {
-    // As stored before the tie-break: a and b share first, no loss counts.
-    const stored = {
-      order: ['b', 'a', 'c'].map((id) => ({
-        id,
-        label: id.toUpperCase(),
-        place: id === 'c' ? 3 : 1,
-        tied: id !== 'c',
-        beat: id === 'a' ? 1 : 0,
-        of: 2,
-      })),
-      matrix: [
-        [0, 1, 1],
-        [1, 0, 2],
-        [1, 0, 0],
-      ],
-    };
-    const r = rerank(stored);
-    expect(r.order.map((o) => [o.label, o.place, o.losses])).toEqual([
-      ['A', 1, 0],
-      ['B', 2, 0],
-      ['C', 3, 1],
-    ]);
-    expect(r.matrix[0]).toEqual([0, 1, 2]);
-    expect(rerank(r)).toEqual(r);
-  });
 });
 
 describe('what a partial ballot decides', () => {
