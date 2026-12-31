@@ -26,12 +26,18 @@ export function ItemNameField({
   label,
   unnamed,
   onName,
+  wrap = false,
+  dragRoom = true,
   className,
 }: {
   id: string;
   label: string;
   unnamed: boolean;
   onName: (name: string) => void;
+  /** Show a long name on two lines while it isn't being typed in. */
+  wrap?: boolean;
+  /** Keep room to the right, to drag the row by. */
+  dragRoom?: boolean;
   className?: string;
 }) {
   /** What is being typed; null until something is. */
@@ -39,6 +45,8 @@ export function ItemNameField({
   const gaveUp = useRef(false);
   const stopWatching = useRef<() => void>(undefined);
   const value = draft ?? (unnamed ? '' : label);
+  // An input can't wrap: the copy of the text below shows instead of it.
+  const wraps = wrap && !unnamed;
 
   function keyDown(e: KeyboardEvent<HTMLInputElement>) {
     const field = e.currentTarget;
@@ -63,7 +71,7 @@ export function ItemNameField({
 
   return (
     // The room on the right is left to the row, to drag it by.
-    <span className="flex min-w-0 pr-8 focus-within:pr-0">
+    <span className={cn('flex min-w-0', dragRoom && 'pr-8 focus-within:pr-0')}>
       <label
         className={cn(
           'group/name flex max-w-full cursor-text items-center gap-1.5 border-b border-transparent focus-within:flex-1 focus-within:border-ring [@media(hover:hover)]:not-focus-within:hover:border-border',
@@ -72,7 +80,8 @@ export function ItemNameField({
           className,
         )}
       >
-        {/* The unseen copy of the text gives the field its width. */}
+        {/* A copy of the text gives the field its width, and, where the name
+            wraps, is what shows until the field takes the cursor. */}
         <span
           className={cn(
             'grid min-w-0 grid-cols-1 items-center',
@@ -82,7 +91,12 @@ export function ItemNameField({
         >
           <span
             aria-hidden
-            className="invisible col-start-1 row-start-1 h-0 overflow-hidden text-base whitespace-pre"
+            className={cn(
+              'col-start-1 row-start-1 text-base',
+              wraps
+                ? 'line-clamp-2 leading-5 [overflow-wrap:anywhere] group-focus-within/name:invisible group-focus-within/name:h-0'
+                : 'invisible h-0 overflow-hidden whitespace-pre',
+            )}
           >
             {value || label}
           </span>
@@ -96,7 +110,10 @@ export function ItemNameField({
             autoComplete="off"
             enterKeyHint={unnamed ? 'next' : 'done'}
             maxLength={LIMITS.itemLabel}
-            className="col-start-1 row-start-1 w-full min-w-0 truncate bg-transparent text-base outline-none placeholder:text-muted-foreground"
+            className={cn(
+              'col-start-1 row-start-1 w-full min-w-0 truncate bg-transparent text-base outline-none placeholder:text-muted-foreground',
+              wraps && 'h-full opacity-0 focus:opacity-100',
+            )}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={keyDown}
             onFocus={(e) => {

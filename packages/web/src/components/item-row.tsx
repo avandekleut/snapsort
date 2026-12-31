@@ -66,9 +66,14 @@ export function ItemRow({
           onName={onName}
           // Two lines still fit the compact row's 40px. A large row has the
           // height for a hint that wraps; a compact one with details hasn't.
+          wrap={size === 'large' || !details}
+          // A large row can be dragged by the space above and below.
+          dragRoom={size === 'compact'}
           className={
             !details
-              ? 'h-10'
+              ? size === 'large'
+                ? 'min-h-10'
+                : 'h-10'
               : size === 'compact'
                 ? 'h-6 flex-nowrap'
                 : 'min-h-6'
@@ -79,8 +84,14 @@ export function ItemRow({
             {details}
           </span>
         )}
+        {/* Beside a large picture the copies go under, leaving the name the width. */}
+        {size === 'large' && item.copies > 1 && (
+          <span className="mt-1 flex">
+            <CopiesPill copies={item.copies} />
+          </span>
+        )}
       </div>
-      <CopiesPill copies={item.copies} />
+      {size === 'compact' && <CopiesPill copies={item.copies} />}
       <GripCue />
       <Button
         type="button"
