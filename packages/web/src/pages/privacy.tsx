@@ -27,12 +27,12 @@ export function PrivacyPage() {
         <p>
           One cookie keeps your lists yours: it holds a random ID that says
           which lists are yours. It is set when you first make or join a list
-          (or ask to sign in), not just by looking. A second, short-lived cookie (15 minutes)
-          exists only while you sign in by email, so that only the browser that
-          asked for a sign-in link can use it. Both are needed for the service
-          you asked for, so there is no cookie banner. The app also keeps small
-          preferences and recent undo history in your browser’s own storage on
-          your device.
+          (or ask to sign in), not just by looking. A second, short-lived cookie
+          (15 minutes) exists only while you sign in by email, so that only the
+          browser that asked for a sign-in link can use it. Both are needed for
+          the service you asked for, so there is no cookie banner. The app also
+          keeps small preferences and recent undo history in your browser’s own
+          storage on your device.
         </p>
       </Section>
 
@@ -48,7 +48,12 @@ export function PrivacyPage() {
         <p>
           No advertising, no analytics that follow you, and no third-party
           scripts. If a list item links to a picture on another website, that
-          website can see your IP address when the picture loads.
+          website can see your IP address when the picture loads. Pictures on
+          the sample lists are served by snapsort (
+          <Link to="/photo-credits" className="underline">
+            Photo credits
+          </Link>
+          ).
         </p>
       </Section>
 

@@ -15,6 +15,7 @@ import { HomePage } from './pages/home';
 import { JoinPage } from './pages/join';
 import { ListPage } from './pages/list-page';
 import { NewListPage } from './pages/new-list';
+import { PhotoCreditsPage } from './pages/photo-credits';
 import { PrivacyPage } from './pages/privacy';
 import { RankPage } from './pages/rank';
 
@@ -82,6 +83,12 @@ const privacyRoute = createRoute({
   component: PrivacyPage,
 });
 
+const photoCreditsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/photo-credits',
+  component: PhotoCreditsPage,
+});
+
 export const joinRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/j/$token',
@@ -130,6 +137,7 @@ export const router = createRouter({
     newListRoute,
     accountRoute,
     privacyRoute,
+    photoCreditsRoute,
     joinRoute,
     listRoute,
     itemsRoute,
