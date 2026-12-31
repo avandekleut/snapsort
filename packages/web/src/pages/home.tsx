@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { loadSampleLists } from '@/dev/samples';
 import { messageOf } from '@/lib/api';
-import { useListSummaries } from '@/lib/lists';
+import { createSamples, useListSummaries } from '@/lib/lists';
 import { showError } from '@/lib/toast';
 
 /** Where this person is with a list that has items. */
@@ -18,6 +18,7 @@ function stageOf(list: ListSummary): string {
 export function HomePage() {
   const { lists, shared, status, retry } = useListSummaries();
   const [loadingSamples, setLoadingSamples] = useState(false);
+  const [trying, setTrying] = useState(false);
 
   return (
     <main className="flex flex-col gap-6 py-4">
@@ -54,6 +55,21 @@ export function HomePage() {
       ) : lists.length === 0 && shared.length === 0 ? (
         <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
           No lists yet. Create one to start.
+          <div className="mt-4">
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={trying}
+              onClick={() => {
+                setTrying(true);
+                createSamples()
+                  .catch((e: unknown) => showError(messageOf(e)))
+                  .finally(() => setTrying(false));
+              }}
+            >
+              Try a sample
+            </Button>
+          </div>
         </div>
       ) : (
         lists.length > 0 && (

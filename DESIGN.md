@@ -768,6 +768,47 @@ strips (`FittedImage` in `thumb.tsx`).
     `?signed_in=1&merged=N&left=M`) and shows a note: "Added 3 lists from this
     device".
 
+## Sample lists (agreed 2026-12-31)
+
+So that a first-time visitor can try the app in under a minute without typing
+a list, the empty home page has a quiet **Try a sample** button under "No
+lists yet" (empty state only; "New list" stays the main button). One tap, `POST
+/lists/samples`, makes two lists as the visitor's **own copies**, making them a
+guest if need be:
+
+- **Pizza toppings** (8 items with photos) to rank alone, about 15 questions.
+- **Team lunch** (6 places with photos) with three made-up people, "Sam
+  (sample)", "Priya (sample)" and "Jo (sample)", whose rankings are in. It
+  starts on **Pick one**: whatever the visitor ranks, the first Run has a
+  single winner, whichever of tacos, ramen and pizza they put highest. Pick
+  top N and Draft work on it too.
+
+Pressing it again makes nothing new: each person has one fixed list id per
+sample (a hash of their id and the sample), and a list is written in one
+transaction, only if it isn't there. So two taps at once can't double it, and a
+deleted sample comes back. The list cap applies; if both don't fit, neither is
+made (409 `limit_reached`). The questions are only asked of the visitor.
+
+A **sample person** is a member row and a ranking row marked `sample: true`:
+
+- no user row, so they are not a user, have no address and nobody can sign in
+  as them;
+- no index keys, so they belong to that list only and are deleted with it (and
+  with the account);
+- never emailed, and left out of the results and reminder mail summaries;
+- never offered as people to invite to another list (they have no address);
+- counted in the list's `memberCount` like any member, which is far from the
+  cap. The owner can rename or remove them like anyone else.
+
+Like anyone's, their rankings stop counting if an item is added (they haven't
+placed it), unless the list includes unfinished rankings.
+
+The photos are static files of the web app (`public/samples`, 800px WebP), and
+an item's `image` holds the root-relative path, so nothing is copied into the
+image bucket per visitor. Only the server writes such a path: the API still
+accepts only full http(s) links from people. All are CC0 or public domain,
+credited in `docs/sample-photo-credits.md` and at `/photo-credits` (linked from Privacy).
+
 ## Sharing and invites
 
 Agreed 2026-12-27. **Built** (members, the invite link, email invites, people list,

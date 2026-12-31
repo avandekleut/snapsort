@@ -49,7 +49,7 @@ import {
   setVersion,
   versionOf,
 } from './ranking-sync';
-import { showError, showNote } from './toast';
+import { closeToast, showError, showNote } from './toast';
 import {
   dropUndo,
   keepOnlyUndo,
@@ -1407,8 +1407,31 @@ export function deleteList(id: string): ListSnapshot | undefined {
   return before;
 }
 
+/** Deletes still on their way to the server. */
+const deleting = new Set<Promise<void>>();
+
+/**
+ * Make the visitor's own copies of the sample lists. Asking again makes
+ * nothing new.
+ */
+export async function createSamples() {
+  // A sample deleted a moment ago must be gone before it can be made again.
+  closeToast();
+  await Promise.all(deleting);
+  const res = await api.lists.samples.$post();
+  if (!res.ok) throw await failure(res);
+  await noticeNewGuest();
+  await queryClient.invalidateQueries({ queryKey: listsKey });
+}
+
 /** The delete is final: delete the list, its items and pictures on the server. */
-export async function finishDelete(snap: ListSnapshot) {
+export function finishDelete(snap: ListSnapshot): Promise<void> {
+  const done = sendDelete(snap).finally(() => deleting.delete(done));
+  deleting.add(done);
+  return done;
+}
+
+async function sendDelete(snap: ListSnapshot) {
   const id = snap.list.id;
   forget(id);
   try {
