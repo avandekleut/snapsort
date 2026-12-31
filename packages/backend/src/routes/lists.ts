@@ -118,15 +118,23 @@ export function listRoutes({ db, storage, config }: Deps) {
         const body = c.req.valid('json');
         // Switching between Draft and the voting modes replaces the results.
         const mode = body.settings?.mode;
+        let replaced = false;
         if (mode && (mode === 'draft') !== (list.settings.mode === 'draft')) {
           const run = await getRunMeta(db, list.id);
-          if (run && isVoting(run) !== (mode !== 'draft'))
+          if (run && isVoting(run) !== (mode !== 'draft')) {
             await deleteRun(db, list.id);
+            replaced = true;
+          }
         }
         const updated = await updateList(db, list.id, {
           name: body.name,
           settings: body.settings
-            ? { ...list.settings, ...body.settings }
+            ? {
+                ...list.settings,
+                ...body.settings,
+                // The next run is for the owner to see before anyone else.
+                ...(replaced && { resultsShared: false }),
+              }
             : undefined,
         });
         return c.json({ list: updated });

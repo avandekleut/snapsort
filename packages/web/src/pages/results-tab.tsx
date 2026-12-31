@@ -272,11 +272,14 @@ function ModePicker({
   ];
   const [asking, setAsking] = useState<ResultsMode | null>(null);
   const current = list.settings.mode;
+  const label = (id: ResultsMode) => modes.find((m) => m.id === id)!.label;
+  // Draft and the voting modes don't share results: switching replaces them.
+  const replaces = (mode: ResultsMode) =>
+    ran && (kind === 'draft') !== (mode === 'draft');
 
   function choose(mode: ResultsMode) {
     if (mode === current) return;
-    // Draft and the voting modes don't share results: switching replaces them.
-    if (ran && (kind === 'draft') !== (mode === 'draft')) {
+    if (replaces(mode)) {
       setAsking(mode);
       return;
     }
@@ -284,7 +287,11 @@ function ModePicker({
   }
   function apply(mode: ResultsMode) {
     setAsking(null);
-    updateSettings(list.id, { mode });
+    // The server stops sharing when it deletes a run; show that at once.
+    updateSettings(list.id, {
+      mode,
+      ...(replaces(mode) && { resultsShared: false }),
+    });
     afterModeSaved(list.id);
   }
 
@@ -331,14 +338,23 @@ function ModePicker({
         onConfirm={() => asking && apply(asking)}
         onClose={() => setAsking(null)}
       >
-        <p>
-          {asking === 'draft'
-            ? 'This replaces the group ranking with a draft.'
-            : 'This replaces the draft results.'}
-        </p>
-        <p className="text-muted-foreground">
-          You’ll run it again afterwards. Rankings aren’t touched.
-        </p>
+        {asking !== null && list.settings.resultsShared ? (
+          <p>
+            {label(current)} results will be deleted and hidden from everyone.
+            Share again after you run {label(asking)}.
+          </p>
+        ) : (
+          <>
+            <p>
+              {asking === 'draft'
+                ? 'This replaces the group ranking with a draft.'
+                : 'This replaces the draft results.'}
+            </p>
+            <p className="text-muted-foreground">
+              You’ll run it again afterwards. Rankings aren’t touched.
+            </p>
+          </>
+        )}
       </ConfirmDialog>
     </div>
   );

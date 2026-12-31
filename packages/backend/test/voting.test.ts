@@ -335,6 +335,29 @@ describe('voting: rerun and what people see', () => {
     expect((await view(s)).changedSince).toBe(1);
   });
 
+  it('stops sharing when a change of mode deletes the run', async () => {
+    const s = await setup(3);
+    const [a, b, c] = s.ids as [string, string, string];
+    await member(s, state([a, b, c]));
+    await member(s, state([b, a, c]));
+    await run(s);
+    await patch(s, { resultsShared: true });
+    // Between the voting modes the run stays, shared.
+    const topN = await patch(s, { mode: 'topN', topN: 2 });
+    expect(topN.body.list.settings.resultsShared).toBe(true);
+    // Draft deletes it, even when the same request asks to keep sharing.
+    const draft = await patch(s, { mode: 'draft', resultsShared: true });
+    expect(draft.body.list.settings).toMatchObject({
+      mode: 'draft',
+      resultsShared: false,
+    });
+    expect((await view(s)).kind).toBeNull();
+    await run(s);
+    await patch(s, { resultsShared: true });
+    const back = await patch(s, { mode: 'pickOne' });
+    expect(back.body.list.settings.resultsShared).toBe(false);
+  });
+
   it('hides results until shared, then shows the group ranking and the person their own pick', async () => {
     const s = await setup(3);
     const [a, b, c] = s.ids as [string, string, string];

@@ -1304,7 +1304,10 @@ one group ranking, so switching between them or changing N needs no rerun.
    rankings.
 6. **Settings.** N (number field, default 3; changing it re-cuts, no rerun).
    Switching Draft and voting is free until the first run; after a run it asks
-   first ("This replaces the draft results"). Draft-only settings (copies,
+   first ("This replaces the draft results"; while results are shared, "Draft
+   results will be deleted and hidden from everyone. Share again after you run
+   Pick one.", with the two modes' names), and sharing is turned off with the
+   old run. Draft-only settings (copies,
    items per person, unwanted, locks) are hidden in voting modes. Run needs at
    least 2 counted people ("Need at least 2 people's rankings").
 7. **Snapshots, rerun, sharing, readiness card** work as in Draft.
@@ -1329,8 +1332,10 @@ beyond the text above:
   at most 300 items (cost grows with the cube of the items).
 - **Settings:** `settings.mode` (`draft` | `pickOne` | `topN`, default draft)
   and `settings.topN` (1 to 100, default 3). Changing the mode between Draft and
-  a voting mode deletes the old run on `PATCH` (the page asks first); Pick
-  one, Pick top N and changing N keep the run and re-cut it on the client.
+  a voting mode deletes the old run on `PATCH` (the page asks first), and the
+  same `PATCH` sets `resultsShared` to false, whatever it was sent, so the next
+  run isn't shown to everyone before the owner has seen it. Pick one, Pick top
+  N and changing N keep the run and re-cut it on the client, still shared.
 - **Run storage:** the same `RESULT` row and `RESULTDATA#` chunks as Draft, with
   `kind: 'voting'` (the ranking and matrix in `a`, the ballots in `s`).
   `GET /results` returns `kind` and `voting`; `GET /my-results` returns
