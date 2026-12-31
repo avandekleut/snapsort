@@ -29,9 +29,11 @@ import {
 import { membershipsOf } from '../db/members';
 import { rankingsBy } from '../db/ranking';
 import { deleteRun, getRunMeta, isVoting } from '../db/results';
+import { createSampleList, sampleListId } from '../db/samples';
 import { getUser } from '../db/users';
 import { claimEmailInvites } from '../linked-invites';
 import { ApiError, notFound } from '../errors';
+import { SAMPLE_LISTS } from '../samples';
 import { validate } from '../http';
 import { guestUserId, userOf, type SessionEnv } from '../session';
 
@@ -96,6 +98,31 @@ export function listRoutes({ db, storage, config }: Deps) {
         const items = await addItems(db, list.id, body.items);
         return c.json(
           { list: { ...list, itemCount: items.length }, items },
+          201,
+        );
+      })
+      // The sample lists a new visitor can try (samples.ts). Asking again
+      // makes nothing new: it returns the same ids.
+      .post('/samples', async (c) => {
+        const userId = await guestUserId(c, config, db);
+        const owned = new Set(
+          (await listsOwnedBy(db, userId)).map((l) => l.id),
+        );
+        const missing = SAMPLE_LISTS.filter(
+          (s) => !owned.has(sampleListId(userId, s.key)),
+        );
+        if (owned.size + missing.length > LIMITS.listsPerUser) {
+          throw new ApiError(
+            409,
+            'limit_reached',
+            `You can have at most ${LIMITS.listsPerUser} lists`,
+          );
+        }
+        const now = Date.now();
+        for (const [i, sample] of missing.entries())
+          await createSampleList(db, userId, sample, new Date(now + i));
+        return c.json(
+          { ids: SAMPLE_LISTS.map((s) => sampleListId(userId, s.key)) },
           201,
         );
       })

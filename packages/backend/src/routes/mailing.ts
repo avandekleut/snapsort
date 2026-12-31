@@ -99,14 +99,14 @@ export function mailingRoutes(deps: Deps) {
     return oneLine((await getUser(db, list.ownerId))?.name ?? 'The list owner');
   }
 
+  /** Sample people have nowhere to be emailed, and aren't counted. */
+  async function realMembers(listId: string) {
+    return (await listMembers(db, listId)).filter((m) => !m.sample);
+  }
+
   return new Hono<SessionEnv>()
     .post('/:id/results/email', async (c) => {
-      const list = await requireList(
-        db,
-        c.req.param('id'),
-        userOf(c),
-        'edit',
-      );
+      const list = await requireList(db, c.req.param('id'), userOf(c), 'edit');
       if (!list.settings.resultsShared)
         throw new ApiError(
           422,
@@ -126,7 +126,7 @@ export function mailingRoutes(deps: Deps) {
         );
       const owner = await ownerName(list);
       const summary = emptySummary();
-      await inBatches(await listMembers(db, list.id), async (m) => {
+      await inBatches(await realMembers(list.id), async (m) => {
         if (m.mailOptOut) return void summary.optedOut++;
         const email = (await getUser(db, m.userId))?.email;
         if (!email) return void summary.noEmail++;
@@ -157,14 +157,9 @@ export function mailingRoutes(deps: Deps) {
       return c.json(summary);
     })
     .post('/:id/reminders', async (c) => {
-      const list = await requireList(
-        db,
-        c.req.param('id'),
-        userOf(c),
-        'edit',
-      );
+      const list = await requireList(db, c.req.param('id'), userOf(c), 'edit');
       const [members, itemIds] = await Promise.all([
-        listMembers(db, list.id),
+        realMembers(list.id),
         getItemIds(db, list.id),
       ]);
       const progress = await progressByUser(db, list.id, itemIds);

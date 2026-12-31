@@ -37,6 +37,8 @@ export interface MemberRow {
   mailOptOut: boolean;
   /** When a reminder email was last sent to them for this list. */
   lastReminderAt: string | null;
+  /** A made-up person on a sample list: not a user, never emailed. */
+  sample?: boolean;
 }
 
 const toMember = (row: Record<string, unknown>): MemberRow => ({
@@ -47,6 +49,7 @@ const toMember = (row: Record<string, unknown>): MemberRow => ({
   joinedVia: row.joinedVia as JoinedVia,
   mailOptOut: row.mailOptOut === true,
   lastReminderAt: (row.lastReminderAt as string | undefined) ?? null,
+  ...(row.sample === true ? { sample: true } : {}),
 });
 
 export async function getMember(
