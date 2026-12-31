@@ -317,6 +317,24 @@ describe('voting: rerun and what people see', () => {
     expect(again.voting!.run.resolutions).toHaveLength(1);
   });
 
+  it('does not count a ranking saved again after items are added', async () => {
+    const s = await setup(3);
+    const [a, b, c] = s.ids as [string, string, string];
+    const one = await member(s, state([a, b, c]));
+    const two = await member(s, state([b, a, c]));
+    await run(s);
+    const added = await s.owner.json(`/api/lists/${s.listId}/items`, {
+      json: { items: sampleItems(2) },
+    });
+    expect(added.status).toBeLessThan(300);
+    const [d] = added.body.items.map((i: { id: string }) => i.id) as [string];
+    await rank(one.b, s, state([a, b, c]), 1);
+    await rank(two.b, s, state([b, a, c], [d]), 1);
+    expect((await view(s)).changedSince).toBe(0);
+    await rank(one.b, s, state([d, a, b, c]), 2);
+    expect((await view(s)).changedSince).toBe(1);
+  });
+
   it('hides results until shared, then shows the group ranking and the person their own pick', async () => {
     const s = await setup(3);
     const [a, b, c] = s.ids as [string, string, string];

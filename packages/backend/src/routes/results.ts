@@ -21,9 +21,10 @@ import {
   type TieResolution,
 } from 'shared';
 import { requireAccess, requireList } from '../access';
+import { rankingChanged, type Stored } from '../changed';
 import type { Deps } from '../deps';
 import type { Db } from '../db/client';
-import { getItems, updateList } from '../db/lists';
+import { getItemIds, getItems, updateList } from '../db/lists';
 import { listGone, listMembers } from '../db/members';
 import { getRankingsForList, rankingVersions } from '../db/ranking';
 import {
@@ -217,6 +218,48 @@ export async function myResultsOf(
   return body;
 }
 
+/**
+ * How many of those whose saved ranking moved since the run changed anything
+ * the run reads (see `changed.ts`).
+ */
+async function countChanged(
+  db: Db,
+  listId: string,
+  meta: RunMeta,
+  saved: { userId: string; name: string }[],
+): Promise<number> {
+  if (saved.length === 0) return 0;
+  const [rows, ids] = await Promise.all([
+    getRankingsForList(db, listId),
+    getItemIds(db, listId),
+  ]);
+  const stored: Stored = isVoting(meta)
+    ? {
+        kind: 'voting',
+        snapshot: await getRunData<VotingSnapshot>(db, listId, meta, 's'),
+        includeUnfinished: meta.includeUnfinished,
+      }
+    : {
+        kind: 'draft',
+        snapshot: await getRunData<Snapshot>(db, listId, meta, 's'),
+        includeUnfinished: meta.settings.includeUnfinished,
+      };
+  const byUser = new Map(rows.map((r) => [r.userId, r]));
+  return saved.filter((p) => {
+    const row = byUser.get(p.userId);
+    return rankingChanged(
+      stored,
+      {
+        ...p,
+        row: row
+          ? { ...row, state: rankingStateSchema.parse(row.state) }
+          : null,
+      },
+      ids,
+    );
+  }).length;
+}
+
 async function ownerView(
   db: Db,
   list: { id: string; ownerId: string },
@@ -238,9 +281,14 @@ async function ownerView(
     rankingVersions(db, listId),
     listGone(db, listId),
   ]);
-  const changedSince = who.filter(
-    (p) => (versions.get(p.userId) ?? 0) !== (meta.versions[p.userId] ?? 0),
-  ).length;
+  const changedSince = await countChanged(
+    db,
+    listId,
+    meta,
+    who.filter(
+      (p) => (versions.get(p.userId) ?? 0) !== (meta.versions[p.userId] ?? 0),
+    ),
+  );
   if (isVoting(meta)) {
     const [data, snapshot] = await Promise.all([
       getRunData<VotingData>(db, listId, meta, 'a'),
@@ -558,10 +606,7 @@ export function resultsRoutes({ db }: Deps) {
         );
       })
       .delete('/:id/results/tie', async (c) => {
-        const { list, k, meta } = await settling(
-          c.req.param('id'),
-          userOf(c),
-        );
+        const { list, k, meta } = await settling(c.req.param('id'), userOf(c));
         return c.json(
           await saveTie(
             list,

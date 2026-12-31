@@ -1196,7 +1196,11 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   and reversible. People can still change their rankings; results don't move.
   When rankings changed since, the owner sees "3 people changed their ranking
   since this run" and **Run again with latest rankings** (warns that results
-  can change for everyone; keeps locks). Live results: maybe later.
+  can change for everyone; keeps locks). Only real changes count: what a run
+  would read from that person's ranking differs (`backend/src/changed.ts`).
+  Adding or removing items alone counts nobody, though the app saves the
+  ranking again then; someone who was left out counts once they would be
+  included. The same holds in the voting modes. Live results: maybe later.
 - **Layout after a run:** results first; the mode picker, readiness, owner
   name and draft settings fold into a collapsed **Draft setup** section (open
   by default before the first run). A summary card: headline "7 items to 5

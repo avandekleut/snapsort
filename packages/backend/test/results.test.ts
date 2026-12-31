@@ -242,6 +242,30 @@ describe('draft: snapshots and seeds', () => {
     expect(later.changedSince).toBe(1);
   });
 
+  it('does not count a ranking saved again after items are added', async () => {
+    const s = await setup(3, { ownerRanks: false });
+    const [a, b, c] = s.ids as [string, string, string];
+    const one = await member(s, state([a, b, c]));
+    const two = await member(s, state([a, c, b]));
+    await run(s);
+    const view = async () =>
+      ownerResultsSchema.parse(
+        (await s.owner.json(`/api/lists/${s.listId}/results`)).body,
+      );
+    const added = await s.owner.json(`/api/lists/${s.listId}/items`, {
+      json: { items: sampleItems(2) },
+    });
+    expect(added.status).toBeLessThan(300);
+    const [d] = added.body.items.map((i: { id: string }) => i.id) as [string];
+    // The same state again, and the new items waiting to be placed.
+    await rank(one.b, s.listId, state([a, b, c]), 1);
+    await rank(two.b, s.listId, state([a, c, b], [d]), 1);
+    expect((await view()).changedSince).toBe(0);
+    // Placing a new item is a change.
+    await rank(one.b, s.listId, state([d, a, b, c]), 2);
+    expect((await view()).changedSince).toBe(1);
+  });
+
   it('keeps big runs in several rows and reads them back whole', async () => {
     const s = await setup(2, { ownerRanks: false });
     const ids = Array.from(
