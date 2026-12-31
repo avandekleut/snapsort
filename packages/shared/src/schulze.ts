@@ -1,6 +1,6 @@
 /**
- * Group ranking by the Schulze method, for Pick one and Pick top N (see "Round
- * mode: voting" in DESIGN.md).
+ * Group ranking by the Schulze method, its ties broken by head-to-head record,
+ * for Pick one and Pick top N (see "Round mode: voting" in DESIGN.md).
  *
  * Each person gives a ballot: what their ranking decides. Only decided pairs
  * are votes, so a half-finished ranking still counts for what it has settled.
@@ -63,6 +63,8 @@ export interface SchulzeEntry {
   tied: boolean;
   /** Other items it won head to head (more people for it than against). */
   beat: number;
+  /** Other items it lost to head to head. */
+  losses: number;
   /** Other items there are. */
   of: number;
 }
@@ -106,25 +108,61 @@ function tally(n: number, index: Map<string, number>, ballots: Ballot[]) {
   return d;
 }
 
-/**
- * Ranks the items from the ballots. An item beats another when its strongest
- * path to it (a chain of head-to-head wins, as strong as its weakest link) is
- * stronger than the path back. That relation has no cycles but isn't a weak
- * order (a and b tied, b and c tied, a still ahead of c), so the order is made
- * by repeatedly taking the items nothing else beats: they share a place.
- * Cost grows with the cube of the item count.
- */
+/** Ranks the items from the ballots (see `rankMatrix`). */
 export function schulze(
   itemIds: readonly string[],
   ballots: Ballot[],
 ): SchulzeResult {
-  const n = itemIds.length;
   const index = new Map(itemIds.map((id, i) => [id, i] as const));
-  const d = tally(n, index, ballots);
-  // Strongest paths (Floyd-Warshall): a link counts only where it is a win.
-  const p = Array.from({ length: n }, (_, i) =>
-    Int32Array.from(d[i]!, (v, j) => (i !== j && v > d[j]![i]! ? v : 0)),
+  return rankMatrix(itemIds, tally(itemIds.length, index, ballots));
+}
+
+/**
+ * A stored group ranking ranked again from its matrix, so a run made under an
+ * earlier rule reads as one made now. Anything else on an entry is kept.
+ */
+export function rerank<T extends { id: string }>(stored: {
+  order: T[];
+  matrix: number[][];
+}): { order: (T & SchulzeEntry)[]; matrix: number[][] } {
+  const byId = new Map(stored.order.map((o) => [o.id, o]));
+  const { order, matrix } = rankMatrix(
+    stored.order.map((o) => o.id),
+    stored.matrix,
   );
+  return {
+    order: order.map((o) => ({ ...byId.get(o.id)!, ...o })),
+    matrix,
+  };
+}
+
+/**
+ * Ranks the items from the head-to-head counts: `d[i][j]` people put item `i`
+ * above item `j`. An item beats another when its strongest path to it (a chain
+ * of head-to-head wins, as strong as its weakest link) is stronger than the
+ * path back. That relation has no cycles but isn't a weak order (a and b tied,
+ * b and c tied, a still ahead of c), so the order is made by repeatedly taking
+ * the items nothing else beats. Those taken together are ordered by more
+ * head-to-head wins, then fewer losses; only items level on both share a place.
+ * Cost grows with the cube of the item count.
+ */
+export function rankMatrix(
+  itemIds: readonly string[],
+  d: ArrayLike<ArrayLike<number>>,
+): SchulzeResult {
+  const n = itemIds.length;
+  const count = (i: number, j: number) => d[i]![j]!;
+  const beat = new Array<number>(n).fill(0);
+  const losses = new Array<number>(n).fill(0);
+  // Strongest paths (Floyd-Warshall): a link counts only where it is a win.
+  const p = Array.from({ length: n }, () => new Int32Array(n));
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      if (i === j || count(i, j) <= count(j, i)) continue;
+      p[i]![j] = count(i, j);
+      beat[i]!++;
+      losses[j]!++;
+    }
   for (let k = 0; k < n; k++) {
     const pk = p[k]!;
     for (let i = 0; i < n; i++) {
@@ -140,8 +178,11 @@ export function schulze(
     }
   }
   // Place the Schulze winners (items no other remaining item beats) first,
-  // then repeat on the rest. Winners are tied with each other; this is not
-  // the same as counting wins, because "no one beats either" isn't transitive.
+  // then repeat on the rest. Winners are tied as far as paths go; that is not
+  // the same as counting wins, because "no one beats either" isn't transitive,
+  // so their records only order them among themselves.
+  const record = (i: number, j: number) =>
+    beat[j]! - beat[i]! || losses[i]! - losses[j]!;
   const at: number[] = [];
   const groupOf: number[] = [];
   const left = new Set(Array.from({ length: n }, (_, i) => i));
@@ -151,23 +192,24 @@ export function schulze(
     );
     // A weak order always has a winner; guard anyway so a bug can't loop.
     const take = winners.length > 0 ? winners : [...left];
-    for (const i of take) {
+    take.sort(record);
+    take.forEach((i, k) => {
+      if (k > 0 && record(take[k - 1]!, i) !== 0) group++;
       at.push(i);
       groupOf.push(group);
       left.delete(i);
-    }
+    });
   }
   const order: SchulzeEntry[] = [];
   for (let k = 0; k < n; k++) {
     const i = at[k]!;
     const tiedWithPrev = k > 0 && groupOf[k - 1] === groupOf[k];
-    let beat = 0;
-    for (let j = 0; j < n; j++) if (i !== j && d[i]![j]! > d[j]![i]!) beat++;
     order.push({
       id: itemIds[i]!,
       place: tiedWithPrev ? order[k - 1]!.place : k + 1,
       tied: false,
-      beat,
+      beat: beat[i]!,
+      losses: losses[i]!,
       of: n - 1,
     });
   }
@@ -175,7 +217,7 @@ export function schulze(
     order[k]!.tied =
       (k > 0 && order[k - 1]!.place === order[k]!.place) ||
       (k + 1 < n && order[k + 1]!.place === order[k]!.place);
-  const matrix = at.map((i) => at.map((j) => d[i]![j]!));
+  const matrix = at.map((i) => at.map((j) => count(i, j)));
   const winner = order.find((o) => n > 1 && o.beat === o.of);
   return { order, matrix, condorcetWinner: winner?.id ?? null };
 }

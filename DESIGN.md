@@ -1293,13 +1293,19 @@ one group ranking, so switching between them or changing N needs no rerun.
    and is hard to game. Rejected: Borda (clone-sensitive, burying), instant
    runoff (wastes the pairwise data). Top N is the group's top N, not
    proportional (no STV).
+   **Ties Schulze leaves are broken by head-to-head record:** more wins first
+   (Copeland), then fewer losses. Schulze decides first; the record only orders
+   items it leaves level. A win or loss is a strict majority of the ballots that
+   decide that pair. With small groups many pairs split or are never compared,
+   so without this step items with very different records shared a place.
 2. **Partial rankings: count only decided pairs.** For each person, a pair
    counts when their ranking orders it, directly or by inference: a kept item
    beats every Not interested item; two Not interested items, or a pair not yet
    compared, are no vote. Uses the same **Include unfinished rankings** toggle
    as Draft (off by default). Unlike Draft, a swipe-only person counts (kept
    beats not interested); the people count says so. Copies are ignored.
-3. **Ties.** Ties away from the cut-off show as shared places ("tied 4th").
+3. **Ties.** Only items level on Schulze, wins and losses are tied. Ties away
+   from the cut-off show as shared places ("tied 4th").
    A tie at the cut-off (1st for Pick one, Nth for Pick top N) replaces the
    headline with "Tacos and Sushi are tied for 1st" and lets the owner **pick
    one of them** or **break the tie at random**; Pick top N can also **include
@@ -1309,7 +1315,8 @@ one group ranking, so switching between them or changing N needs no rerun.
    summary, setup folded below). Pick one: headline "<item> wins", subtitle
    "Beat every other option head to head" (or "Won the closest calls" when
    there is no Condorcet winner), run time and people count, not-counted line.
-   Then **Group ranking**: place, name, "beat 4 of 5"; tied places bracketed.
+   Then **Group ranking**: place, name, "3 wins, 1 loss"; tied places
+   bracketed.
    Tap a row for its head-to-head counts ("vs Tacos 5–2"), anonymous. Pick top
    N: headline "Your top 3", numbered list, a cut line, then "The rest (N)"
    folded.
@@ -1333,9 +1340,13 @@ one group ranking, so switching between them or changing N needs no rerun.
 beyond the text above:
 
 - **Schulze** is in `shared/src/schulze.ts` (tested first). Places come from
-  repeatedly taking the items nothing left beats; those share a place (1, 1, 3).
-  "beat k of m" counts head-to-head wins, not path wins. Items with no
+  repeatedly taking the items nothing left beats and ordering those by record
+  (more wins, then fewer losses); items level on both share a place (1, 1, 3).
+  "3 wins, 1 loss" counts head-to-head results, not path results. Items with no
   head-to-head information tie.
+- **Stored runs** are ranked again from their matrix whenever they are read
+  (`rerank`), so a run made before the record tie-break shows the new order
+  without a rerun. A settlement of a tie that no longer exists is ignored.
 - **Ballots** (`ballotOf`) are read from the saved ranking: placed items are in
   their order; kept items (including those still pending) beat Not interested
   items; the item being placed is better than what lies below its search range

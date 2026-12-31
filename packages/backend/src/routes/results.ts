@@ -19,6 +19,7 @@ import {
   type OwnerResults,
   type Received,
   type TieResolution,
+  rerank,
 } from 'shared';
 import { requireAccess, requireList } from '../access';
 import { rankingChanged, type Stored } from '../changed';
@@ -67,6 +68,19 @@ interface ResultData {
 
 interface VotingData {
   ranking: GroupRanking;
+}
+
+/**
+ * A stored voting run's data, ranked again from its matrix, so places and
+ * records follow the current rules whenever the run was made.
+ */
+async function votingData(
+  db: Db,
+  listId: string,
+  meta: VotingMeta,
+): Promise<VotingData> {
+  const { ranking } = await getRunData<VotingData>(db, listId, meta, 'a');
+  return { ranking: rerank(ranking) };
 }
 
 /** Everyone whose ranking could count: the members, and the owner when they rank too. */
@@ -143,7 +157,7 @@ export async function myResultsOf(
   const now = await candidatesOf(db, list);
   if (isVoting(meta)) {
     const [vdata, snapshot, gone] = await Promise.all([
-      getRunData<VotingData>(db, list.id, meta, 'a'),
+      votingData(db, list.id, meta),
       getRunData<VotingSnapshot>(db, list.id, meta, 's'),
       listGone(db, list.id),
     ]);
@@ -291,7 +305,7 @@ async function ownerView(
   );
   if (isVoting(meta)) {
     const [data, snapshot] = await Promise.all([
-      getRunData<VotingData>(db, listId, meta, 'a'),
+      votingData(db, listId, meta),
       getRunData<VotingSnapshot>(db, listId, meta, 's'),
     ]);
     const { chunks: _c, versions: _v, kind: _k, ...run } = meta;
@@ -536,7 +550,7 @@ export function resultsRoutes({ db }: Deps) {
     const meta = await getRunMeta(db, list.id);
     if (!meta || !isVoting(meta) || k === null)
       throw new ApiError(422, 'invalid_state', 'There is no tie to settle');
-    const data = await getRunData<VotingData>(db, list.id, meta, 'a');
+    const data = await votingData(db, list.id, meta);
     return { list, k, meta, order: data.ranking.order };
   }
 

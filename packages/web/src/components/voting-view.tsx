@@ -58,6 +58,10 @@ export function pickedWords(
   return `Your top ${cut.top.length}`;
 }
 
+/** "3 wins, 1 loss": an item's head-to-head record. */
+const recordOf = (e: VotingEntry) =>
+  `${e.beat} ${e.beat === 1 ? 'win' : 'wins'}, ${e.losses} ${e.losses === 1 ? 'loss' : 'losses'}`;
+
 interface Group {
   place: number;
   entries: VotingEntry[];
@@ -97,7 +101,7 @@ function Row({
         </span>
       )}
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-        beat {entry.beat} of {entry.of}
+        {recordOf(entry)}
       </span>
     </>
   );
@@ -106,7 +110,7 @@ function Row({
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`${entry.label}, ${ordinal(entry.place)}, beat ${entry.beat} of ${entry.of}, head to head`}
+      aria-label={`${entry.label}, ${ordinal(entry.place)}, ${recordOf(entry)} head to head`}
       className={cn(cls, 'cursor-pointer hover:bg-accent')}
     >
       {body}
@@ -117,7 +121,7 @@ function Row({
 }
 
 /**
- * The group ranking: place, name and "beat k of m", tied places in a bracket.
+ * The group ranking: place, name and record, tied places in a bracket.
  * With a top-N cut, a line after the last one inside and the rest folded.
  * `onOpen` (owner) makes a row open its head-to-head counts.
  */
@@ -279,8 +283,7 @@ export function HeadToHeadSheet({
               {entry.label}
             </h2>
             <p className="text-sm text-muted-foreground">
-              {ordinal(entry.place)} · beat {entry.beat} of {entry.of} head to
-              head
+              {ordinal(entry.place)} · {recordOf(entry)} head to head
             </p>
           </div>
           <Button

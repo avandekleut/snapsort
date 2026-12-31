@@ -650,6 +650,7 @@ export const votingEntrySchema = z.object({
   place: z.number().int().min(1),
   tied: z.boolean(),
   beat: z.number().int().min(0),
+  losses: z.number().int().min(0),
   of: z.number().int().min(0),
 });
 export type VotingEntry = z.infer<typeof votingEntrySchema>;

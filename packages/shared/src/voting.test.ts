@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cutOf, seededPick, tieChoices, type TieResolution } from './voting';
-import type { SchulzeEntry } from './schulze';
+import { schulze, type Ballot, type SchulzeEntry } from './schulze';
 
 /** Entries from places: [id, place]. */
 const entries = (...xs: [string, number][]): SchulzeEntry[] =>
@@ -9,6 +9,7 @@ const entries = (...xs: [string, number][]): SchulzeEntry[] =>
     place,
     tied: xs.some(([, p], j) => j !== i && p === place),
     beat: 0,
+    losses: 0,
     of: xs.length - 1,
   }));
 
@@ -78,6 +79,44 @@ describe('cutOf', () => {
   it('a cut past the end takes everything', () => {
     const o = entries(['a', 1], ['b', 2]);
     expect(cutOf(o, 5, []).top).toEqual(['a', 'b']);
+  });
+});
+
+describe('the cut of a ranking with its Schulze ties broken', () => {
+  const full = (ranked: string): Ballot => ({
+    ranked: [...ranked],
+    waiting: [],
+    out: [],
+    placing: null,
+  });
+  // a beats c; a and b split, as do b and c. a's record settles it.
+  const broken = schulze(['b', 'a', 'c'], [full('acb'), full('bac')]).order;
+  // a and b both beat c and split each other: nothing to tell them apart.
+  const even = schulze(['a', 'b', 'c'], [full('abc'), full('bac')]).order;
+
+  it('Pick one asks only about a dead heat', () => {
+    expect(cutOf(broken, 1, [])).toMatchObject({ top: ['a'], tie: null });
+    expect(cutOf(even, 1, []).tie).toEqual({
+      ids: ['a', 'b'],
+      place: 1,
+      need: 1,
+    });
+  });
+
+  it('Pick top N asks only about a dead heat', () => {
+    expect(cutOf(broken, 2, [])).toMatchObject({
+      top: ['a', 'b'],
+      tie: null,
+    });
+    expect(cutOf(even, 2, []).tie).toBeNull();
+  });
+
+  it('ignores a settlement of a tie that the record now breaks', () => {
+    expect(cutOf(broken, 1, [res(1, ['a', 'b'], ['b'])])).toEqual({
+      top: ['a'],
+      tie: null,
+      resolution: null,
+    });
   });
 });
 

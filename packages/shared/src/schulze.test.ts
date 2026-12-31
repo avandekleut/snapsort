@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ballotHasVotes,
   ballotOf,
+  rankMatrix,
+  rerank,
   schulze,
   type Ballot,
   type SchulzeResult,
@@ -95,12 +97,6 @@ describe('schulze', () => {
     expect(r.order.map((o) => o.tied)).toEqual([false, true, true, false]);
   });
 
-  it('ties items nobody beats even when a third is behind only one of them', () => {
-    // a beats c 2-0; a and b tie 1-1; b and c tie 1-1.
-    const r = schulze(['a', 'b', 'c'], [full('acb'), full('bac')]);
-    expect(places(r)).toEqual({ a: 1, b: 1, c: 3 });
-  });
-
   it('ignores copies: the ballot only lists each item once', () => {
     const r = schulze(['a', 'b'], [full('ab')]);
     expect(r.order[0]!.id).toBe('a');
@@ -114,6 +110,102 @@ describe('schulze', () => {
   it('with no ballots every item is tied', () => {
     const r = schulze(['a', 'b'], []);
     expect(r.order.map((o) => o.place)).toEqual([1, 1]);
+  });
+});
+
+/** A matrix of `ids` where each [winner, loser, for] is a win, `for` of 10 people. */
+const matrixOf = (ids: string[], ...wins: [string, string, number][]) => {
+  const m = ids.map(() => ids.map(() => 0));
+  for (const [a, b, n] of wins) {
+    m[ids.indexOf(a)]![ids.indexOf(b)] = n;
+    m[ids.indexOf(b)]![ids.indexOf(a)] = 10 - n;
+  }
+  return m;
+};
+
+const record = (r: SchulzeResult, id: string) => {
+  const e = r.order.find((o) => o.id === id)!;
+  return [e.beat, e.losses];
+};
+
+describe('breaking Schulze ties by head-to-head record', () => {
+  it('puts the one with more wins first', () => {
+    // a beats c 2-0; a and b tie 1-1; b and c tie 1-1. Schulze ties a and b.
+    const r = schulze(['b', 'a', 'c'], [full('acb'), full('bac')]);
+    expect(order(r)).toEqual(['a', 'b', 'c']);
+    expect(places(r)).toEqual({ a: 1, b: 2, c: 3 });
+    expect(r.order.map((o) => o.tied)).toEqual([false, false, false]);
+    expect(record(r, 'a')).toEqual([1, 0]);
+    expect(record(r, 'b')).toEqual([0, 0]);
+    expect(record(r, 'c')).toEqual([0, 1]);
+    // The matrix follows the new order.
+    expect(wins(r, 'a', 'c')).toEqual([2, 0]);
+  });
+
+  it('with wins equal, puts the one with fewer losses first', () => {
+    // b, c and d are an even cycle; a beats e. Schulze ties a, b, c and d.
+    const ids = ['b', 'c', 'd', 'a', 'e'];
+    const r = rankMatrix(
+      ids,
+      matrixOf(ids, ['b', 'c', 7], ['c', 'd', 7], ['d', 'b', 7], ['a', 'e', 7]),
+    );
+    expect(places(r)).toEqual({ a: 1, b: 2, c: 2, d: 2, e: 5 });
+    expect(record(r, 'a')).toEqual([1, 0]);
+    expect(record(r, 'b')).toEqual([1, 1]);
+  });
+
+  it('leaves a dead heat tied', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    const r = rankMatrix(ids, matrixOf(ids, ['a', 'c', 8], ['b', 'd', 8]));
+    expect(places(r)).toEqual({ a: 1, b: 1, c: 3, d: 3 });
+    expect(r.order.every((o) => o.tied)).toBe(true);
+  });
+
+  it('never reorders what Schulze has decided', () => {
+    // a > b > c > a: a's path to c is the stronger one, though c has more wins.
+    const ids = ['a', 'b', 'c', 'd'];
+    const r = rankMatrix(
+      ids,
+      matrixOf(
+        ids,
+        ['a', 'b', 9],
+        ['b', 'c', 8],
+        ['b', 'd', 8],
+        ['c', 'a', 6],
+        ['c', 'd', 7],
+      ),
+    );
+    expect(order(r)).toEqual(['a', 'b', 'c', 'd']);
+    expect(r.order.map((o) => o.place)).toEqual([1, 2, 3, 4]);
+    expect(record(r, 'a')).toEqual([1, 1]);
+    expect(record(r, 'c')).toEqual([2, 1]);
+  });
+
+  it('re-ranks a stored ranking, keeping the labels', () => {
+    // As stored before the tie-break: a and b share first, no loss counts.
+    const stored = {
+      order: ['b', 'a', 'c'].map((id) => ({
+        id,
+        label: id.toUpperCase(),
+        place: id === 'c' ? 3 : 1,
+        tied: id !== 'c',
+        beat: id === 'a' ? 1 : 0,
+        of: 2,
+      })),
+      matrix: [
+        [0, 1, 1],
+        [1, 0, 2],
+        [1, 0, 0],
+      ],
+    };
+    const r = rerank(stored);
+    expect(r.order.map((o) => [o.label, o.place, o.losses])).toEqual([
+      ['A', 1, 0],
+      ['B', 2, 0],
+      ['C', 3, 1],
+    ]);
+    expect(r.matrix[0]).toEqual([0, 1, 2]);
+    expect(rerank(r)).toEqual(r);
   });
 });
 

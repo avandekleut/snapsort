@@ -302,19 +302,39 @@ describe('voting: ties at the cut-off', () => {
 
 describe('voting: rerun and what people see', () => {
   it('reruns with the latest rankings and keeps a settlement that still holds', async () => {
+    const s = await setup(4);
+    const [a, b, c, d] = s.ids as [string, string, string, string];
+    const p1 = await member(s, state([a, b, c, d]));
+    await member(s, state([b, a, c, d]));
+    await run(s);
+    await tie(s, { how: 'picked', itemIds: [a] });
+    // p1 swaps their last two: a and b are still level on everything.
+    await rank(p1.b, s, state([a, b, d, c]), 1);
+    expect((await view(s)).changedSince).toBe(1);
+    const again = ownerResultsSchema.parse((await run(s)).body);
+    expect(again.changedSince).toBe(0);
+    expect(again.voting!.run.resolutions).toHaveLength(1);
+  });
+
+  it('drops a settlement when a rerun leaves the record to break the tie', async () => {
     const s = await setup(3);
     const [a, b, c] = s.ids as [string, string, string];
     const p1 = await member(s, state([a, b, c]));
     await member(s, state([b, a, c]));
     await run(s);
-    await tie(s, { how: 'picked', itemIds: [a] });
-    // Someone reorders c above... c: both third still; p1 swaps b and c.
+    await tie(s, { how: 'picked', itemIds: [b] });
+    // a and b still split, but now only a beats c.
     await rank(p1.b, s, state([a, c, b]), 1);
-    expect((await view(s)).changedSince).toBe(1);
     const again = ownerResultsSchema.parse((await run(s)).body);
-    expect(again.changedSince).toBe(0);
-    // a vs b is still 1-1, so the settlement for the top place stays.
-    expect(again.voting!.run.resolutions).toHaveLength(1);
+    expect(again.voting!.run.resolutions).toEqual([]);
+    expect(
+      again.voting!.ranking.order.map((o) => [o.id, o.place, o.beat, o.losses]),
+    ).toEqual([
+      [a, 1, 1, 0],
+      [b, 2, 0, 0],
+      [c, 3, 0, 1],
+    ]);
+    expect((await tie(s, { how: 'random' })).status).toBe(422);
   });
 
   it('does not count a ranking saved again after items are added', async () => {
