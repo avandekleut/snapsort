@@ -18,7 +18,7 @@ describe('sample photo credits', () => {
     const doc = readFileSync(
       path('../../../../docs/sample-photo-credits.md'),
       'utf8',
-    );
+    ).replace(/ +/g, ' '); // Prettier pads the table's cells.
     for (const p of PHOTO_CREDITS)
       expect(doc).toContain(
         `| ${p.picture}.webp | ${p.author} | ${p.licence} | <${p.source}> |`,

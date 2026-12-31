@@ -29,7 +29,10 @@ describe('sample lists', () => {
       { id: 'y', name: 'My own list' },
     ]);
     expect(deleted).toEqual(['x']);
-    expect(created).toEqual(['Weekend plans (sample)', 'Cities to visit (sample)']);
+    expect(created).toEqual([
+      'Weekend plans (sample)',
+      'Cities to visit (sample)',
+    ]);
     vi.doUnmock('@/lib/lists');
   });
 });
