@@ -64,9 +64,6 @@ export function ItemRow({
           label={item.label}
           unnamed={isUnnamed(item)}
           onName={onName}
-          // Two lines still fit the compact row's 40px. A large row has the
-          // height for a hint that wraps; a compact one with details hasn't.
-          wrap={size === 'large' || !details}
           // A large row can be dragged by the space above and below.
           dragRoom={size === 'compact'}
           className={
@@ -75,7 +72,9 @@ export function ItemRow({
                 ? 'min-h-10'
                 : 'h-10'
               : size === 'compact'
-                ? 'h-6 flex-nowrap'
+                ? // "Add a name" stays beside "Item N"; a two-line name
+                  // makes the row taller.
+                  'min-h-6 flex-nowrap'
                 : 'min-h-6'
           }
         />

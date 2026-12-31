@@ -26,7 +26,6 @@ export function ItemNameField({
   label,
   unnamed,
   onName,
-  wrap = false,
   dragRoom = true,
   className,
 }: {
@@ -34,8 +33,6 @@ export function ItemNameField({
   label: string;
   unnamed: boolean;
   onName: (name: string) => void;
-  /** Show a long name on two lines while it isn't being typed in. */
-  wrap?: boolean;
   /** Keep room to the right, to drag the row by. */
   dragRoom?: boolean;
   className?: string;
@@ -45,8 +42,9 @@ export function ItemNameField({
   const gaveUp = useRef(false);
   const stopWatching = useRef<() => void>(undefined);
   const value = draft ?? (unnamed ? '' : label);
-  // An input can't wrap: the copy of the text below shows instead of it.
-  const wraps = wrap && !unnamed;
+  // A long name shows on two lines while it isn't being typed in. An input
+  // can't wrap, so the copy of the text below shows instead of it.
+  const wraps = !unnamed;
 
   function keyDown(e: KeyboardEvent<HTMLInputElement>) {
     const field = e.currentTarget;
@@ -80,8 +78,8 @@ export function ItemNameField({
           className,
         )}
       >
-        {/* A copy of the text gives the field its width, and, where the name
-            wraps, is what shows until the field takes the cursor. */}
+        {/* A copy of the text gives the field its width, and, for a name, is
+            what shows until the field takes the cursor. */}
         <span
           className={cn(
             'grid min-w-0 grid-cols-1 items-center',
