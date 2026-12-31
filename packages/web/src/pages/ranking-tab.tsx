@@ -219,6 +219,18 @@ export function RankingTab({
 
   const empty = list.items.length < 2;
   const percent = Math.round(progress(list.sort) * 100);
+  // Something is waiting on this person: start, continue or place new items.
+  const toDo =
+    !!list.triage || (started ? !done || unplaced.length > 0 : !empty);
+  // Below the card that asks for it, and on top when nothing does.
+  const resultsCard = (!isOwner ||
+    (list.settings.ownerRanks && myResults?.shared)) && (
+    <MyResultsCard
+      list={list}
+      results={myResults}
+      finished={started && done && unplaced.length === 0}
+    />
+  );
 
   return (
     <div
@@ -231,13 +243,7 @@ export function RankingTab({
         e.preventDefault();
       }}
     >
-      {(!isOwner || (list.settings.ownerRanks && myResults?.shared)) && (
-        <MyResultsCard
-          list={list}
-          results={myResults}
-          finished={started && done && unplaced.length === 0}
-        />
-      )}
+      {!toDo && resultsCard}
 
       {!started &&
         (empty ? (
@@ -354,6 +360,8 @@ export function RankingTab({
           </div>
         </div>
       )}
+
+      {toDo && resultsCard}
 
       {started && !isOwner && done && unplaced.length === 0 && (
         <MemberDonePrompt listId={list.id} />

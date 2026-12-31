@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Shuffle, X } from 'lucide-react';
+import { Check, Shuffle, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -7,6 +7,7 @@ import {
   type TieResolution,
   type VotingEntry,
 } from 'shared';
+import { FoldToggle } from '@/components/fold-toggle';
 import { ordinal } from '@/components/rank-chip';
 import { Button } from '@/components/ui/button';
 import { messageOf } from '@/lib/api';
@@ -221,20 +222,9 @@ export function GroupRankingList({
               : `Top ${cut.top.length}`}
             <span className="h-px flex-1 bg-primary/50" />
           </p>
-          <button
-            type="button"
-            aria-expanded={showRest}
-            onClick={() => setShowRest((x) => !x)}
-            className="flex min-h-11 cursor-pointer items-center gap-1 self-start text-sm font-medium text-muted-foreground hover:text-foreground"
-          >
-            <ChevronRight
-              className={cn(
-                'size-4 transition-transform',
-                showRest && 'rotate-90',
-              )}
-            />
+          <FoldToggle open={showRest} onToggle={() => setShowRest((x) => !x)}>
             The rest ({rest.length})
-          </button>
+          </FoldToggle>
           {showRest && (
             <ul className="flex flex-col divide-y rounded-lg border bg-card">
               {list(rest)}
@@ -497,17 +487,9 @@ export function ByPerson({
   if (people.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((x) => !x)}
-        className="flex min-h-11 cursor-pointer items-center gap-1 self-start text-sm font-medium text-muted-foreground hover:text-foreground"
-      >
-        <ChevronRight
-          className={cn('size-4 transition-transform', open && 'rotate-90')}
-        />
+      <FoldToggle open={open} onToggle={() => setOpen((x) => !x)}>
         By person
-      </button>
+      </FoldToggle>
       {open && (
         <ul className="flex flex-col gap-2">
           {people.map((p, i) => (

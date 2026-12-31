@@ -171,7 +171,10 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   ranking. A card on top, primary button bottom right: "Not started · about C
   comparisons" with **Start ranking**; "N% ranked · K of M placed" with
   **Continue** (also for an unfinished pass, a rank-again run and "N new items
-  to place" with **Place them**). Below: the ranking so far, or the full
+  to place" with **Place them**). Shared results (the participant card, and
+  the owner's own when they rank) sit above this when there is nothing to do,
+  and below it when there is, so the action is on the first screen. Then: the
+  ranking so far, or the full
   results once done (drag to reorder, item sheet with Rank again, Move to, Not
   interested; Rank it / Keep on Not interested rows; Select). These only change
   this person's own ranking. A list with under 2 items shows the owner "Add at
@@ -1245,8 +1248,9 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
   covers who ranked what.
 - **Participants:** before results are shared, "Ranked. The draft hasn't run
   yet. You'll get 2 items." After: "You got" with their items and ranks on
-  top, then "See everyone's results" when allowed, then their ranking with the
-  items they got marked.
+  top (under the action card when something is waiting on them), then "See
+  everyone's results" (folded) when allowed, then their ranking with the items
+  they got marked.
 - **Built (first pass, 2026-12-27):** the tab and gear, mode picker (Pick one
   and Pick top N disabled, "Coming soon"; enabled on 2026-12-28), explainer, readiness card with Copy
   reminder (with the list's invite link), draft settings (`settings.draft`: `items` one / upTo /
@@ -1322,7 +1326,8 @@ one group ranking, so switching between them or changing N needs no rerun.
    folded.
 5. **Participants** (after Share): "The group picked <item>" (or the
    shortlist), one personal line ("Your #1, Thai, came 3rd"), then the group
-   ranking read-only. Everyone sees the winner and group ranking once shared;
+   ranking read-only, folded behind "See group ranking (N)". A card asking
+   them to start, continue or place new items goes above all of this. Everyone sees the winner and group ranking once shared;
    **Show everyone's rankings** only controls a By person view of individual
    rankings.
 6. **Settings.** N (number field, default 3; changing it re-cuts, no rerun).
@@ -1380,8 +1385,8 @@ beyond the text above:
   ("3 people (1 only swiped)") and Run. The owner sees a headline or the tie
   card, the Share card, the group ranking (tied brackets, cut line, folded "The
   rest"; tap a row for anonymous head-to-head counts) and By person. People see
-  "The group picked X" or the shortlist, "Your #1, Thai, came 3rd", the group
-  ranking, and By person only when allowed. Draft-only settings are hidden.
+  "The group picked X" or the shortlist, "Your #1, Thai, came 3rd", the folded
+  group ranking, and By person only when allowed. Draft-only settings are hidden.
 
 ## Stack
 

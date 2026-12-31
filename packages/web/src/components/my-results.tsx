@@ -1,6 +1,6 @@
-import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import type { MyResults } from 'shared';
+import { FoldToggle } from '@/components/fold-toggle';
 import { ReceivedList } from '@/components/results-view';
 import { ordinal } from '@/components/rank-chip';
 import {
@@ -11,7 +11,6 @@ import {
   resolutionText,
 } from '@/components/voting-view';
 import type { List } from '@/lib/lists';
-import { cn } from '@/lib/utils';
 
 /** What a participant is told before the draft is shared: ranked, not run yet. */
 function waitingText(list: List): string | null {
@@ -22,7 +21,7 @@ function waitingText(list: List): string | null {
 }
 
 /**
- * The card at the top of a participant's Ranking tab. Before the owner shares
+ * The results card on a participant's Ranking tab. Before the owner shares
  * results: "Ranked. The draft hasn't run yet." (once they've finished). After:
  * what they got with each item's rank, and everyone's when allowed.
  */
@@ -75,20 +74,9 @@ export function MyResultsCard({
       </div>
       {results.everyone && (
         <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            aria-expanded={showAll}
-            onClick={() => setShowAll((x) => !x)}
-            className="flex min-h-11 cursor-pointer items-center gap-1 self-start text-sm font-medium text-muted-foreground hover:text-foreground"
-          >
-            <ChevronRight
-              className={cn(
-                'size-4 transition-transform',
-                showAll && 'rotate-90',
-              )}
-            />
+          <FoldToggle open={showAll} onToggle={() => setShowAll((x) => !x)}>
             See everyone’s results
-          </button>
+          </FoldToggle>
           {showAll && (
             <ul className="flex flex-col gap-2">
               {results.everyone.people.map((p) => (
@@ -116,8 +104,9 @@ export function MyResultsCard({
   );
 }
 
-/** Pick one and Pick top N for a person: the group's pick, their own favourite's place, the ranking. */
+/** Pick one and Pick top N for a person: the group's pick, their own favourite's place, the ranking folded. */
 function VotingCard({ list, results }: { list: List; results: MyResults }) {
+  const [showRanking, setShowRanking] = useState(false);
   const v = results.voting!;
   const mode = list.settings.mode === 'topN' ? 'topN' : 'pickOne';
   const cut = cutFor(v.ranking, mode, list.settings.topN, v.run.resolutions);
@@ -175,8 +164,12 @@ function VotingCard({ list, results }: { list: List; results: MyResults }) {
           )
         )}
       </div>
-      <h3 className="text-sm font-medium">Group ranking</h3>
-      <GroupRankingList ranking={v.ranking} mode={mode} cut={cut} />
+      <FoldToggle open={showRanking} onToggle={() => setShowRanking((x) => !x)}>
+        See group ranking ({v.ranking.order.length})
+      </FoldToggle>
+      {showRanking && (
+        <GroupRankingList ranking={v.ranking} mode={mode} cut={cut} />
+      )}
       {v.byPerson && <ByPerson people={v.byPerson} />}
     </section>
   );
