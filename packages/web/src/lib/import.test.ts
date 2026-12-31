@@ -3,6 +3,7 @@ import {
   buildItems,
   decodeText,
   guessRoles,
+  importNotes,
   isSpreadsheetFile,
   needsColumns,
   parseLines,
@@ -23,6 +24,51 @@ describe('parseLines', () => {
   it('takes a trailing link as the image', () => {
     expect(parseLines('Fuji apple, https://x.test/fuji.jpg')).toEqual([
       { label: 'Fuji apple', image: 'https://x.test/fuji.jpg' },
+    ]);
+  });
+});
+
+describe('importNotes', () => {
+  const header = ['Name', 'Quantity'];
+  const roles = ['name', 'copies'] as const;
+  const notes = (body: string[][]) => importNotes(header, body, [...roles]);
+
+  it('says nothing when every row is taken as written', () => {
+    expect(
+      notes([
+        ['A', '2'],
+        ['B', ''],
+      ]),
+    ).toEqual([]);
+  });
+
+  it('counts rows with no name and copies it can’t take', () => {
+    expect(
+      notes([
+        ['', '2'],
+        ['B', 'x'],
+        ['C', '0'],
+        ['D', '100000'],
+      ]),
+    ).toEqual([
+      '1 row skipped: no name',
+      '1 row’s copies wasn’t a number, so it’s 1',
+      '1 row’s copies was under 1, so it’s 1',
+      expect.stringMatching(/^1 row’s copies was over \d+, so it’s \d+$/),
+    ]);
+  });
+
+  it('counts in the plural', () => {
+    expect(
+      notes([
+        ['', '1'],
+        ['', '1'],
+        ['B', 'x'],
+        ['C', 'y'],
+      ]),
+    ).toEqual([
+      '2 rows skipped: no name',
+      '2 rows’ copies weren’t numbers, so they’re 1',
     ]);
   });
 });

@@ -3,7 +3,7 @@ import { ColumnPicker } from '@/components/column-picker';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui/button';
 import { messageOf } from '@/lib/api';
-import { buildItems, type Table } from '@/lib/import';
+import { buildItems, importNotes, type Table } from '@/lib/import';
 import type { NewItem } from '@/lib/lists';
 
 /**
@@ -27,6 +27,7 @@ export function ImportSheet({
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const items = buildItems(table.header, table.body, table.roles);
+  const notes = importNotes(table.header, table.body, table.roles);
 
   async function add() {
     setAdding(true);
@@ -48,6 +49,13 @@ export function ImportSheet({
         count={items.length}
         onChange={(roles) => setTable({ ...table, roles })}
       />
+      {notes.length > 0 && (
+        <ul role="status" className="text-sm">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

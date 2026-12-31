@@ -200,7 +200,11 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   an "Added N items" undo toast. One with more columns opens a sheet
   (`components/import-sheet.tsx`) with the column roles and its own Add button.
   "Only names" (`needsColumns` in `lib/import.ts`) means every other column is
-  empty or says the same thing in every row. A file that can't be read, or has
+  empty or says the same thing in every row. The sheet also says what will be
+  skipped or changed ("1 row skipped: no name", "1 row's copies wasn't a
+  number, so it's 1"; also copies under 1 or over the limit), and a file with
+  such rows opens it even with only names; nothing blocks adding
+  (`importNotes`). A file that can't be read, or has
   no items, says why in the error toast. From 2 items, **Start ranking** sits under the list until ranking has
   started (in the page, not a fixed bar).
 - **Item rows** (agreed 2026-12-30, `components/item-row.tsx`): every row is

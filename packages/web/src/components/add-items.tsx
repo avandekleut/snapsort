@@ -15,6 +15,7 @@ import { messageOf } from '@/lib/api';
 import { isImageFile, prepareImage, previewUrls } from '@/lib/images';
 import {
   buildItems,
+  importNotes,
   isSpreadsheetFile,
   needsColumns,
   parseLines,
@@ -307,7 +308,13 @@ export function AddItems({
     setReading(true);
     try {
       const read = await readFile(file);
-      if (read.kind === 'table' && needsColumns(read.table)) {
+      // Anything skipped or changed is said in the sheet, before adding.
+      if (
+        read.kind === 'table' &&
+        (needsColumns(read.table) ||
+          importNotes(read.table.header, read.table.body, read.table.roles)
+            .length > 0)
+      ) {
         setImporting({ name: file.name, table: read.table });
         return;
       }

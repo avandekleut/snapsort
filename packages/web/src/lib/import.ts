@@ -154,6 +154,50 @@ export function buildItems(
     .filter((item) => item.label);
 }
 
+const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`);
+
+/**
+ * What `buildItems` changes or leaves out, in words for the person: rows with
+ * no name, and copies it can't take as written. An empty Copies cell is 1
+ * copy and needs no word.
+ */
+export function importNotes(
+  header: string[],
+  body: string[][],
+  roles: Role[],
+): string[] {
+  if (!roles.includes('name')) return [];
+  const copiesColumn = roles.indexOf('copies');
+  const max = LIMITS.copiesPerItem;
+  let unnamed = 0;
+  let words = 0;
+  let low = 0;
+  let high = 0;
+  for (const row of body) {
+    if (buildItems(header, [row], roles).length === 0) {
+      unnamed++;
+      continue;
+    }
+    const value = copiesColumn === -1 ? '' : (row[copiesColumn] ?? '');
+    if (!value) continue;
+    const n = Number(value);
+    if (Number.isNaN(n)) words++;
+    else if (n < 1) low++;
+    else if (n > max) high++;
+  }
+  const notes: string[] = [];
+  if (unnamed) notes.push(`${rows(unnamed)} skipped: no name`);
+  const copies = (n: number, one: string, many: string, now: number) =>
+    n === 1
+      ? `1 row’s copies ${one}, so it’s ${now}`
+      : `${n} rows’ copies ${many}, so they’re ${now}`;
+  if (words) notes.push(copies(words, 'wasn’t a number', 'weren’t numbers', 1));
+  if (low) notes.push(copies(low, 'was under 1', 'were under 1', 1));
+  if (high)
+    notes.push(copies(high, `was over ${max}`, `were over ${max}`, max));
+  return notes;
+}
+
 /** Columns with something in at least one row. */
 const usedColumns = (body: string[][]) => {
   const width = Math.max(0, ...body.map((row) => row.length));
