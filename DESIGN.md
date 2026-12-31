@@ -292,6 +292,10 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
 - No pencil on the list page; the only gear is Settings in the title row. The compare
   screen keeps its own gear for mid-ranking settings (sidebar, narrow down,
   re-sort).
+- **Dead ends** (`components/dead-end.tsx`): an address with no page says
+  "There's no page at this address.", and a list that can't be found (on its
+  page or the ranking screen) says "That list doesn't exist or was deleted."
+  Both stay put, with a **Your lists** button and the privacy and source links.
 - **New list** asks only for a name, creates the list and opens its Items tab.
   Home shows a list with no items as "No items yet". Otherwise each row, own or
   shared, says "not started" (nothing placed, waiting, thrown out or in a pass,

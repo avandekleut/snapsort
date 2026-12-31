@@ -7,6 +7,8 @@ import {
   redirect,
   useRouterState,
 } from '@tanstack/react-router';
+import { DeadEnd } from './components/dead-end';
+import { Footer } from './components/footer';
 import { ToastHost } from './components/toast-host';
 import { UserMenu } from './components/user-menu';
 import { AccountPage } from './pages/account';
@@ -16,34 +18,18 @@ import { ListPage } from './pages/list-page';
 import { NewListPage } from './pages/new-list';
 import { PrivacyPage } from './pages/privacy';
 import { RankPage } from './pages/rank';
-import { SOURCE_URL } from '@/lib/source-url';
 
 /**
  * A small privacy link at the foot of the pages strangers land on (home, a
  * join link, sign-in), so it can be read before giving an email or joining.
  * Elsewhere it is in the account menu. The source link sits beside it.
  */
-function Footer() {
+function LandingFooter() {
   const shown = useRouterState({
     select: (s) =>
       /^\/(j\/[^/]+|join\/[^/]+|account)?\/?$/.test(s.location.pathname),
   });
-  if (!shown) return null;
-  return (
-    <footer className="mt-auto flex shrink-0 justify-center gap-4 pt-10 text-xs text-muted-foreground">
-      <Link to="/privacy" className="hover:text-foreground hover:underline">
-        Privacy
-      </Link>
-      <a
-        href={SOURCE_URL}
-        target="_blank"
-        rel="noreferrer"
-        className="hover:text-foreground hover:underline"
-      >
-        Source on GitHub
-      </a>
-    </footer>
-  );
+  return shown ? <Footer /> : null;
 }
 
 const rootRoute = createRootRoute({
@@ -67,13 +53,11 @@ const rootRoute = createRootRoute({
         <UserMenu />
       </header>
       <Outlet />
-      <Footer />
+      <LandingFooter />
       <ToastHost />
     </div>
   ),
-  notFoundComponent: () => (
-    <p className="py-10 text-muted-foreground">Nothing here.</p>
-  ),
+  notFoundComponent: () => <DeadEnd>There’s no page at this address.</DeadEnd>,
 });
 
 const homeRoute = createRoute({

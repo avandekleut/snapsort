@@ -1,8 +1,8 @@
-import { Navigate } from '@tanstack/react-router';
+import { DeadEnd } from '@/components/dead-end';
 import { Button } from '@/components/ui/button';
 import type { LoadStatus } from '@/lib/lists';
 
-/** What a page shows instead of its list: loading, a way to retry, or back home if it's gone. */
+/** What a page shows instead of its list: loading, a way to retry, or that it's gone. */
 export function LoadGate({
   status,
   retry,
@@ -10,7 +10,8 @@ export function LoadGate({
   status: LoadStatus;
   retry: () => void;
 }) {
-  if (status === 'missing') return <Navigate to="/" />;
+  if (status === 'missing')
+    return <DeadEnd>That list doesn’t exist or was deleted.</DeadEnd>;
   if (status === 'error')
     return (
       <main
