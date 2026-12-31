@@ -1,4 +1,4 @@
-import { LIMITS, toDetails } from 'shared';
+import { LIMITS, uniqueDetails } from 'shared';
 import type { NewItem } from './lists';
 
 const LABEL_HEADERS = ['name', 'label', 'title', 'item'];
@@ -139,7 +139,7 @@ export function buildItems(
       const copies =
         copiesColumn === -1 ? NaN : Math.floor(Number(row[copiesColumn]));
       if (copies >= 1) item.copies = Math.min(copies, LIMITS.copiesPerItem);
-      const details = toDetails(
+      const details = uniqueDetails(
         detailColumns
           .filter(({ column }) => row[column])
           .slice(0, LIMITS.detailsPerItem)

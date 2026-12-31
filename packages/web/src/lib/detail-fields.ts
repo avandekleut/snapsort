@@ -1,4 +1,4 @@
-import { detailsSize, LIMITS, toDetails, type Details } from 'shared';
+import { detailsSize, LIMITS, uniqueDetails, type Details } from 'shared';
 
 /** One row of the item editor's details, as typed. */
 export interface Field {
@@ -19,7 +19,7 @@ export function fieldsToDetails(fields: readonly Field[]): Details | null {
       f.value.trim().slice(0, LIMITS.detailValue),
     ])
     .filter(([k, v]) => k && v);
-  const out = toDetails(pairs).slice(0, LIMITS.detailsPerItem);
+  const out = uniqueDetails(pairs).slice(0, LIMITS.detailsPerItem);
   return out.length ? out : null;
 }
 

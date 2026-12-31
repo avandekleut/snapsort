@@ -22,7 +22,10 @@ describe('lists', () => {
         {
           label: 'Castle',
           copies: 3,
-          details: { Set: '10', Category: 'Icons' },
+          details: [
+            ['Set', '10'],
+            ['Category', 'Icons'],
+          ],
         },
         { label: 'Ship', image: 'https://example.test/ship.png' },
       ],
@@ -123,7 +126,7 @@ describe('lists', () => {
 
     const edit = await alice.json(`/api/lists/${list.id}/items/${id}`, {
       method: 'PATCH',
-      json: { label: 'Renamed', copies: 5, details: { a: 'hi' } },
+      json: { label: 'Renamed', copies: 5, details: [['a', 'hi']] },
     });
     expect(edit.body.item).toMatchObject({
       label: 'Renamed',

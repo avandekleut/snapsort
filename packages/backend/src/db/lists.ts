@@ -10,7 +10,6 @@ import {
 import {
   defaultListSettings,
   LIMITS,
-  toDetails,
   type Details,
   type Item,
   type ParsedItemInput,
@@ -29,11 +28,7 @@ function toList(row: Row): List {
     id: row.id as string,
     ownerId: row.ownerId as string,
     name: row.name as string,
-    // Rows saved before a setting existed get its default.
-    settings: {
-      ...defaultListSettings,
-      ...(row.settings as Partial<ListSettings>),
-    },
+    settings: row.settings as ListSettings,
     itemCount: row.itemCount as number,
     createdAt: row.createdAt as string,
     updatedAt: row.updatedAt as string,
@@ -45,10 +40,7 @@ function toItem(row: Row): Item {
     id: row.id as string,
     label: row.label as string,
     copies: row.copies as number,
-    // Rows from before details were pairs hold a map, whose order is lost.
-    details: row.details
-      ? toDetails(row.details as Details | Record<string, string>)
-      : undefined,
+    details: row.details as Details | undefined,
     image: row.image as string | undefined,
     imageKey: row.imageKey as string | undefined,
     thumbhash: row.thumbhash as string | undefined,

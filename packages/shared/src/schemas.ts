@@ -24,7 +24,7 @@ export const userSchema = z.object({
   /** The confirmed email address, if the person has confirmed one. */
   email: z.string().nullable(),
   /** A name the person gave, shown to people they invite. */
-  name: z.string().nullable().default(null),
+  name: z.string().nullable(),
   createdAt: timestamp,
 });
 export type User = z.infer<typeof userSchema>;
@@ -130,16 +130,10 @@ const label = z.string().trim().min(1).max(LIMITS.itemLabel);
  */
 export type Details = [string, string][];
 
-/**
- * Pairs from either form: a list of pairs, or the key→value map that older
- * rows and pages hold (in whatever order it comes). One pair per key: the last
- * value wins, at the first one's place.
- */
-export function toDetails(details: Details | Record<string, string>): Details {
-  return [
-    ...new Map(Array.isArray(details) ? details : Object.entries(details)),
-  ];
-}
+/** One pair per name: the last value wins, at the first one's place. */
+export const uniqueDetails = (details: Details): Details => [
+  ...new Map(details),
+];
 
 /** How much of an item's size limit its details take. */
 export const detailsSize = (details: Details): number =>
@@ -148,11 +142,8 @@ export const detailsSize = (details: Details): number =>
 const detailKey = z.string().max(LIMITS.detailKey);
 const detailValue = z.string().max(LIMITS.detailValue);
 const details = z
-  .union([
-    z.array(z.tuple([detailKey, detailValue])),
-    z.record(detailKey, detailValue),
-  ])
-  .transform(toDetails)
+  .array(z.tuple([detailKey, detailValue]))
+  .transform(uniqueDetails)
   .refine(
     (d) => d.length <= LIMITS.detailsPerItem,
     `at most ${LIMITS.detailsPerItem} details`,
@@ -281,12 +272,12 @@ export const rankingStateSchema = z.object({
   /** This person's choice; null follows the list's setting. */
   sidebar: z.boolean().nullable(),
   /** The screen before ranking: swipe first, or rank all. Null until chosen. */
-  choice: z.enum(['narrow', 'all']).nullable().default(null),
+  choice: z.enum(['narrow', 'all']).nullable(),
   /** Progress milestones (percent) already announced. */
-  milestones: z.array(z.number().int().min(0).max(100)).max(10).default([]),
-  again: rankAgainRunSchema.nullable().default(null),
+  milestones: z.array(z.number().int().min(0).max(100)).max(10),
+  again: rankAgainRunSchema.nullable(),
   /** Items a finished "rank again" run placed, for its one undo step. */
-  lastAgain: itemIds.nullable().default(null),
+  lastAgain: itemIds.nullable(),
 });
 export type RankingState = z.infer<typeof rankingStateSchema>;
 
@@ -677,10 +668,10 @@ export type OwnerVoting = z.infer<typeof ownerVotingSchema>;
 /** The owner's view of the latest run. */
 export const ownerResultsSchema = z.object({
   /** Which kind the latest run is (null: none yet). */
-  kind: z.enum(['draft', 'voting']).nullable().default(null),
+  kind: z.enum(['draft', 'voting']).nullable(),
   run: draftRunSchema.nullable(),
   /** Set for a Pick one or Pick top N run. */
-  voting: ownerVotingSchema.nullable().default(null),
+  voting: ownerVotingSchema.nullable(),
   assignments: z.array(draftAssignmentSchema),
   items: z.array(draftItemSchema),
   /** People whose ranking has changed since the run (or who joined). */
@@ -728,8 +719,7 @@ export const myResultsSchema = z.object({
       /** Individual rankings, only when "Show everyone's rankings" is on. */
       byPerson: byPersonSchema.nullable(),
     })
-    .nullable()
-    .default(null),
+    .nullable(),
   everyone: z
     .object({
       people: z.array(
@@ -763,7 +753,7 @@ export type UploadTicket = z.infer<typeof uploadTicketSchema>;
 
 /** Which type the two files about to be uploaded are. */
 export const presignImageSchema = z.object({
-  contentType: z.enum(IMAGE_CONTENT_TYPES).default('image/webp'),
+  contentType: z.enum(IMAGE_CONTENT_TYPES),
 });
 
 export const attachImageSchema = z.object({

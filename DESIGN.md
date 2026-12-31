@@ -520,11 +520,7 @@ and details only.
 this view, the editor): the order they were typed in, or the spreadsheet's
 column order. So they are a list of `[name, value]` pairs on the wire and in the
 table, not a map: DynamoDB doesn't keep a map's order, and JavaScript moves
-number-like keys such as "2024" to the front. Items saved earlier hold a map;
-it is turned into pairs when read, in whatever order it comes back (the order
-they were typed in is lost), and stored as pairs the next time their details are
-saved. The API still accepts a map, for pages loaded before this change
-(`toDetails` in `packages/shared/src/schemas.ts`).
+number-like keys such as "2024" to the front.
 
 - **Pass:** a tap (moved under 8px, released within 300ms: `isTap` in
   `lib/gesture.ts`) on the card opens it; anything else is the start of a

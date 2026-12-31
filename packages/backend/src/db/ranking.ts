@@ -24,7 +24,6 @@ export async function getRanking(
   return Item
     ? {
         version: Item.version as number,
-        // Parsing fills in fields that rows saved earlier don't have.
         state: rankingStateSchema.parse(Item.state),
         updatedAt: Item.updatedAt as string,
       }

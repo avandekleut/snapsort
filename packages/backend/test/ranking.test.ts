@@ -177,53 +177,6 @@ describe('ranking state', () => {
 });
 
 describe('ranking state: choice, milestones and rank again', () => {
-  it('saves and returns them, and fills them in for states saved without', async () => {
-    const { alice, listId, ids } = await setup(4);
-    const base = stateFor(ids);
-    const sorted = [...base.sort.sorted, ...base.sort.pending];
-    const done = { sorted, pending: [], lo: 0, hi: sorted.length, answered: 3 };
-    const state: RankingState = {
-      ...base,
-      sort: done,
-      choice: 'all',
-      milestones: [50],
-      again: {
-        ids: [sorted[0]!],
-        before: {
-          sort: done,
-          milestones: [50],
-          notInterested: [],
-          lastAgain: null,
-        },
-      },
-      lastAgain: { ids: [sorted[1]!] },
-    };
-    const saved = await alice.json(`/api/lists/${listId}/ranking`, {
-      method: 'PUT',
-      json: { expectedVersion: 0, state },
-    });
-    expect(saved.status).toBe(200);
-    const read = await alice.json(`/api/lists/${listId}/ranking`);
-    expect(read.body.ranking.state).toEqual(state);
-
-    // A state sent without the new fields (an older client) gets their defaults.
-    const { choice, milestones, again, lastAgain, ...old } = stateFor(ids);
-    void [choice, milestones, again, lastAgain];
-    const second = await alice.json(`/api/lists/${listId}/ranking`, {
-      method: 'PUT',
-      json: { expectedVersion: 1, state: old },
-    });
-    expect(second.status).toBe(200);
-    expect(
-      (await alice.json(`/api/lists/${listId}/ranking`)).body.ranking.state,
-    ).toMatchObject({
-      choice: null,
-      milestones: [],
-      again: null,
-      lastAgain: null,
-    });
-  });
-
   it('refuses a run that names items outside the list, and bad milestones', async () => {
     const { alice, listId, ids } = await setup(3);
     const base = stateFor(ids);
