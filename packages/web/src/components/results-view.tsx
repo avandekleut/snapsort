@@ -97,7 +97,7 @@ export function RunBreakdown({
       />
       {view === 'person' ? (
         compact ? (
-          <ul className="flex flex-col divide-y rounded-lg border bg-card">
+          <ul className="flex flex-col divide-y overflow-hidden rounded-lg border bg-card">
             {run.people.map((p) => {
               const a = (byPerson.get(p.userId) ?? [])[0];
               const mine = p.userId === ownerId;
@@ -225,7 +225,7 @@ export function RunBreakdown({
                 Not given ({notGiven.length})
               </button>
               {showUngiven && (
-                <ul className="flex flex-col divide-y rounded-lg border bg-card">
+                <ul className="flex flex-col divide-y overflow-hidden rounded-lg border bg-card">
                   {notGiven.map((i) => (
                     <li
                       key={i.id}
