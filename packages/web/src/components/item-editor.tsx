@@ -121,6 +121,7 @@ function EditorBody({
   const picker = useRef<HTMLInputElement>(null);
   // The pasted link: null while the link field is closed.
   const [link, setLink] = useState<string | null>(null);
+  const linkField = useRef<HTMLInputElement>(null);
   const [brokenLink, setBrokenLink] = useState<string | null>(null);
   const typed = (link ?? '').trim();
   const linkOk = isHttpsLink(typed);
@@ -150,8 +151,11 @@ function EditorBody({
       JSON.stringify(nextDetails ?? []) !== JSON.stringify(item.details ?? [])
     )
       change.details = nextDetails;
-    if (link !== null && typed !== '' && !linkOk)
-      return setError('A picture link starts with https://');
+    // The field already says why: go to it rather than say it twice.
+    if (link !== null && typed !== '' && !linkOk) {
+      setError('');
+      return linkField.current?.focus();
+    }
     if (Object.keys(change).length > 0) updateItem(listId, item.id, change);
     if (link !== null && linkOk && typed !== item.image)
       setItemLink(listId, item.id, typed);
@@ -270,6 +274,11 @@ function EditorBody({
           {link !== null && (
             <div className="flex flex-col gap-1">
               <Input
+                ref={linkField}
+                aria-invalid={typed !== '' && !linkOk}
+                aria-describedby={
+                  typed !== '' && !linkOk ? 'link-problem' : undefined
+                }
                 className="h-12 text-base"
                 type="url"
                 inputMode="url"
@@ -280,7 +289,7 @@ function EditorBody({
                 onChange={(e) => setLink(e.target.value)}
               />
               {typed !== '' && !linkOk && (
-                <p className="text-xs text-destructive">
+                <p id="link-problem" className="text-xs text-destructive">
                   A picture link starts with https://
                 </p>
               )}
