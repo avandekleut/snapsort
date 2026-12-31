@@ -11,9 +11,18 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/items.webp" alt="The Items tab of a list of fruit, each with a picture" width="260">
-  <img src="docs/screenshots/compare.webp" alt="Comparing two items: tap the one you prefer" width="260">
-  <img src="docs/screenshots/results.webp" alt="Draft results: who got which item, and which choice it was for them" width="260">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/items-dark.webp">
+    <img src="docs/screenshots/items.webp" alt="The Items tab of a list of fruit, each with a picture" width="260">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/compare-dark.webp">
+    <img src="docs/screenshots/compare.webp" alt="Ranking by tapping the preferred of two items: the next pair appears and the progress moves" width="260">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/results-dark.webp">
+    <img src="docs/screenshots/results.webp" alt="Draft results: who got which item, and which choice it was for them" width="260">
+  </picture>
 </p>
 
 ## What it does
