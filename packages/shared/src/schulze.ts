@@ -79,6 +79,8 @@ export interface SchulzeResult {
   matrix: number[][];
   /** The item that beat every other head to head, if there is one. */
   condorcetWinner: string | null;
+  /** Paths left others level with the first item, and its record put it ahead. */
+  recordDecided: boolean;
 }
 
 /**
@@ -167,6 +169,7 @@ export function rankMatrix(
   const at: number[] = [];
   const groupOf: number[] = [];
   const left = new Set(Array.from({ length: n }, (_, i) => i));
+  let recordDecided = false;
   for (let group = 0; left.size > 0; group++) {
     const winners = [...left].filter(
       (i) => ![...left].some((j) => j !== i && p[j]![i]! > p[i]![j]!),
@@ -174,6 +177,8 @@ export function rankMatrix(
     // A weak order always has a winner; guard anyway so a bug can't loop.
     const take = winners.length > 0 ? winners : [...left];
     take.sort(record);
+    if (at.length === 0 && take.length > 1)
+      recordDecided = record(take[0]!, take[1]!) !== 0;
     take.forEach((i, k) => {
       if (k > 0 && record(take[k - 1]!, i) !== 0) group++;
       at.push(i);
@@ -200,5 +205,10 @@ export function rankMatrix(
       (k + 1 < n && order[k + 1]!.place === order[k]!.place);
   const matrix = at.map((i) => at.map((j) => count(i, j)));
   const winner = order.find((o) => n > 1 && o.beat === o.of);
-  return { order, matrix, condorcetWinner: winner?.id ?? null };
+  return {
+    order,
+    matrix,
+    condorcetWinner: winner?.id ?? null,
+    recordDecided,
+  };
 }

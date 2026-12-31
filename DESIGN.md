@@ -1300,19 +1300,28 @@ one group ranking, so switching between them or changing N needs no rerun.
    ("tie broken by <owner>" / "at random"), shown to everyone.
 4. **Results screen** (Draft's layout: results first, Share card under the
    summary, setup folded below). Pick one: headline "<item> wins", subtitle
-   "Beat every other option head to head" (or "Won the closest calls" when
-   there is no Condorcet winner), run time and people count, not-counted line.
+   "Beat every other option head to head". Without a Condorcet winner it says
+   what decided: "Won the closest calls" (the strongest paths), "Most
+   head-to-head wins" (paths left items level and the winner has more wins than
+   any other), or "Won on head-to-head record" (level paths, told apart by
+   losses, or with as many wins elsewhere). Then run time and people count,
+   not-counted line.
    Then **Group ranking**: place, name, "3 wins, 1 loss"; tied places
    bracketed.
    Tap a row for its head-to-head counts ("vs Tacos 5–2"), anonymous. Pick top
    N: headline "Your top 3", numbered list, a cut line, then "The rest (N)"
    folded.
 5. **Participants** (after Share): "The group picked <item>" (or the
-   shortlist), one personal line ("Your #1, Thai, came 3rd"), then the group
+   shortlist), one personal line, then the group
    ranking read-only, folded behind "See group ranking (N)". A card asking
    them to start, continue or place new items goes above all of this. Everyone sees the winner and group ranking once shared;
    **Show everyone's rankings** only controls a By person view of individual
    rankings.
+   - The personal line is about their #1. "Your #1, Thai, came 3rd" ("came
+     tied for 1st" while a tie is open). Pick one, when it is the pick,
+     settled or not: "Your #1, Thai, won." When the owner settled a tie it was
+     in: "made the shortlist", or "tied for 1st and lost the tie-break" (Pick
+     top N: "tied for 3rd and missed the shortlist").
 6. **Settings.** N (number field, default 3; changing it re-cuts, no rerun).
    Switching Draft and voting is free until the first run; after a run it asks
    first ("This replaces the draft results"; while results are shared, "Draft

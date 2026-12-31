@@ -709,6 +709,7 @@ export const myResultsSchema = z.object({
       /** This person's own favourite among the counted items, with its place. */
       mineTop: z
         .object({
+          id: idSchema,
           label: z.string(),
           place: z.number().int(),
           tied: z.boolean(),

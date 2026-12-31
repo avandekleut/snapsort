@@ -77,6 +77,7 @@ describe('schulze', () => {
     const r = schulze(['a', 'b', 'c'], [full('abc'), full('bca'), full('cab')]);
     expect(r.order.map((o) => o.place)).toEqual([1, 1, 1]);
     expect(r.order.every((o) => o.tied)).toBe(true);
+    expect(r.recordDecided).toBe(false);
     expect(r.condorcetWinner).toBeNull();
   });
 
@@ -84,6 +85,7 @@ describe('schulze', () => {
     const r = schulze(['a', 'b'], [full('ab'), full('ba')]);
     expect(r.order.map((o) => o.place)).toEqual([1, 1]);
     expect(r.order.every((o) => o.tied)).toBe(true);
+    expect(r.recordDecided).toBe(false);
     expect(r.condorcetWinner).toBeNull();
   });
 
@@ -137,6 +139,7 @@ describe('breaking Schulze ties by head-to-head record', () => {
     expect(record(r, 'a')).toEqual([1, 0]);
     expect(record(r, 'b')).toEqual([0, 0]);
     expect(record(r, 'c')).toEqual([0, 1]);
+    expect(r.recordDecided).toBe(true);
     // The matrix follows the new order.
     expect(wins(r, 'a', 'c')).toEqual([2, 0]);
   });
@@ -158,6 +161,7 @@ describe('breaking Schulze ties by head-to-head record', () => {
     const r = rankMatrix(ids, matrixOf(ids, ['a', 'c', 8], ['b', 'd', 8]));
     expect(places(r)).toEqual({ a: 1, b: 1, c: 3, d: 3 });
     expect(r.order.every((o) => o.tied)).toBe(true);
+    expect(r.recordDecided).toBe(false);
   });
 
   it('never reorders what Schulze has decided', () => {
@@ -178,8 +182,8 @@ describe('breaking Schulze ties by head-to-head record', () => {
     expect(r.order.map((o) => o.place)).toEqual([1, 2, 3, 4]);
     expect(record(r, 'a')).toEqual([1, 1]);
     expect(record(r, 'c')).toEqual([2, 1]);
+    expect(r.recordDecided).toBe(false);
   });
-
 });
 
 describe('what a partial ballot decides', () => {

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import type { MyResults } from 'shared';
 import { FoldToggle } from '@/components/fold-toggle';
 import { ReceivedList } from '@/components/results-view';
-import { ordinal } from '@/components/rank-chip';
 import {
   ByPerson,
   GroupRankingList,
@@ -11,6 +10,7 @@ import {
   resolutionText,
 } from '@/components/voting-view';
 import type { List } from '@/lib/lists';
+import { mineLine } from '@/lib/voting-lines';
 
 /** What a participant is told before the draft is shared: ranked, not run yet. */
 function waitingText(list: List): string | null {
@@ -113,8 +113,6 @@ function VotingCard({ list, results }: { list: List; results: MyResults }) {
   const names = (ids: string[]) =>
     ids.flatMap((id) => v.ranking.order.find((o) => o.id === id)?.label ?? []);
   const winner = names(cut.top)[0];
-  const place =
-    v.mineTop && (v.mineTop.tied ? 'tied for ' : '') + ordinal(v.mineTop.place);
   return (
     <section aria-label="Group results" className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 rounded-lg border bg-accent p-4">
@@ -153,9 +151,7 @@ function VotingCard({ list, results }: { list: List; results: MyResults }) {
           </p>
         )}
         {results.included && v.mineTop ? (
-          <p className="text-sm">
-            Your #1, {v.mineTop.label}, came {place}.
-          </p>
+          <p className="text-sm">{mineLine(v.mineTop, mode, cut)}</p>
         ) : (
           !results.included && (
             <p className="text-sm text-muted-foreground">

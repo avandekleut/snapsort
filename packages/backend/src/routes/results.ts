@@ -168,7 +168,12 @@ export async function myResultsOf(
         },
         ranking: vdata.ranking,
         mineTop: entry
-          ? { label: entry.label, place: entry.place, tied: entry.tied }
+          ? {
+              id: entry.id,
+              label: entry.label,
+              place: entry.place,
+              tied: entry.tied,
+            }
           : null,
         byPerson:
           list.settings.showEveryone && (list.settings.resultsShared || isOwner)
@@ -705,7 +710,7 @@ export function resultsRoutes({ db }: Deps) {
         // A lock made on an item a hand-out gave goes with that hand-out.
         const key = (l: { userId: string; itemId: string }) =>
           `${l.userId}\u0000${l.itemId}`;
-        const before = new Map((meta.locks).map((l) => [key(l), l.step]));
+        const before = new Map(meta.locks.map((l) => [key(l), l.step]));
         const given = new Map(
           data.assignments.filter((a) => a.step).map((a) => [key(a), a.step]),
         );
@@ -816,7 +821,7 @@ export function resultsRoutes({ db }: Deps) {
             'conflict',
             'Only the newest hand-out can be removed.',
           );
-        const locks = (meta.locks).filter((l) => l.step !== last.id);
+        const locks = meta.locks.filter((l) => l.step !== last.id);
         let settings = meta.settings;
         if (last.kind === 'more' && last.from) {
           settings = {

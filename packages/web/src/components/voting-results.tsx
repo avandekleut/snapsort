@@ -13,6 +13,7 @@ import {
 } from '@/components/voting-view';
 import { Button } from '@/components/ui/button';
 import { messageOf } from '@/lib/api';
+import { winnerReason } from '@/lib/voting-lines';
 import { reopenTie, runDraft } from '@/lib/results';
 import { showError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -76,7 +77,7 @@ export function VotingResults({
           ? 'Beat every other option head to head'
           : cut.resolution
             ? null
-            : 'Won the closest calls'
+            : winnerReason(v.ranking)
       : cut.tie
         ? null
         : `Top ${cut.top.length}${cut.top.length !== list.settings.topN ? ` (${list.settings.topN} asked for)` : ''}, from ${v.ranking.order.length} options`;
