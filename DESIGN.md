@@ -353,14 +353,14 @@ the organiser's settings, showing a lock on settings the organiser has fixed.
 
 ### Choosing how to start, and the "not interested" pass
 
-For big lists, a person can narrow the items down before ranking: swipe keep or
-not interested on each, then rank only the keepers.
+For big lists, a person can narrow the items down before ranking: swipe Keep or
+Not interested on each, then rank only the keepers.
 
 - **Offered, not automatic.** The first time someone ranks a list that has
   items neither triaged nor ranked, a short screen asks "How do you want to
   start?" with two choices (labels live in `lib/labels.ts`, so they are easy to
-  rename): "Narrow it down first" (subtitle: swipe keep or skip on each of the
-  N, then rank only the keepers) and "Rank all N" (subtitle: "About C
+  rename): "Narrow it down first" (subtitle: swipe Keep or Not interested on
+  each of the N, then rank only the keepers) and "Rank all N" (subtitle: "About C
   comparisons", the worst-case bound from `estimateQuestions` in
   `packages/shared/src/insertion.ts`). The primary (filled) choice is "Narrow it down first" above
   `PASS_THRESHOLD` (20) items, "Rank all" otherwise. The choice is remembered
@@ -1086,7 +1086,7 @@ lost. Rounds 3 to 6 of the Lego data come out strictly better here.
    which is exactly correct for rank-maximal matching.
 3. **Same item twice for one person:** off by default. When off, an item is
    removed from a person's list once they have received a copy.
-4. **Unwanted items:** "never given" (default), or "last resort", given only
+4. **Items someone isn't interested in:** "never given" (default), or "last resort", given only
    when no wanted option is left (useful with "until items run out").
 5. **Not interested pass:** see Ranking.
 
@@ -1223,9 +1223,9 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
 - **Layout after a run:** results first; the mode picker, readiness, owner
   name and draft settings fold into a collapsed **Draft setup** section (open
   by default before the first run). A summary card: headline "7 items to 5
-  people", stat chips (1st ×2, 2nd ×2, 3rd+ ×1, Unwanted, Locked), one
+  people", stat chips (1st ×2, 2nd ×2, 3rd+ ×1, Not interested, Locked), one
   leftovers line with **Hand them out**. Rows carry one marker: a rank chip,
-  which reads "last resort" for handed-out leftovers and "unwanted" for
+  which reads "last resort" for handed-out leftovers and "not interested" for
   unwanted items.
 - **Owner results:** the summary card, then the **Share results** card (so it
   is found without scrolling past every result), then By person / By item, each
@@ -1270,7 +1270,7 @@ mode only; nothing else in the app says "draft" in the sense of unfinished.
     reruns the stored snapshot with the same seed (undo toast puts the old
     locks back). Someone who didn't count in the run can't be given an item.
     A lock to an item the person threw out counts at the unwanted rank, in
-    their standing too (allocation test), and shows as unwanted.
+    their standing too (allocation test), and shows as not interested.
   - **Hand them out.** With unwanted items "never given" and copies left, the
     summary offers **Hand them out** when someone could take them: it continues
     the same rounds as a last resort, within items per person (to go past it,

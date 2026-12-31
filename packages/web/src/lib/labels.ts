@@ -2,7 +2,7 @@
 export const narrowChoice = {
   label: 'Narrow it down first',
   hint: (n: number) =>
-    `Swipe keep or skip on each of the ${n}, then rank only the keepers`,
+    `Swipe Keep or Not interested on each of the ${n}, then rank only the keepers`,
 };
 
 export const rankAllChoice = {

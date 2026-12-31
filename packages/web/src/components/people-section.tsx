@@ -150,7 +150,7 @@ export function ListRules({ list }: { list: List }) {
 
       <Sub
         title="Narrow down new items first"
-        hint="Swipe keep or skip on new items before ranking them. Auto offers it for lists of more than 20 items."
+        hint="Swipe Keep or Not interested on new items before ranking them. Auto offers it for lists of more than 20 items."
       >
         <Segmented<NarrowDown>
           label="Narrow down"

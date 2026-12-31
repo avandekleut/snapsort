@@ -584,7 +584,7 @@ function DraftSettingsCard({
         )}
       </Sub>
       <Sub
-        title="Items someone threw out"
+        title="Items someone isn’t interested in"
         hint={
           d.unwanted === 'never'
             ? 'Never given, even if that leaves some unclaimed.'
@@ -592,7 +592,7 @@ function DraftSettingsCard({
         }
       >
         <Segmented<DraftSettings['unwanted']>
-          label="Items someone threw out"
+          label="Items someone isn’t interested in"
           value={d.unwanted}
           options={[
             { value: 'never', label: 'Never given' },
@@ -609,7 +609,7 @@ function DraftSettingsCard({
       />
       <Toggle
         label="Include people who haven’t finished"
-        hint="Count rankings that aren’t finished. Items they haven’t placed count as unwanted. Anyone who hasn’t placed anything is always left out."
+        hint="Count rankings that aren’t finished. Items they haven’t placed count as not interested. Anyone who hasn’t placed anything is always left out."
         checked={d.includeUnfinished}
         onChange={(includeUnfinished) => change({ includeUnfinished })}
       />
@@ -898,7 +898,7 @@ function LatestRun({
           {c.second > 0 && <Stat label="2nd" n={c.second} />}
           {c.later > 0 && <Stat label="3rd+" n={c.later} />}
           {c.unwanted > 0 && (
-            <Stat label="Unwanted" n={c.unwanted} tone="bad" />
+            <Stat label="Not interested" n={c.unwanted} tone="bad" />
           )}
           {run.locks.length > 0 && (
             <Stat
@@ -1223,7 +1223,7 @@ function VotingSettingsCard({
       )}
       <Toggle
         label="Include unfinished rankings"
-        hint="Count what each person has already decided: items they kept beat items they threw out, and items they placed are in their order. Anything undecided isn’t a vote. Off: only finished rankings count."
+        hint="Count what each person has already decided: items they kept beat items they’re not interested in, and items they placed are in their order. Anything undecided isn’t a vote. Off: only finished rankings count."
         checked={d.includeUnfinished}
         onChange={(includeUnfinished) =>
           updateSettings(list.id, { draft: { ...d, includeUnfinished } })

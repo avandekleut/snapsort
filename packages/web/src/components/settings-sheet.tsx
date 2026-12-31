@@ -168,7 +168,7 @@ function SettingsBody({
       />
       <Toggle
         label="Offer to narrow down before ranking"
-        hint="Swipe keep or skip on new items first, then rank only the keepers."
+        hint="Swipe Keep or Not interested on new items first, then rank only the keepers."
         checked={list.settings.offerNarrowDown}
         locked={locked.offerNarrowDown}
         onChange={(on) => setNarrowDown(list.id, on ? 'on' : 'off')}

@@ -15,7 +15,7 @@ export function RankChip({
 }: {
   rank: number;
   unwanted: boolean;
-  /** Given out by "Hand them out": one marker instead of "unwanted". */
+  /** Given out by "Hand them out": one marker instead of "not interested". */
   lastResort?: boolean;
 }) {
   return (
@@ -32,7 +32,7 @@ export function RankChip({
       {lastResort
         ? 'last resort'
         : unwanted
-          ? 'unwanted'
+          ? 'not interested'
           : `${ordinal(rank)} choice`}
     </span>
   );
