@@ -173,6 +173,7 @@ export function importNotes(
   let words = 0;
   let low = 0;
   let high = 0;
+  let fraction = 0;
   for (const row of body) {
     if (buildItems(header, [row], roles).length === 0) {
       unnamed++;
@@ -184,6 +185,7 @@ export function importNotes(
     if (Number.isNaN(n)) words++;
     else if (n < 1) low++;
     else if (n > max) high++;
+    else if (!Number.isInteger(n)) fraction++;
   }
   const notes: string[] = [];
   if (unnamed) notes.push(`${rows(unnamed)} skipped: no name`);
@@ -195,6 +197,12 @@ export function importNotes(
   if (low) notes.push(copies(low, 'was under 1', 'were under 1', 1));
   if (high)
     notes.push(copies(high, `was over ${max}`, `were over ${max}`, max));
+  if (fraction)
+    notes.push(
+      fraction === 1
+        ? '1 row’s copies wasn’t whole, so it’s rounded down'
+        : `${fraction} rows’ copies weren’t whole, so they’re rounded down`,
+    );
   return notes;
 }
 

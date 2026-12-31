@@ -58,6 +58,22 @@ describe('importNotes', () => {
     ]);
   });
 
+  it('says decimal copies are rounded down', () => {
+    expect(notes([['A', '2.5']])).toEqual([
+      '1 row’s copies wasn’t whole, so it’s rounded down',
+    ]);
+    expect(
+      notes([
+        ['A', '2.5'],
+        ['B', '1.9'],
+        ['C', '3.0'],
+      ]),
+    ).toEqual(['2 rows’ copies weren’t whole, so they’re rounded down']);
+    expect(
+      buildItems(header, [['A', '2.5']], [...roles]).map((i) => i.copies),
+    ).toEqual([2]);
+  });
+
   it('counts in the plural', () => {
     expect(
       notes([
