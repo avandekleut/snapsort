@@ -641,7 +641,7 @@ function Choice({
       <button
         type="button"
         onClick={onClick}
-        className="group relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border bg-card text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group relative flex h-full w-full cursor-pointer flex-col items-stretch overflow-hidden rounded-xl border bg-card text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {hasImage(item) ? (
           <>
