@@ -46,7 +46,14 @@ export function imageRoutes({ db, storage }: Deps) {
           if (!(await getItem(db, list.id, itemId)))
             throw notFound('Item not found');
           const { uploadId, thumbhash } = c.req.valid('json');
-          const key = await storage.promote(list.id, uploadId);
+          const key = await storage
+            .promote(list.id, uploadId)
+            .catch(async (error: unknown) => {
+              // Deleting the list or item meanwhile takes the upload with it.
+              if (!(await getItem(db, list.id, itemId)))
+                throw notFound('Item not found');
+              throw error;
+            });
           try {
             const { before, after } = await setItemImage(db, list.id, itemId, {
               imageKey: key,

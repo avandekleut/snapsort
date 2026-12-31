@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { CopyObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { describe, expect, it, vi } from 'vitest';
 import { LIMITS, imagePath } from 'shared';
 import { app, Browser, deps, sampleItems } from './helpers';
 
@@ -51,6 +52,35 @@ async function setup() {
 const exists = async (key: string) => (await deps.storage.read(key)) !== null;
 
 describe('image upload', () => {
+  it('says not found when the list is deleted while a photo is attached', async () => {
+    const { alice, listId, itemId, ticket } = await setup();
+    await upload(ticket.full, webp(200));
+    await upload(ticket.thumb, webp(100));
+    // The delete lands after the upload was checked, before it is moved.
+    const send = S3Client.prototype.send as (command: unknown) => unknown;
+    let deleted = false;
+    const spy = vi
+      .spyOn(S3Client.prototype, 'send')
+      .mockImplementation(async function (this: S3Client, command: any) {
+        if (command instanceof CopyObjectCommand && !deleted) {
+          deleted = true;
+          await alice.json(`/api/lists/${listId}`, { method: 'DELETE' });
+        }
+        return send.call(this, command);
+      } as any);
+    try {
+      const res = await alice.json(
+        `/api/lists/${listId}/items/${itemId}/image`,
+        { method: 'PUT', json: { uploadId: ticket.uploadId } },
+      );
+      expect(deleted).toBe(true);
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('not_found');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('gives a ticket with the DESIGN.md limits', async () => {
     const { ticket, listId } = await setup();
     expect(ticket.maxBytes).toBe(2 * 1024 * 1024);

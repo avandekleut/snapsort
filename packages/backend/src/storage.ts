@@ -175,9 +175,18 @@ export function createStorage(config: Config): Storage {
           );
         }
         // The file must really be what it claims.
-        const first = await s3.send(
-          new GetObjectCommand({ Bucket, Key: source, Range: 'bytes=0-11' }),
-        );
+        const first = await s3
+          .send(
+            new GetObjectCommand({ Bucket, Key: source, Range: 'bytes=0-11' }),
+          )
+          .catch((error: unknown) => {
+            if ((error as { name?: string }).name !== 'NoSuchKey') throw error;
+            throw new ApiError(
+              422,
+              'upload_missing',
+              `The ${size} file was not uploaded`,
+            );
+          });
         const bytes = await first.Body!.transformToByteArray();
         if (!LOOKS_LIKE[type](Buffer.from(bytes))) {
           throw new ApiError(
@@ -188,23 +197,37 @@ export function createStorage(config: Config): Storage {
         }
         types[size] = type;
       }
-      for (const size of SIZES) {
-        await s3.send(
-          new CopyObjectCommand({
-            Bucket,
-            CopySource: `${Bucket}/${tmpKey(listId, uploadId, size)}`,
-            Key: imageKey(listId, key, size),
-            MetadataDirective: 'REPLACE',
-            ContentType: types[size],
-            CacheControl: 'public, max-age=31536000, immutable',
-          }),
-        );
-        await s3.send(
-          new DeleteObjectCommand({
-            Bucket,
-            Key: tmpKey(listId, uploadId, size),
-          }),
-        );
+      try {
+        for (const size of SIZES) {
+          await s3.send(
+            new CopyObjectCommand({
+              Bucket,
+              CopySource: `${Bucket}/${tmpKey(listId, uploadId, size)}`,
+              Key: imageKey(listId, key, size),
+              MetadataDirective: 'REPLACE',
+              ContentType: types[size],
+              CacheControl: 'public, max-age=31536000, immutable',
+            }),
+          );
+          await s3.send(
+            new DeleteObjectCommand({
+              Bucket,
+              Key: tmpKey(listId, uploadId, size),
+            }),
+          );
+        }
+      } catch (error) {
+        // Don't leave half a picture behind.
+        await deletePrefix(`img/lists/${listId}/${key}/`);
+        // Deleted since it was checked above.
+        if ((error as { name?: string }).name === 'NoSuchKey') {
+          throw new ApiError(
+            422,
+            'upload_missing',
+            'The picture was not uploaded',
+          );
+        }
+        throw error;
       }
       return key;
     },

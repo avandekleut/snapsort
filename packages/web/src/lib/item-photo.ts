@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { messageOf } from './api';
+import { ApiFailure, messageOf } from './api';
 import { prepareImage } from './images';
 import { getList, hidePicture, setItemImage } from './lists';
 import { showError, showToast } from './toast';
@@ -41,8 +41,8 @@ export async function attachPhoto(listId: string, itemId: string, file: File) {
     await setItemImage(listId, itemId, image);
   } catch (e) {
     const item = getList(listId)?.items.find((i) => i.id === itemId);
-    // Removed in the meantime: nothing to report.
-    if (item)
+    // Removed in the meantime, here or elsewhere: nothing to report.
+    if (item && !(e instanceof ApiFailure && e.code === 'not_found'))
       showError(`Couldn't add a picture to ${item.label}. ${messageOf(e)}`);
   } finally {
     set(itemId, undefined);

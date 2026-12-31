@@ -755,8 +755,10 @@ async function uploadPictures(listId: string, jobs: PictureJob[]) {
           URL.revokeObjectURL(job.preview.thumb);
         }
       } catch (error) {
-        // Removed during the upload: nothing to report.
-        if (!gone(job.itemId)) {
+        // Removed during the upload, here or elsewhere: nothing to report.
+        const removed =
+          error instanceof ApiFailure && error.code === 'not_found';
+        if (!removed && !gone(job.itemId)) {
           failed++;
           why = messageOf(error);
         }
