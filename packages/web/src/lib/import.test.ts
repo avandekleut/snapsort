@@ -60,7 +60,7 @@ describe('importNotes', () => {
 
   it('says decimal copies are rounded down', () => {
     expect(notes([['A', '2.5']])).toEqual([
-      '1 row’s copies wasn’t whole, so it’s rounded down',
+      '1 row’s copies rounded down to a whole number',
     ]);
     expect(
       notes([
@@ -68,7 +68,7 @@ describe('importNotes', () => {
         ['B', '1.9'],
         ['C', '3.0'],
       ]),
-    ).toEqual(['2 rows’ copies weren’t whole, so they’re rounded down']);
+    ).toEqual(['2 rows’ copies rounded down to whole numbers']);
     expect(
       buildItems(header, [['A', '2.5']], [...roles]).map((i) => i.copies),
     ).toEqual([2]);

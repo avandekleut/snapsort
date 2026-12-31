@@ -200,8 +200,8 @@ export function importNotes(
   if (fraction)
     notes.push(
       fraction === 1
-        ? '1 row’s copies wasn’t whole, so it’s rounded down'
-        : `${fraction} rows’ copies weren’t whole, so they’re rounded down`,
+        ? '1 row’s copies rounded down to a whole number'
+        : `${fraction} rows’ copies rounded down to whole numbers`,
     );
   return notes;
 }
