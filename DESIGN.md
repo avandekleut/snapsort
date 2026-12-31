@@ -205,10 +205,12 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   started (in the page, not a fixed bar).
 - **Item rows** (agreed 2026-12-30, `components/item-row.tsx`): every row is
   the same size, whatever it holds, so the names line up. From the left: a
-  square, the name, the copies pill and a **⋮** button. **The rest of the row
+  square, the name, the copies pill (under the name in a large row) and a **⋮**
+  button. **The rest of the row
   does nothing on a tap;** holding it (mouse: dragging it) reorders, and fields
-  and buttons never start a drag. A long name stops short of the ⋮ so there is
-  always some row to hold. The one-time hint here reads "Hold and drag a row to
+  and buttons never start a drag. In a compact row a long name stops short of
+  the ⋮, and a large row is tall enough around the name, so there is always
+  some row to hold. The one-time hint here reads "Hold and drag a row to
   reorder".
   - **The square:** with a photo, a tap opens the item detail view. Without one
     it is a dashed square with a photo icon (no letter tile here; ranking and
