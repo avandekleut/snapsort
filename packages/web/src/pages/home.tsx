@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import type { ListSummary } from 'shared';
 import { useState } from 'react';
 import { FlaskConical, Plus } from 'lucide-react';
 import { KeepBanner } from '@/components/keep-banner';
@@ -8,6 +9,11 @@ import { loadSampleLists } from '@/dev/samples';
 import { messageOf } from '@/lib/api';
 import { useListSummaries } from '@/lib/lists';
 import { showError } from '@/lib/toast';
+
+/** Where this person is with a list that has items. */
+function stageOf(list: ListSummary): string {
+  return !list.started ? 'not started' : list.done ? 'ranked' : 'in progress';
+}
 
 export function HomePage() {
   const { lists, shared, status, retry } = useListSummaries();
@@ -69,10 +75,10 @@ export function HomePage() {
                       <div className="text-xs text-muted-foreground">
                         {empty
                           ? 'No items yet'
-                          : `${list.itemCount - list.notInterestedCount} items · ${done ? 'ranked' : 'in progress'}`}
+                          : `${list.itemCount - list.notInterestedCount} items · ${stageOf(list)}`}
                       </div>
                     </div>
-                    {!done && !list.inPass && (
+                    {list.started && !done && !list.inPass && (
                       <Progress
                         value={list.progress}
                         className="w-16 shrink-0 sm:w-24"
@@ -106,10 +112,10 @@ export function HomePage() {
                     <div className="text-xs text-muted-foreground">
                       from {list.ownerName ?? 'someone'} ·{' '}
                       {list.itemCount - list.notInterestedCount} items ·{' '}
-                      {list.done ? 'ranked' : 'in progress'}
+                      {stageOf(list)}
                     </div>
                   </div>
-                  {!list.done && !list.inPass && (
+                  {list.started && !list.done && !list.inPass && (
                     <Progress
                       value={list.progress}
                       className="w-16 shrink-0 sm:w-24"

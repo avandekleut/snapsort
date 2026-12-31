@@ -171,6 +171,7 @@ export function summarizeList(
     name: list.name,
     itemCount: list.itemCount,
     notInterestedCount: state?.notInterested.length ?? 0,
+    started: hasBegun(state),
     placedCount: sort.sorted.length,
     done: !inPass && isDone(sort),
     inPass,

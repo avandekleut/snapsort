@@ -307,6 +307,8 @@ export const listSummarySchema = z.object({
   itemCount: z.number().int().min(0),
   /** Items thrown out (counted in itemCount). */
   notInterestedCount: z.number().int().min(0),
+  /** Something is placed, waiting, thrown out or in a pass (`hasBegun`). */
+  started: z.boolean(),
   /** Items placed in the ranked order so far. */
   placedCount: z.number().int().min(0),
   /** Nothing left to do: no pass in progress and every item placed. */

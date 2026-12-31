@@ -207,6 +207,23 @@ describe('summarizeList', () => {
     const s = summarizeList(list, null, null);
     expect(s).toMatchObject({ done: false, inPass: false, placedCount: 1 });
   });
+  it('is not started until something is placed, however it was saved', () => {
+    expect(summarizeList(list, null, null).started).toBe(false);
+    const empty: RankingState = {
+      sort: { sorted: [], pending: [], lo: 0, hi: 0, answered: 0 },
+      notInterested: [],
+      triage: null,
+      sidebar: null,
+      choice: null,
+      milestones: [],
+      again: null,
+      lastAgain: null,
+    };
+    expect(summarizeList(list, empty, null).started).toBe(false);
+    expect(
+      summarizeList(list, { ...empty, notInterested: ['a'] }, null).started,
+    ).toBe(true);
+  });
   it('puts unplaced items in the pass when the list offers one', () => {
     const s = summarizeList(
       { ...list, settings: { sidebar: true, offerNarrowDown: true } },
