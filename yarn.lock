@@ -2091,30 +2091,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:*":
-  version: 26.6.12
-  resolution: "@types/node@npm:26.6.12"
-  dependencies:
-    undici-types: "npm:~8.9.0"
-  checksum: 10c0/b14bf7f9c70115e5fb5d908e59546ec1573a3f04b3df49d49f35e1f439871361e52f585c7e4cb1c4d49e4246aa06f6909bce2570b63803eee13ccfa555786d31
-  languageName: node
-  linkType: hard
-
 "@types/node@npm:^22":
   version: 22.20.8
   resolution: "@types/node@npm:22.20.8"
   dependencies:
     undici-types: "npm:~6.21.0"
   checksum: 10c0/c94ee38f2611decd5389bfadf8198e021957cb4ff42256636b78289fc8816b5d51e7e8b30df4f685d7a415b68358736e372ca9c17551eb62687ee5dce60ca6c1
-  languageName: node
-  linkType: hard
-
-"@types/nodemailer@npm:^7.0.0":
-  version: 7.0.12
-  resolution: "@types/nodemailer@npm:7.0.12"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10c0/12c22af0a9d7bc251897e0dbb840d97cf232736ec89675b390bad395a62234ea787d3eda7804460abf22074d6056a061bf69d8c0c333adaab7fa8eff8aaab567
   languageName: node
   linkType: hard
 
@@ -2589,10 +2571,9 @@ __metadata:
     "@hono/node-server": "npm:^1.19.0"
     "@hono/zod-validator": "npm:^0.7.0"
     "@types/node": "npm:^22"
-    "@types/nodemailer": "npm:^7.0.0"
     allocation: "workspace:*"
     hono: "npm:^4.9.0"
-    nodemailer: "npm:^7.0.0"
+    nodemailer: "npm:^11.4.1"
     shared: "workspace:*"
     tsx: "npm:^4.20.0"
     typescript: "npm:^7.1.2"
@@ -3944,10 +3925,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:^7.0.0":
-  version: 7.0.13
-  resolution: "nodemailer@npm:7.0.13"
-  checksum: 10c0/b26aa5b9fa4a033bbc1e1c16ef75ee2a9c8641fd290c00a8361d6a251b3c1b8bad545a23efa627f59cb266340a448891ea8aa49d8a9307c767b8505219d95079
+"nodemailer@npm:^11.4.1":
+  version: 11.4.1
+  resolution: "nodemailer@npm:11.4.1"
+  checksum: 10c0/fae6303a959db93295fc4f8aff395728f31a406f76cf9bb75c530bffba00df624219bfbb690072cc639729bf80f22ceb3c8699216aee4c07e0386424fb1a52b4
   languageName: node
   linkType: hard
 
@@ -4789,13 +4770,6 @@ __metadata:
   version: 6.21.0
   resolution: "undici-types@npm:6.21.0"
   checksum: 10c0/c01ed51829b10aa72fc3ce64b747f8e74ae9b60eafa19a7b46ef624403508a54c526ffab06a14a26b3120d055e1104d7abe7c9017e83ced038ea5cf52f8d5e04
-  languageName: node
-  linkType: hard
-
-"undici-types@npm:~8.9.0":
-  version: 8.9.0
-  resolution: "undici-types@npm:8.9.0"
-  checksum: 10c0/51c712c20c087368f62c6fc0f2bc49fa76bfe5dec28ff01584bb677ff29b0622569783c02d43e151143808c48c0503f804093bd2c491b10f2a830138034cb451
   languageName: node
   linkType: hard
 
