@@ -276,6 +276,13 @@ describe('personProgress', () => {
     });
   });
 
+  it('is not started with a saved state that holds nothing', () => {
+    const none = personProgress(ids, null);
+    expect(personProgress(ids, stateOf([]))).toEqual(none);
+    // Everything it mentioned has since been deleted.
+    expect(personProgress(ids, stateOf(['x', 'y'], 100))).toEqual(none);
+  });
+
   it('is done at 100, and counts items added since', () => {
     expect(personProgress(ids, stateOf([...ids], 100))).toEqual({
       started: true,

@@ -219,12 +219,17 @@ function passProgress(triage: NonNullable<RankingState['triage']>): number {
   return total === 0 ? 0 : swiped / total;
 }
 
-/** How far a person is, for the owner's people list. `state` null: joined, nothing saved. */
+/**
+ * How far a person is, for the owner's people list. `state` null: joined,
+ * nothing saved. A saved state with nothing in it (or only deleted items) is
+ * not started either.
+ */
 export function personProgress(
   itemIds: ReadonlySet<string>,
   state: RankingState | null,
 ): PersonProgress {
-  if (!state)
+  const reconciled = state && reconcileRankingState(state, itemIds);
+  if (!reconciled || !hasBegun(reconciled.state))
     return {
       started: false,
       percent: 0,
@@ -233,7 +238,6 @@ export function personProgress(
       votes: false,
       newItems: 0,
     };
-  const reconciled = reconcileRankingState(state, itemIds);
   const summary = summarizeList(
     {
       id: '',
