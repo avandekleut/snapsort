@@ -653,7 +653,7 @@ function Choice({
           </>
         ) : (
           <>
-            <div className="flex flex-1 items-center justify-center p-6 text-center text-2xl font-semibold text-balance">
+            <div className="flex flex-1 items-center justify-center p-6 text-center text-2xl font-semibold text-balance wrap-anywhere">
               {item.label}
             </div>
             <CopiesPill
