@@ -355,8 +355,14 @@ function Explainer({ listId, mode }: { listId: string; mode: ResultsMode }) {
             : 'Pick the group’s best few. Everyone ranks, then the top of the group’s ranking is the shortlist.'}
       </p>
       <div className="flex justify-end">
-        <Link to="/lists/$listId/people" params={{ listId }}>
-          <Button size="lg">Invite people</Button>
+        <Link
+          to="/lists/$listId/people"
+          params={{ listId }}
+          className="w-full sm:w-auto"
+        >
+          <Button size="lg" className="w-full">
+            Invite people
+          </Button>
         </Link>
       </div>
     </div>
@@ -602,6 +608,7 @@ function DraftSettingsCard({
         </p>
         <Button
           size="lg"
+          className="w-full sm:w-auto"
           disabled={busy || counted === 0}
           onClick={() =>
             ran && list.settings.resultsShared ? setConfirm(true) : void run()
@@ -1218,6 +1225,7 @@ function VotingSettingsCard({
         )}
         <Button
           size="lg"
+          className="w-full sm:w-auto"
           disabled={busy || !enough}
           onClick={() =>
             ran && s.resultsShared ? setConfirm(true) : void run()

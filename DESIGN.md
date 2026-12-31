@@ -647,6 +647,11 @@ strips (`FittedImage` in `thumb.tsx`).
   lists, the People tab's share card, the done prompt): the main button
   ("Email me a code", then "Sign in") is bottom right on its own row, full width
   on phones. "Use another address" sits to its left, or under it on phones.
+- **A screen's main action is full width on phones** (2026-12-31), at its
+  natural width bottom right from `sm` up: Start ranking (Items tab and the end
+  of the pass), Create list, Join, Run / Run draft, and Invite people in the
+  Results explainer. Buttons inside cards (Continue, Place them, Save, Send
+  invites), groups of buttons and header actions (New list) keep their size.
 - **Tell, don't ask, about merging.** On the sign-in card (Account page, and the
   People tab's share card), when this browser's guest owns lists, a line under
   the heading says "Your N lists on this device will move to your account."

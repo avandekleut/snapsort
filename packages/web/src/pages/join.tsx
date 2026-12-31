@@ -134,7 +134,12 @@ export function JoinPage() {
             </p>
           )}
           <div className="flex justify-end">
-            <Button size="lg" disabled={busy} onClick={() => void join()}>
+            <Button
+              size="lg"
+              className="w-full sm:w-auto"
+              disabled={busy}
+              onClick={() => void join()}
+            >
               {p.alreadyMember ? 'Open list' : 'Join'}
             </Button>
           </div>

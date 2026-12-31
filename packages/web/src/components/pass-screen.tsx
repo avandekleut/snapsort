@@ -161,7 +161,11 @@ export function PassScreen({ list }: { list: List }) {
             {kept > 1 &&
               ' Next you pick between two at a time to rank the rest.'}
           </p>
-          <Button size="lg" onClick={() => finishTriage(list.id)}>
+          <Button
+            size="lg"
+            className="w-full sm:w-auto"
+            onClick={() => finishTriage(list.id)}
+          >
             {kept > 1 ? 'Start ranking' : 'Done'}
           </Button>
         </main>

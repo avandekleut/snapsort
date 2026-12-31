@@ -52,7 +52,12 @@ export function NewListPage() {
         </p>
       )}
       <div className="flex justify-end">
-        <Button type="submit" size="lg" disabled={creating}>
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full sm:w-auto"
+          disabled={creating}
+        >
           {creating ? 'Creating…' : 'Create list'}
         </Button>
       </div>
