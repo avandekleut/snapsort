@@ -5,18 +5,9 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Next
 
-- Live results: not doing it (agreed 2026-12-28); Run again stays the way to
-  refresh.
-
 - Copy reminder was clicked in a real tab but the clipboard text was not read
   back (the permission prompt blocked `readText`); the code path is the shared
   `copyText`.
-
-## Sharing follow-ups
-
-- Public, searchable lists are parked (need reporting, takedown, spam, search).
-- Public, searchable lists and a PWA (installable app): not doing them
-  (agreed 2026-12-28).
 
 ## Backend
 
@@ -25,9 +16,6 @@ this is the backlog. Remove an item in the same commit that does it.
 
 ## Going live
 
-8. Get SES production access (ca-central-1): submit the drafted request. Until
-   then SES is in its sandbox and only sends to verified addresses, so sign-in
-   and invites to other people are untested end to end.
 9. Test forwarding end to end: send mail to hello@ from an outside mailbox.
 10. DMARC is `p=none` with no report address; tighten it once mail has flowed.
 
@@ -39,7 +27,7 @@ this is the backlog. Remove an item in the same commit that does it.
 
 11. Test on a real phone: touch, landscape, pull-to-refresh on iPhone Safari.
 
-- Untested in a browser: an Excel file in the Import sheet, reduced motion.
+- Untested in a browser: reduced motion.
 
 ## Later modes: Make groups (deferred 2026-12-28)
 
