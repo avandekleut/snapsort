@@ -35,8 +35,10 @@ export interface MemberRow {
   joinedVia: JoinedVia;
   /** The person asked for no more results or reminder emails about this list. */
   mailOptOut: boolean;
-  /** When a reminder email was last sent to them for this list. */
-  lastReminderAt: string | null;
+  /** When a reminder email was last sent to them for this list; absent if never. */
+  lastReminderAt?: string;
+  /** For someone who joined by email: which invite it was. Internal. */
+  inviteHash?: string;
   /** A made-up person on a sample list: not a user, never emailed. */
   sample?: boolean;
 }
@@ -48,7 +50,12 @@ const toMember = (row: Record<string, unknown>): MemberRow => ({
   joinedAt: row.joinedAt as string,
   joinedVia: row.joinedVia as JoinedVia,
   mailOptOut: row.mailOptOut === true,
-  lastReminderAt: (row.lastReminderAt as string | undefined) ?? null,
+  // Left off, not null: `merge` writes these back, and `claimReminder` tests
+  // for the attribute.
+  ...(typeof row.lastReminderAt === 'string'
+    ? { lastReminderAt: row.lastReminderAt }
+    : {}),
+  ...(typeof row.inviteHash === 'string' ? { inviteHash: row.inviteHash } : {}),
   ...(row.sample === true ? { sample: true } : {}),
 });
 
@@ -336,14 +343,11 @@ export async function dropMember(
       }),
     );
   await uncountMember(db, listId);
-  const via = (Attributes as { joinedVia?: JoinedVia }).joinedVia;
-  const inviteHash = (Attributes as { inviteHash?: string }).inviteHash;
+  const { joinedVia: via, inviteHash } = toMember(Attributes);
   // An email invite is for one person: once the owner removes them, its link
   // must not let them straight back in. Inviting the address again does.
-  if (via?.type === 'email' && how === 'removed') {
-    const hash = inviteHash ?? (via.address ? addressHash(via.address) : null);
-    if (hash) await deleteEmailInvite(db, listId, hash);
-  }
+  if (via.type === 'email' && how === 'removed' && inviteHash)
+    await deleteEmailInvite(db, listId, inviteHash);
   return true;
 }
 

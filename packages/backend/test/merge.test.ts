@@ -2,9 +2,18 @@ import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { describe, expect, it } from 'vitest';
 import { start, type RankingState } from 'shared';
 import { getList, listsOwnedBy } from '../src/db/lists';
+import {
+  claimReminder,
+  findInvite,
+  joinWithInvite,
+  listEmailInvites,
+  putEmailInvite,
+  removeMember,
+} from '../src/db/members';
 import { mergeAnonymousUser } from '../src/db/merge';
 import { getRanking, saveRanking } from '../src/db/ranking';
 import { getUser } from '../src/db/users';
+import { newInviteCode } from '../src/ids';
 import {
   Browser,
   codeFromMail,
@@ -130,6 +139,29 @@ describe('merging an anonymous browser into the account it signs in as', () => {
     expect(await getRanking(db, list.id, anon.id)).toBeNull();
     expect(await getRanking(db, list2.id, anon.id)).toBeNull();
     expect(await getUser(db, anon.id)).toBeNull();
+  });
+
+  it('keeps a moved member remindable, and their email invite removable', async () => {
+    const owner = await account(1);
+    const listId = (await owner.browser.json('/api/lists')).body.lists[0]
+      .id as string;
+    const address = uniqueEmail();
+    const code = newInviteCode();
+    await putEmailInvite(db, listId, address, code, 'Sam');
+    const invite = (await findInvite(db, code))!;
+
+    const phone = new Browser();
+    const anon = await phone.me();
+    expect(await joinWithInvite(db, invite, anon.id, 'Sam')).toBe('joined');
+
+    const sam = await account();
+    await mergeAnonymousUser(db, anon.id, sam.id, 100);
+
+    expect(await claimReminder(db, listId, sam.id, new Date(), 1000)).toBe(
+      true,
+    );
+    expect(await removeMember(db, listId, sam.id)).toBe(true);
+    expect(await listEmailInvites(db, listId)).toEqual([]);
   });
 
   it('moves what fits under the cap, newest first, and keeps the rest with the anonymous user', async () => {
