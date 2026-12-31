@@ -240,6 +240,9 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   `lib/detail-fields.ts`), so nobody has to type any syntax: one row per detail
   with a name field, a value field and ✕, and **Add detail** below. Copies keeps
   its own number field.
+  - A grip (⠿) at the left of each row moves it: hold and drag on touch, drag
+    with a mouse, space then arrows with the keyboard (agreed 2026-12-31; arrow
+    buttons were turned down as clutter). The fields never start a drag.
   - Return in a name goes to its value; Return in a value goes to the next row's
     name, adding a row after the last one. Return in a row with both fields
     empty saves, as does Return elsewhere in the editor.

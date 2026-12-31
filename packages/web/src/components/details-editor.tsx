@@ -1,5 +1,16 @@
-import { Plus, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { closestCenter, DndContext, type DragEndEvent } from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { GripVertical, Plus, X } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useRowSensors } from '@/components/sortable-row';
+import { buzz } from '@/lib/haptics';
+import { cn } from '@/lib/utils';
 import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +32,50 @@ export const newRow = (key = '', value = ''): Row => ({
 });
 
 /**
- * An item's details, a row each: name, value, remove. Return in a value moves
+ * A detail row that moves by its grip: hold and drag (touch), drag (mouse), or
+ * space then arrows (keyboard). The fields never start a drag.
+ */
+function SortableDetail({
+  id,
+  label,
+  children,
+}: {
+  id: number;
+  label: string;
+  children: ReactNode;
+}) {
+  const s = useSortable({ id: `d${id}` });
+  return (
+    <div
+      ref={s.setNodeRef}
+      data-detail-row
+      style={{
+        transform: CSS.Translate.toString(s.transform),
+        transition: s.transition,
+      }}
+      className={cn(
+        'flex flex-col gap-1 rounded-md',
+        s.isDragging && 'relative z-10 bg-card shadow-lg',
+      )}
+    >
+      <div className="flex items-center gap-1">
+        <span
+          ref={s.setActivatorNodeRef}
+          {...s.attributes}
+          {...s.listeners}
+          aria-label={`Move ${label}`}
+          className="flex h-11 w-7 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground select-none [-webkit-touch-callout:none] active:cursor-grabbing"
+        >
+          <GripVertical className="size-4" />
+        </span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * An item's details, a row each: grip, name, value, remove. Return in a value moves
  * to the next row (adding one at the end); in an empty last row it saves like
  * any field. Names other items use are offered under the name being typed.
  */
@@ -50,6 +104,14 @@ export function DetailsEditor({
   const set = (id: number, change: Partial<Field>) =>
     onChange(rows.map((r) => (r.id === id ? { ...r, ...change } : r)));
 
+  const sensors = useRowSensors();
+  function move({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const from = rows.findIndex((r) => `d${r.id}` === active.id);
+    const to = rows.findIndex((r) => `d${r.id}` === over.id);
+    onChange(arrayMove(rows, from, to));
+  }
+
   function add() {
     if (full) return;
     const row = newRow();
@@ -77,104 +139,126 @@ export function DetailsEditor({
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-1 text-sm font-medium">Details</legend>
-      {rows.map((row, i) => {
-        const n = i + 1;
-        const key = row.key.trim();
-        const repeats =
-          key !== '' && rows.slice(0, i).some((r) => r.key.trim() === key);
-        const suggestions =
-          active === row.id ? suggestKeys(known, rows, i) : [];
-        return (
-          <div key={row.id} data-detail-row className="flex flex-col gap-1">
-            <div className="flex items-center gap-1.5">
-              <Input
-                ref={ref(`key:${row.id}`)}
-                className="h-11 min-w-0 flex-[2] text-base"
-                aria-label={`Detail ${n} name`}
-                placeholder="Name"
-                autoComplete="off"
-                enterKeyHint="next"
-                maxLength={LIMITS.detailKey}
-                value={row.key}
-                onFocus={() => setActive(row.id)}
-                onChange={(e) => set(row.id, { key: e.target.value })}
-                onPaste={(e) => paste(e, i)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-                  if (isBlankField(row)) return;
-                  e.preventDefault();
-                  focus(`value:${row.id}`);
-                }}
-              />
-              <Input
-                ref={ref(`value:${row.id}`)}
-                className="h-11 min-w-0 flex-[3] text-base"
-                aria-label={`Detail ${n} value`}
-                placeholder="Value"
-                autoComplete="off"
-                enterKeyHint="next"
-                maxLength={LIMITS.detailValue}
-                value={row.value}
-                onFocus={() => {
-                  if (active !== row.id) setActive(null);
-                }}
-                onChange={(e) => set(row.id, { value: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-                  const next = rows[i + 1];
-                  // Nothing typed at the end: Return saves, as elsewhere.
-                  if (!next && (isBlankField(row) || full)) return;
-                  e.preventDefault();
-                  if (next) focus(`key:${next.id}`);
-                  else add();
-                }}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-11 shrink-0 text-muted-foreground"
-                aria-label={`Remove ${key || `detail ${n}`}`}
-                onClick={() => onChange(rows.filter((r) => r.id !== row.id))}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={() => buzz(10)}
+        onDragEnd={move}
+      >
+        <SortableContext
+          items={rows.map((r) => `d${r.id}`)}
+          strategy={verticalListSortingStrategy}
+        >
+          {rows.map((row, i) => {
+            const n = i + 1;
+            const key = row.key.trim();
+            const repeats =
+              key !== '' && rows.slice(0, i).some((r) => r.key.trim() === key);
+            const suggestions =
+              active === row.id ? suggestKeys(known, rows, i) : [];
+            return (
+              <SortableDetail
+                key={row.id}
+                id={row.id}
+                label={key || `detail ${n}`}
               >
-                <X />
-              </Button>
-            </div>
-            {suggestions.length > 0 && (
-              <div
-                role="group"
-                aria-label="Names used in this list"
-                className="flex flex-wrap gap-1.5"
-              >
-                {suggestions.map((name) => (
-                  <Button
-                    key={name}
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="h-9 max-w-full rounded-full"
-                    tabIndex={-1}
-                    // Keeps the field focused (and a phone's keyboard up).
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      flushSync(() => set(row.id, { key: name }));
-                      setActive(null);
-                      focus(`value:${row.id}`);
-                    }}
-                  >
-                    <span className="truncate">{name}</span>
-                  </Button>
-                ))}
-              </div>
-            )}
-            {repeats && (
-              <p className="text-xs text-muted-foreground">
-                “{key}” is above too: only this value is kept.
-              </p>
-            )}
-          </div>
-        );
-      })}
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      ref={ref(`key:${row.id}`)}
+                      className="h-11 min-w-0 flex-[2] text-base"
+                      aria-label={`Detail ${n} name`}
+                      placeholder="Name"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      maxLength={LIMITS.detailKey}
+                      value={row.key}
+                      onFocus={() => setActive(row.id)}
+                      onChange={(e) => set(row.id, { key: e.target.value })}
+                      onPaste={(e) => paste(e, i)}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter' || e.nativeEvent.isComposing)
+                          return;
+                        if (isBlankField(row)) return;
+                        e.preventDefault();
+                        focus(`value:${row.id}`);
+                      }}
+                    />
+                    <Input
+                      ref={ref(`value:${row.id}`)}
+                      className="h-11 min-w-0 flex-[3] text-base"
+                      aria-label={`Detail ${n} value`}
+                      placeholder="Value"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      maxLength={LIMITS.detailValue}
+                      value={row.value}
+                      onFocus={() => {
+                        if (active !== row.id) setActive(null);
+                      }}
+                      onChange={(e) => set(row.id, { value: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter' || e.nativeEvent.isComposing)
+                          return;
+                        const next = rows[i + 1];
+                        // Nothing typed at the end: Return saves, as elsewhere.
+                        if (!next && (isBlankField(row) || full)) return;
+                        e.preventDefault();
+                        if (next) focus(`key:${next.id}`);
+                        else add();
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 shrink-0 text-muted-foreground"
+                      aria-label={`Remove ${key || `detail ${n}`}`}
+                      onClick={() =>
+                        onChange(rows.filter((r) => r.id !== row.id))
+                      }
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                  {suggestions.length > 0 && (
+                    <div
+                      role="group"
+                      aria-label="Names used in this list"
+                      className="flex flex-wrap gap-1.5"
+                    >
+                      {suggestions.map((name) => (
+                        <Button
+                          key={name}
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="h-9 max-w-full rounded-full"
+                          tabIndex={-1}
+                          // Keeps the field focused (and a phone's keyboard up).
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            flushSync(() => set(row.id, { key: name }));
+                            setActive(null);
+                            focus(`value:${row.id}`);
+                          }}
+                        >
+                          <span className="truncate">{name}</span>
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                  {repeats && (
+                    <p className="text-xs text-muted-foreground">
+                      “{key}” is above too: only this value is kept.
+                    </p>
+                  )}
+                </div>
+              </SortableDetail>
+            );
+          })}
+        </SortableContext>
+      </DndContext>
       {!full && (
         <Button
           type="button"
