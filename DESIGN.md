@@ -165,8 +165,7 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
   320px phone without scrolling. Each tab is a route (`/lists/$listId`,
   `/items`, `/people`, `/results`; the gear opens `/settings`) and switching replaces the history entry,
   so back from a tab leaves the list and reload keeps the tab. A non-owner
-  opening an owner tab is sent to Ranking. The old `/lists/$listId/edit`
-  redirects to Items.
+  opening an owner tab is sent to Ranking.
 - **Ranking** (`pages/ranking-tab.tsx`): where this person is, then their
   ranking. A card on top, primary button bottom right: "Not started · about C
   comparisons" with **Start ranking**; "N% ranked · K of M placed" with
@@ -794,27 +793,20 @@ re-rank for everyone, "Shared with you", leaving a list).
     none. The POST is idempotent: the row has a fixed key, so calls at the same
     moment get one link. No GET ever writes it, and only an owner with a
     confirmed email gets one, so guests write nothing. Not made with the list:
-    most lists are never shared, and older lists would need a backfill.
+    most lists are never shared.
   - **Make a new link** (`POST …/invite-link/new`) overwrites the row. The old
     code is then unknown, exactly like one that never existed (it counts against
     the guessing limit). People who joined stay. There is no way to have no link.
-  - **Lists from the several-links days:** until a new row exists, the newest
-    older link that was never turned off and has no expiry or use limit is the
-    list's link; every other one is unknown. Nothing is migrated or deleted.
-    (A limited link is not kept: dropping its limit would let in more people
-    than meant.)
 - **Invite codes** (agreed 2026-12-29, links and email invites alike): 10
   characters shown as `xxxxx-xxxxx`, from `abcdefghijkmnpqrstuvwxyz23456789`
   (lowercase, no l, 1, o or 0), drawn from a CSPRNG without modulo bias (50
   bits; `newInviteCode` in `backend/src/ids.ts`, shared rules in
   `shared/src/invite-code.ts`). The stored and hashed form has no dash. Before a
   lookup, what was typed is lowercased and stripped of dashes and spaces, so
-  `K7M3X Q9TFA`, `k7m3xq9tfa` and `k7m3x-q9tfa` are the same code; only when
-  that leaves something shaped like a code. Anything else is looked up as it
-  is, so the long base64url tokens made before this (case-sensitive) still
-  work. Magic-link tokens and sessions are unchanged.
-- **Link address:** `/j/<code>`, in the app and in emails. The older
-  `/join/<token>` page redirects to it. The API stays `/api/join/<code>`.
+  `K7M3X Q9TFA`, `k7m3xq9tfa` and `k7m3x-q9tfa` are the same code. Anything
+  not 10 characters long is unknown.
+- **Link address:** `/j/<code>`, in the app and in emails. The API is
+  `/api/join/<code>`.
 - **Guessing limit** (agreed 2026-12-29): 30 unknown codes in 10 minutes from
   one IP address, previews and joins counted together, then every join lookup
   from it (good codes too) answers 429 `rate_limited` and the join page says
@@ -882,9 +874,7 @@ re-rank for everyone, "Shared with you", leaving a list).
   the last place together), and removing, leaving and a sign-in merge that drops
   a duplicate membership take one off. A full list answers a join with 409
   `limit_reached` ("This list is full. Ask the list owner to make room.", and
-  the preview says `listFull`). Lists made before the counter existed get it
-  set from their real member rows the first time someone joins. The owner
-  doesn't count.
+  the preview says `listFull`). The owner doesn't count.
 - **Leaving a list.** Anyone invited to rank a list (not its owner) can leave
   it: "Leave this list" in the settings (gear) on the ranking screens, and as a
   quiet link at the bottom of the Ranking tab (people who aren't the owner have
@@ -1535,7 +1525,7 @@ that knows the layout.
 | Gone         | `LIST#<l>`     | `GONE#<u>`                    | `USER#<u>`            | `GONE#<l>`   | `how` (`removed` or `left`), at: why a person isn't in the list any more          |
 | Draft run    | `LIST#<l>`     | `RESULT`                      |                       |              | latest run: runId, seed, settings used, who counted, counts, ranking versions     |
 | Run data     | `LIST#<l>`     | `RESULTDATA#<run>#<a\|s>#<n>` |                       |              | chunks of JSON: the result (`a`) and the rankings it used (`s`)                   |
-| Invite link  | `LIST#<l>`     | `INVITE#current`              | `JOIN#<sha256 token>` | `JOIN`       | token, createdAt (older rows: random ids, see Sharing)                            |
+| Invite link  | `LIST#<l>`     | `INVITE#current`              | `JOIN#<sha256 token>` | `JOIN`       | token, createdAt                                                                  |
 | Email invite | `LIST#<l>`     | `EMAILINV#<hash>`             |                       |              | address, token hash, sentAt, joined user                                          |
 | Suppressed   | `SUPPRESS#<h>` | `SUPPRESS`                    |                       |              | reason (bounce or complaint), at; `<h>` is SHA-256 of the address                 |
 

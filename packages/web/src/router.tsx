@@ -4,7 +4,6 @@ import {
   createRouter,
   Link,
   Outlet,
-  redirect,
   useRouterState,
 } from '@tanstack/react-router';
 import { DeadEnd } from './components/dead-end';
@@ -26,8 +25,7 @@ import { RankPage } from './pages/rank';
  */
 function LandingFooter() {
   const shown = useRouterState({
-    select: (s) =>
-      /^\/(j\/[^/]+|join\/[^/]+|account)?\/?$/.test(s.location.pathname),
+    select: (s) => /^\/(j\/[^/]+|account)?\/?$/.test(s.location.pathname),
   });
   return shown ? <Footer /> : null;
 }
@@ -90,15 +88,6 @@ export const joinRoute = createRoute({
   component: JoinPage,
 });
 
-/** Links sent before `/j/` keep working. */
-const oldJoinRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/join/$token',
-  beforeLoad: ({ params }) => {
-    throw redirect({ to: '/j/$token', params, replace: true });
-  },
-});
-
 const listRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lists/$listId',
@@ -129,19 +118,6 @@ const settingsRoute = createRoute({
   component: () => <ListPage tab="settings" />,
 });
 
-/** The old edit screen is now the Items tab. */
-const editRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/lists/$listId/edit',
-  beforeLoad: ({ params }) => {
-    throw redirect({
-      to: '/lists/$listId/items',
-      params: { listId: params.listId },
-      replace: true,
-    });
-  },
-});
-
 export const rankRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/lists/$listId/rank',
@@ -155,13 +131,11 @@ export const router = createRouter({
     accountRoute,
     privacyRoute,
     joinRoute,
-    oldJoinRoute,
     listRoute,
     itemsRoute,
     peopleRoute,
     resultsRoute,
     settingsRoute,
-    editRoute,
     rankRoute,
   ]),
   defaultPreload: 'intent',

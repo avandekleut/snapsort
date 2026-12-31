@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { PutCommand } from '@aws-sdk/lib-dynamodb';
 import {
   answer,
   LIMITS,
@@ -9,9 +8,7 @@ import {
   start,
   type RankingState,
 } from 'shared';
-import { inviteIndexKeys, keys } from '../src/db/keys';
 import { getList } from '../src/db/lists';
-import { newInviteCode, sha256 } from '../src/ids';
 import { getRanking } from '../src/db/ranking';
 import {
   Browser,
@@ -81,37 +78,6 @@ const replaceLink = async (owner: Browser, listId: string) => {
   expect(res.status).toBe(201);
   return res.body.link as { token: string };
 };
-
-/** A link row as written when lists had several named links. */
-async function oldLink(
-  listId: string,
-  id: string,
-  createdAt: string,
-  extra: object = {},
-) {
-  const token = newInviteCode();
-  await deps.db.doc.send(
-    new PutCommand({
-      TableName: deps.db.table,
-      Item: {
-        ...keys.inviteLink(listId, id),
-        ...inviteIndexKeys(sha256(token)),
-        listId,
-        id,
-        token,
-        label: id,
-        enabled: true,
-        joinCount: 0,
-        createdAt,
-        ...extra,
-      },
-    }),
-  );
-  return { token };
-}
-
-const statusOf = async (token: string) =>
-  (await new Browser().json(`/api/join/${token}`)).body.status;
 
 async function people(owner: Browser, listId: string) {
   const res = await owner.json(`/api/lists/${listId}/people`);
@@ -332,38 +298,6 @@ describe('one link per list', () => {
     expect((await join(late, next.token)).status).toBe(200);
     expect((await early.json(`/api/lists/${id}`)).status).toBe(200);
     expect((await people(owner, id)).members).toHaveLength(2);
-  });
-
-  it('keeps only the newest working link of a list that had several', async () => {
-    const owner = new Browser();
-    const { id } = await newList(owner);
-    await confirmEmail(owner);
-    const older = await oldLink(id, 'older', '2026-12-01T00:00:00.000Z');
-    const newest = await oldLink(id, 'newest', '2026-12-02T00:00:00.000Z');
-    const off = await oldLink(id, 'off', '2026-12-03T00:00:00.000Z', {
-      enabled: false,
-    });
-    const limited = await oldLink(id, 'limited', '2026-12-04T00:00:00.000Z', {
-      maxUses: 2,
-    });
-    const expiring = await oldLink(id, 'expiring', '2026-12-05T00:00:00.000Z', {
-      expiresAt: '2099-01-01T00:00:00.000Z',
-    });
-
-    expect((await people(owner, id)).link).toEqual(newest);
-    expect(await linkFor(owner, id)).toEqual(newest);
-    expect(await statusOf(newest.token)).toBe('ok');
-    for (const dead of [older, off, limited, expiring])
-      expect(await statusOf(dead.token)).toBe('invalid');
-    expect((await join(new Browser(), newest.token)).status).toBe(200);
-    expect((await people(owner, id)).members[0]!.joinedVia).toEqual({
-      type: 'link',
-    });
-
-    const next = await replaceLink(owner, id);
-    expect(await statusOf(newest.token)).toBe('invalid');
-    expect(await statusOf(older.token)).toBe('invalid');
-    expect(await statusOf(next.token)).toBe('ok');
   });
 
   it('belongs to its list: another owner cannot see or replace it', async () => {

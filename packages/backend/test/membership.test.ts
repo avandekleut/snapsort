@@ -193,22 +193,6 @@ describe('the members-per-list cap', () => {
     expect(results.filter((r) => r === 'listFull')).toHaveLength(3);
     expect((await metaOf(id)).memberCount).toBe(3);
   });
-
-  it('starts the counter from the real members on a list made before it existed', async () => {
-    const owner = await signedInOwner();
-    const { id } = await newList(owner);
-    const link = await linkFor(owner, id);
-    await join(new Browser(), link.token);
-    await deps.db.doc.send(
-      new UpdateCommand({
-        TableName: deps.db.table,
-        Key: { PK: `LIST#${id}`, SK: 'META' },
-        UpdateExpression: 'REMOVE memberCount',
-      }),
-    );
-    await join(new Browser(), link.token);
-    expect((await metaOf(id)).memberCount).toBe(2);
-  });
 });
 
 /** Finishes a ranking by always answering "current". */

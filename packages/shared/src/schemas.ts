@@ -359,7 +359,7 @@ export type JoinedVia = z.infer<typeof joinedViaSchema>;
 
 /** A list's one invite link. */
 export const inviteLinkSchema = z.object({
-  /** The secret in the link (`/j/<code>`): a 10-character code, or an older long token. */
+  /** The secret in the link (`/j/<code>`): a 10-character code. */
   token: z.string(),
 });
 

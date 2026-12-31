@@ -1,11 +1,7 @@
-import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { describe, expect, it, vi } from 'vitest';
-import { keys, inviteIndexKeys } from '../src/db/keys';
-import { sha256 } from '../src/ids';
 import { LIMITS } from 'shared';
 import {
   Browser,
-  deps,
   sampleItems,
   signInAs,
   uniqueEmail,
@@ -76,27 +72,6 @@ describe('invite codes', () => {
       'ok',
     );
     expect((await join(code)).body).toEqual({ listId, joined: true });
-  });
-
-  it('keeps old long tokens working, case and all', async () => {
-    const { listId } = await listWithLink();
-    // A link as it was stored before codes.
-    const old = `Zk3vQ1x8n2Lw9sTq7Yb-c4_pA6eUj0MfDgNo${listId.slice(0, 7)}`;
-    await deps.db.doc.send(
-      new UpdateCommand({
-        TableName: deps.db.table,
-        Key: keys.inviteLink(listId, 'current'),
-        UpdateExpression: 'SET #t = :t, GSI1PK = :p',
-        ExpressionAttributeNames: { '#t': 'token' },
-        ExpressionAttributeValues: {
-          ':t': old,
-          ':p': inviteIndexKeys(sha256(old)).GSI1PK,
-        },
-      }),
-    );
-    expect((await open(old.toLowerCase())).body.status).toBe('invalid');
-    expect((await open(old)).body.status).toBe('ok');
-    expect((await join(old)).body).toEqual({ listId, joined: true });
   });
 });
 

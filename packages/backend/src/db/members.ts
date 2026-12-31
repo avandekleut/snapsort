@@ -39,16 +39,12 @@ export interface MemberRow {
   lastReminderAt: string | null;
 }
 
-// Rows written when lists had several named links also carry a link id and name.
-const toJoinedVia = (via: JoinedVia): JoinedVia =>
-  via.type === 'link' ? { type: 'link' } : via;
-
 const toMember = (row: Record<string, unknown>): MemberRow => ({
   listId: row.listId as string,
   userId: row.userId as string,
   name: row.name as string,
   joinedAt: row.joinedAt as string,
-  joinedVia: toJoinedVia(row.joinedVia as JoinedVia),
+  joinedVia: row.joinedVia as JoinedVia,
   mailOptOut: row.mailOptOut === true,
   lastReminderAt: (row.lastReminderAt as string | undefined) ?? null,
 });
@@ -256,45 +252,12 @@ export async function goneRecordsOf(db: Db, userId: string) {
   }));
 }
 
-/**
- * The list's member counter (`memberCount` on the META row), which the join
- * cap is checked against. Lists made before the counter existed get it set
- * from their real member rows the first time a join needs it.
- */
-async function ensureMemberCount(db: Db, listId: string): Promise<void> {
-  const row = await db.doc.send(
-    new GetCommand({
-      TableName: db.table,
-      Key: keys.list(listId),
-      ProjectionExpression: 'memberCount',
-      ConsistentRead: true,
-    }),
-  );
-  if (!row.Item || row.Item.memberCount !== undefined) return;
-  const count = (await listMembers(db, listId)).length;
-  try {
-    await db.doc.send(
-      new UpdateCommand({
-        TableName: db.table,
-        Key: keys.list(listId),
-        UpdateExpression: 'SET memberCount = :n',
-        ConditionExpression:
-          'attribute_exists(PK) AND attribute_not_exists(memberCount)',
-        ExpressionAttributeValues: { ':n': count },
-      }),
-    );
-  } catch (error) {
-    if (!isConditionFailure(error)) throw error;
-  }
-}
-
 /** Whether the list has no room for another member (a read: joining checks again). */
 export async function listIsFull(
   db: Db,
   listId: string,
   cap: number = LIMITS.membersPerList,
 ): Promise<boolean> {
-  await ensureMemberCount(db, listId);
   const { Item } = await db.doc.send(
     new GetCommand({
       TableName: db.table,
@@ -408,51 +371,28 @@ export async function removeMembershipsOf(
 
 // ---- The invite link ----
 
-/** A list's one link: its row and the code in it. */
+/** A list's one link: the code in it. */
 export interface LinkRow {
-  id: string;
-  /** The secret in the link (`/j/<code>`): a 10-character code, or an older long token. */
+  /** The secret in the link (`/j/<code>`). */
   token: string;
 }
 
-/** The link's row id. Lists shared before there was one link each have rows with random ids. */
+/** The link's row id: a list has one. */
 const CURRENT = 'current';
 
-/**
- * Whether a row from the several-links days can still be the list's link: not
- * one that was turned off, nor one with an expiry or a use limit (there are no
- * limits now, and dropping one would let in more people than the owner meant).
- */
-const plain = (row: Record<string, unknown>) =>
-  row.enabled !== false &&
-  row.expiresAt === undefined &&
-  row.maxUses === undefined;
-
-/**
- * The list's link, or null if it has none. Never writes. Without a `current`
- * row, the newest plain older link is it; every other row is dead.
- */
+/** The list's link, or null if it has none. Never writes. */
 export async function currentLink(
   db: Db,
   listId: string,
 ): Promise<LinkRow | null> {
-  const rows = await queryAllRows(db, {
-    TableName: db.table,
-    KeyConditionExpression: 'PK = :p AND begins_with(SK, :s)',
-    ExpressionAttributeValues: {
-      ':p': keys.listPartition(listId),
-      ':s': prefix.inviteLink,
-    },
-    ConsistentRead: true,
-  });
-  const row =
-    rows.find((r) => r.id === CURRENT) ??
-    rows
-      .filter(plain)
-      .sort((a, b) =>
-        (b.createdAt as string).localeCompare(a.createdAt as string),
-      )[0];
-  return row ? { id: row.id as string, token: row.token as string } : null;
+  const { Item } = await db.doc.send(
+    new GetCommand({
+      TableName: db.table,
+      Key: keys.inviteLink(listId, CURRENT),
+      ConsistentRead: true,
+    }),
+  );
+  return Item ? { token: Item.token as string } : null;
 }
 
 async function putLink(
@@ -477,7 +417,7 @@ async function putLink(
         : {}),
     }),
   );
-  return { id: CURRENT, token };
+  return { token };
 }
 
 /** The list's link, made if there is none. Calls at the same moment get the same one. */
@@ -492,10 +432,7 @@ export async function ensureLink(db: Db, listId: string): Promise<LinkRow> {
   }
 }
 
-/**
- * A new link in place of the old one, which stops at once: its code is
- * overwritten, or (an older row) is no longer the list's link.
- */
+/** A new link in place of the old one, which stops at once: its code is overwritten. */
 export const replaceLink = (db: Db, listId: string) =>
   putLink(db, listId, false);
 
@@ -612,7 +549,7 @@ export type Invite =
     };
 
 /**
- * Finds the invite a code or old token belongs to (GSI1 `JOIN#<hash>`). Codes
+ * Finds the invite a code belongs to (GSI1 `JOIN#<hash>`). Codes
  * match however they are typed (see `normalizeInviteCode`).
  */
 export async function findInvite(
@@ -620,7 +557,7 @@ export async function findInvite(
   token: string,
 ): Promise<Invite | null> {
   const code = normalizeInviteCode(token);
-  if (code.length < INVITE_CODE_LENGTH || code.length > 100) return null;
+  if (code.length !== INVITE_CODE_LENGTH) return null;
   const hashKey = inviteIndexKeys(sha256(code)).GSI1PK;
   const { Items } = await db.doc.send(
     new QueryCommand({
@@ -678,7 +615,6 @@ export async function joinWithInvite(
   name: string,
   cap: number = LIMITS.membersPerList,
 ): Promise<'joined' | 'already' | 'listFull' | 'removed' | InviteStatus> {
-  await ensureMemberCount(db, invite.listId);
   const now = new Date().toISOString();
   const via: JoinedVia =
     invite.kind === 'link'
@@ -705,7 +641,7 @@ export async function joinWithInvite(
           // Still the same code: it may have just been replaced.
           ConditionCheck: {
             TableName: db.table,
-            Key: keys.inviteLink(invite.listId, invite.link.id),
+            Key: keys.inviteLink(invite.listId, CURRENT),
             ConditionExpression: '#t = :token',
             ExpressionAttributeNames: { '#t': 'token' },
             ExpressionAttributeValues: { ':token': invite.link.token },
@@ -743,7 +679,7 @@ export async function joinWithInvite(
               Key: keys.list(invite.listId),
               UpdateExpression: 'ADD memberCount :one',
               ConditionExpression:
-                'attribute_exists(PK) AND (attribute_not_exists(memberCount) OR memberCount < :cap)',
+                'attribute_exists(PK) AND memberCount < :cap',
               ExpressionAttributeValues: { ':one': 1, ':cap': cap },
             },
           },
