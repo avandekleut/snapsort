@@ -64,8 +64,9 @@ export function ItemRow({
           label={item.label}
           unnamed={isUnnamed(item)}
           onName={onName}
-          // A large row can be dragged by the space above and below.
-          dragRoom={size === 'compact'}
+          // A large row can be dragged by the space above and below, and a
+          // compact row with copies by its pill.
+          dragRoom={size === 'compact' && (item.copies ?? 1) <= 1}
           className={
             !details
               ? size === 'large'

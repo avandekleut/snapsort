@@ -244,7 +244,8 @@ through go on into the comparisons, below). Top: a "‹ Your lists" back link an
     A name takes two lines before it is cut short (one while being typed in);
     in a compact row with details, a two-line name makes the row taller. Large rows put the copies pill under
     the name and keep no drag room beside it, so the name has the width even
-    on a 320px phone.
+    on a 320px phone. A compact row with copies keeps the pill beside the name
+    but no drag room either: the pill is the room to drag by.
 - **The editor** (`components/item-editor.tsx`, a bottom sheet on phones, from
   ⋮) edits name, copies, details and the picture, with Save bottom right and
   **Remove item** (immediate, undo toast) bottom left. **Remove photo** acts at
