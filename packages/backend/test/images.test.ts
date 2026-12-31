@@ -42,7 +42,7 @@ async function setup() {
   const ticket = (
     await alice.json(`/api/lists/${listId}/images`, {
       method: 'POST',
-      json: {},
+      json: { contentType: 'image/webp' },
     })
   ).body;
   return { alice, listId, itemId, ticket };
@@ -175,7 +175,7 @@ describe('image upload', () => {
       (
         await alice.json(`/api/lists/${listId}/images`, {
           method: 'POST',
-          json: {},
+          json: { contentType: 'image/webp' },
         })
       ).body,
     );
@@ -315,7 +315,7 @@ describe('image upload', () => {
     const half = (
       await alice.json(`/api/lists/${listId}/images`, {
         method: 'POST',
-        json: {},
+        json: { contentType: 'image/webp' },
       })
     ).body;
     await upload(half.full, webp());

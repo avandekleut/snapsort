@@ -55,7 +55,7 @@ async function populated(browser: Browser) {
   const ticket = (
     await browser.json(`/api/lists/${listId}/images`, {
       method: 'POST',
-      json: {},
+      json: { contentType: 'image/webp' },
     })
   ).body;
   for (const post of [ticket.full, ticket.thumb]) {

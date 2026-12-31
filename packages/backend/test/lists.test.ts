@@ -262,7 +262,7 @@ describe('authorisation', () => {
       ['PATCH', `/api/lists/${list.id}/items/${itemId}`, { label: 'x' }],
       ['DELETE', `/api/lists/${list.id}/items/${itemId}`],
       ['GET', `/api/lists/${list.id}/ranking`],
-      ['POST', `/api/lists/${list.id}/images`, {}],
+      ['POST', `/api/lists/${list.id}/images`, { contentType: 'image/webp' }],
     ];
     for (const [method, path, json] of attempts) {
       const res = await mallory.json(path, {

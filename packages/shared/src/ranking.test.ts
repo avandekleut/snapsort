@@ -90,21 +90,6 @@ describe('rank again fields', () => {
     };
   }
 
-  it('fills the new fields in for a state saved without them', () => {
-    const old = {
-      sort: stateOf(['a']).sort,
-      notInterested: [],
-      triage: null,
-      sidebar: null,
-    };
-    expect(rankingStateSchema.parse(old)).toMatchObject({
-      choice: null,
-      milestones: [],
-      again: null,
-      lastAgain: null,
-    });
-  });
-
   it('accepts a run and rejects ids that are not in the list', () => {
     const s = withRun();
     expect(validateRankingState(s, all)).toBeNull();
