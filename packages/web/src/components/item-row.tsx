@@ -85,7 +85,7 @@ export function ItemRow({
           </span>
         )}
         {/* Beside a large picture the copies go under, leaving the name the width. */}
-        {size === 'large' && item.copies > 1 && (
+        {size === 'large' && (item.copies ?? 1) > 1 && (
           <span className="mt-1 flex">
             <CopiesPill copies={item.copies} />
           </span>
