@@ -292,9 +292,9 @@ export function HeadToHeadSheet({
               key={r.o.id}
               className="flex min-h-11 items-center gap-2 py-1.5 text-sm"
             >
-              <span className="min-w-0 flex-1">
-                <span className="text-muted-foreground">vs </span>
-                <span className="line-clamp-2 break-words">{r.o.label}</span>
+              <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                <span className="text-muted-foreground">vs&nbsp;</span>
+                {r.o.label}
               </span>
               <span
                 className={cn(
